@@ -1897,7 +1897,7 @@
                                         <span>Need any help?</span>
                                     </div>
                                     <div class="info-card-body">
-                                        Ask away at <strong>#pawgrammed</strong> on Slack! The fursuit isn't gonna fund itself.
+                                        Ask away at <strong>#pawgrammed</strong> on Slack! The costume isn't gonna fund itself.
                                     </div>
                                     <div style="margin-top: 4px;">
                                         <a href="https://hackclub.slack.com/" target="_blank" rel="noopener" class="btn btn-secondary">Open Slack &rarr;</a>
@@ -1910,7 +1910,7 @@
                                         <span>Announcements</span>
                                     </div>
                                     <div class="info-card-body">
-                                        Welcome to Pawgrammed! Build and ship furry-themed projects, track your hours, and claim custom fursuit accessories.
+                                        Welcome to Pawgrammed! Build and ship animal-themed projects, track your hours, and claim custom animal accessories.
                                     </div>
                                 </div>
                             </div>
@@ -1922,7 +1922,7 @@
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                                 <div>
                                     <h2 class="pane-heading">Your Projects</h2>
-                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Build and ship furry-themed creations. Log your hours via Hackatime and submit to claim rewards.</p>
+                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Build and ship animal-themed creations. Log your hours via Hackatime and submit to claim rewards.</p>
                                 </div>
                                 <button class="btn btn-primary" onclick="openProjectModal()">+ New Project</button>
                             </div>
@@ -1938,7 +1938,7 @@
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                                 <div>
                                     <h2 class="pane-heading">Explore Community Projects</h2>
-                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Discover furry software, games, hardware, and bots built by makers across Hack Club.</p>
+                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Discover animal software, games, hardware, and bots built by makers across Hack Club.</p>
                                 </div>
                                 <div style="display: flex; gap: 8px; align-items: center;">
                                     <input type="text" id="exploreSearchInput" placeholder="Search projects or makers..." class="form-control" style="font-size: 12px; padding: 6px 12px; width: 220px;" oninput="filterExploreProjects()">
@@ -1971,7 +1971,7 @@
                         <div class="shop-header-row">
                             <div>
                                 <h2 class="shop-header-title">The Rewards Shop</h2>
-                                <p class="shop-header-subtitle">You made stuff, now get the goods. The fursuit is NOT gonna fund itself.</p>
+                                <p class="shop-header-subtitle">You made stuff, now get the goods. The costume is NOT gonna fund itself.</p>
                             </div>
                             <div class="shop-balance-pill">
                                 <img src="images/paw-print-icon.png" class="shop-balance-icon" alt="">
@@ -2158,7 +2158,7 @@
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                                 <div>
                                     <h2 class="pane-heading">Shop Items Management</h2>
-                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Add, edit, or configure fursuit reward gear, paw prices, and inventory availability in the Rewards Shop.</p>
+                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Add, edit, or configure animal reward gear, paw prices, and inventory availability in the Rewards Shop.</p>
                                 </div>
                                 <button class="btn btn-primary" onclick="openShopItemModal()">+ Add New Item</button>
                             </div>
@@ -2188,7 +2188,7 @@
                             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                                 <div>
                                     <h2 class="pane-heading" style="font-size: 24px; margin: 0;">Prize Fulfilment Queue</h2>
-                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Review orders, shipping addresses, and send custom fursuit gear to makers (Admin Only).</p>
+                                    <p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">Review orders, shipping addresses, and send custom animal gear to makers (Admin Only).</p>
                                 </div>
                                 <div style="display: flex; gap: 8px;">
                                     <a href="/api/admin/orders/export" class="btn btn-secondary" style="font-size: 12px; text-decoration: none;">⬇ Export CSV</a>
@@ -2564,7 +2564,7 @@
                     </div>
                     <div class="form-group">
                         <label for="projectModalDesc">Description <span style="font-size: 11px; font-weight: normal; color: #887a70;">(optional)</span></label>
-                        <textarea id="projectModalDesc" class="form-control" rows="3" placeholder="What does your project do? How does it connect to the furry theme?"></textarea>
+                        <textarea id="projectModalDesc" class="form-control" rows="3" placeholder="What does your project do? How does it connect to the animal theme?"></textarea>
                     </div>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                         <div class="form-group">
@@ -2894,7 +2894,7 @@
                 {
                     id: 3,
                     title: 'Create a Project',
-                    desc: 'Create your project card. Any furry-themed code: web toys, bots, games, or VR accessories count!',
+                    desc: 'Create your project card. Any animal-themed code: web toys, bots, games, or VR accessories count!',
                     icon: 'images/dash-icons/projects-icon.png',
                     actionHtml: '<button class="btn btn-primary" onclick="switchTab(\'projects\')">Go to Projects</button>',
                     isDone: (u) => Boolean(u && u.project_count && u.project_count > 0)
@@ -2910,7 +2910,7 @@
                 {
                     id: 5,
                     title: 'Ship it',
-                    desc: 'Submit your completed project for review, earn Pawprints currency, and order custom fursuit gear!',
+                    desc: 'Submit your completed project for review, earn Pawprints currency, and order custom animal gear!',
                     icon: 'images/paw-prize.png',
                     actionHtml: '<button class="btn btn-orange" onclick="switchTab(\'projects\')">Ship Project &rarr;</button>',
                     isDone: (u) => Boolean(u && u.shipped && u.shipped > 0)
@@ -3565,7 +3565,7 @@
                         <tr>
                             <td style="display: flex; align-items: center; gap: 8px;">
                                 <img src="images/rex_main_front.png" style="width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #211d1b;" alt="">
-                                <span style="font-weight: 600;">FurryHacker42</span>
+                                <span style="font-weight: 600;">AnimalHacker42</span>
                             </td>
                             <td>maker@hackclub.com</td>
                             <td><span class="role-badge maker">Maker</span></td>
@@ -3975,7 +3975,7 @@
                     grid.innerHTML = `
                         <div style="text-align: center; color: #888; padding: 36px 16px; grid-column: 1 / -1; background: #fffaf2; border: 2px dashed #cca98b; border-radius: 16px;">
                             <p style="font-size: 16px; font-weight: 700; color: #211d1b; margin: 0 0 6px;">No projects yet!</p>
-                            <p style="font-size: 13px; color: #7a6e66; margin: 0 0 14px;">Start by drafting your furry hack, bot, or fursuit electronics project.</p>
+                            <p style="font-size: 13px; color: #7a6e66; margin: 0 0 14px;">Start by drafting your animal hack, bot, or costume electronics project.</p>
                             <button class="btn btn-primary" onclick="openProjectModal()">+ Create Your First Project</button>
                         </div>
                     `;

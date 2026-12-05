@@ -1,7 +1,7 @@
 {
   "name": "pawgrammed",
   "version": "1.0.0",
-  "description": "Ship furry related projects. Get furry related prizes.",
+  "description": "Ship animal related projects. Get animal related prizes.",
   "type": "module",
   "main": "server.js",
   "scripts": {
