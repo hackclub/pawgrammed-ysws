@@ -276,6 +276,10 @@ button {
     letter-spacing: 0.2px;
 }
 
+.hero-credits.hero-sponsor {
+    margin-top: 4px;
+}
+
 .hero-credits strong {
     font-weight: 600;
     opacity: 1;
