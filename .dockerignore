@@ -3,3 +3,6 @@ node_modules
 .env
 data
 *.log
+uploads
+data-backups
+compose.override.yaml

@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import 'dotenv/config';
+import { dbEnabled, initDb, dbGet, dbSet, dbPutUpload, dbGetUpload } from './db.js';
 
 const fetch = (url, options = {}) => globalThis.fetch(url, { signal: AbortSignal.timeout(15000), ...options });
 
@@ -124,6 +125,7 @@ const DEFAULT_EVENT_CONFIG = {
 };
 
 async function ensureDataFiles() {
+    if (dbEnabled) return;
     await fs.mkdir(DATA_DIR, { recursive: true });
     if (IS_VERCEL) {
         const rootData = path.resolve('data');
@@ -188,7 +190,45 @@ async function ensureDataFiles() {
 // each load their own copy and the slower one saves stale data over the other's changes.
 const stores = new Map();
 
+function storeKey(file) {
+    return path.basename(file, '.json');
+}
+
+async function readDbStore(file, fallback) {
+    const entry = stores.get(file);
+    if (entry) return entry.loading ? entry.loading : entry.value;
+    const placeholder = {};
+    placeholder.loading = dbGet(storeKey(file)).then(value => {
+        const current = stores.get(file);
+        if (current !== placeholder) return current.value;
+        const loaded = { value: value ?? fallback(), pending: 0, chain: Promise.resolve() };
+        stores.set(file, loaded);
+        return loaded.value;
+    }, err => {
+        if (stores.get(file) === placeholder) stores.delete(file);
+        throw err;
+    });
+    stores.set(file, placeholder);
+    return placeholder.loading;
+}
+
+async function writeDbStore(file, value) {
+    let entry = stores.get(file);
+    if (!entry || entry.loading) {
+        entry = { value, pending: 0, chain: Promise.resolve() };
+        stores.set(file, entry);
+    }
+    entry.value = value;
+    entry.pending++;
+    const run = entry.chain.then(() => dbSet(storeKey(file), entry.value)).finally(() => {
+        entry.pending--;
+    });
+    entry.chain = run.catch(() => {});
+    return run;
+}
+
 async function readStore(file, fallback) {
+    if (dbEnabled) return readDbStore(file, fallback);
     await ensureDataFiles();
     let mtime = 0;
     try {
@@ -209,6 +249,7 @@ async function readStore(file, fallback) {
 }
 
 async function writeStore(file, value) {
+    if (dbEnabled) return writeDbStore(file, value);
     await ensureDataFiles();
     let entry = stores.get(file);
     if (!entry) {
@@ -918,10 +959,13 @@ async function saveBase64Image(dataUri, prefix = 'screenshot') {
             }
         }
 
-        await fs.mkdir(UPLOADS_DIR, { recursive: true });
         const filename = `${prefix}_${Date.now()}_${crypto.randomUUID().slice(0, 8)}.${ext}`;
-        const filePath = path.join(UPLOADS_DIR, filename);
-        await fs.writeFile(filePath, buffer);
+        if (dbEnabled) {
+            await dbPutUpload(filename, `image/${ext === 'jpg' ? 'jpeg' : ext}`, buffer);
+        } else {
+            await fs.mkdir(UPLOADS_DIR, { recursive: true });
+            await fs.writeFile(path.join(UPLOADS_DIR, filename), buffer);
+        }
 
         const baseUrl = (process.env.PUBLIC_URL || process.env.BASE_URL || '').replace(/\/+$/, '');
         return `${baseUrl}/uploads/screenshots/${filename}`;
@@ -2989,9 +3033,25 @@ app.get('/favicon.ico', (req, res) => {
     res.sendFile(path.resolve('images', 'paw-prize.png'));
 });
 
-app.use('/uploads/screenshots', express.static(UPLOADS_DIR, {
-    setHeaders: res => res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; sandbox")
-}));
+const UPLOAD_CSP = "default-src 'none'; img-src 'self'; sandbox";
+if (dbEnabled) {
+    app.get('/uploads/screenshots/:name', async (req, res, next) => {
+        try {
+            if (!/^[\w.-]+$/.test(req.params.name)) return next();
+            const upload = await dbGetUpload(req.params.name);
+            if (!upload) return next();
+            res.setHeader('Content-Security-Policy', UPLOAD_CSP);
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            res.type(upload.mime).send(upload.data);
+        } catch (err) {
+            next(err);
+        }
+    });
+} else {
+    app.use('/uploads/screenshots', express.static(UPLOADS_DIR, {
+        setHeaders: res => res.setHeader('Content-Security-Policy', UPLOAD_CSP)
+    }));
+}
 
 const PUBLIC_FILES = new Set(['index.html', 'dashboard.html', '404.html', 'style.css', 'faq.js', 'intro.js', 'pathway.js', 'tail.js', 'bg.jpg', 'main.ttf', 'Paw.otf', 'fredoka-regular.ttf', 'fredoka-semibold.ttf']);
 app.use('/images', express.static(path.resolve('images')));
@@ -3014,8 +3074,14 @@ process.on('unhandledRejection', err => {
 });
 
 if (!process.env.VERCEL) {
-    app.listen(port, () => {
-        console.log(`Pawgrammed server running on http://localhost:${port}`);
+    const start = dbEnabled ? initDb().then(() => console.log('Storage: Postgres')) : Promise.resolve(console.log('Storage: JSON files in ./data'));
+    start.then(() => {
+        app.listen(port, () => {
+            console.log(`Pawgrammed server running on http://localhost:${port}`);
+        });
+    }, err => {
+        console.error('Could not connect to Postgres:', err.message);
+        process.exit(1);
     });
 }
 
