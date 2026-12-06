@@ -4896,7 +4896,11 @@
                         const st = r.state || r.status || 'queued';
                         
                         let stateBadge = `<span class="status-pill submitted">Queued</span>`;
-                        if (st === 'unified_synced' || r.ysws_record_id) {
+                        if (st === 'needs_manual_fix') {
+                            stateBadge = `<span class="status-pill rejected" title="${escapeHtml(r.error || '')}">Fix by hand</span>`;
+                        } else if (st === 'revoked') {
+                            stateBadge = `<span class="status-pill" title="No longer approved; removed from Airtable">Removed</span>`;
+                        } else if (st === 'unified_synced' || r.ysws_record_id) {
                             stateBadge = `<span class="status-pill approved" style="background: #e6f6ff; color: #0b69a3; border-color: #bee3f8;">Unified Synced</span>`;
                         } else if (st === 'sent') {
                             stateBadge = `<span class="status-pill approved">In Airtable</span>`;

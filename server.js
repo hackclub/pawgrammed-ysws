@@ -3,6 +3,7 @@ import cookieParser from 'cookie-parser';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import 'dotenv/config';
 import { dbEnabled, initDb, dbGet, dbSet, dbPutUpload, dbGetUpload } from './db.js';
 
@@ -27,6 +28,45 @@ app.use(['/api/upload', '/api/projects'], express.json({ limit: '12mb' }));
 app.use(express.json({ limit: '200kb' }));
 app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.use(cookieParser());
+
+// Every *.hackclub.com site counts as the same site, so SameSite cookies alone do not
+// stop a sibling site from posting forms here with a visitor's session. Only accept
+// changes that the browser says came from this exact origin.
+app.use((req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+    const fetchSite = req.get('sec-fetch-site');
+    if (fetchSite) {
+        if (fetchSite === 'same-origin' || fetchSite === 'none') return next();
+        return res.status(403).json({ error: 'cross_site_request', message: 'This request has to come from the Pawgrammed site itself.' });
+    }
+    const origin = req.get('origin');
+    if (origin) {
+        try {
+            if (new URL(origin).host === getEffectiveHostAndProto(req).host) return next();
+        } catch {}
+        return res.status(403).json({ error: 'cross_site_request', message: 'This request has to come from the Pawgrammed site itself.' });
+    }
+    next();
+});
+
+// On HTTPS, cookies use the __Host- prefix: the browser only accepts them from this
+// exact host, so a sibling *.hackclub.com site cannot plant a session or OAuth state.
+function cookieName(req, base) {
+    return req.secure ? `__Host-${base}` : base;
+}
+
+function getCookie(req, base) {
+    return req.cookies?.[cookieName(req, base)];
+}
+
+function setCookie(req, res, base, value, maxAge) {
+    res.cookie(cookieName(req, base), value, { path: '/', httpOnly: true, secure: req.secure, sameSite: 'lax', maxAge });
+}
+
+function clearCookie(req, res, base) {
+    res.clearCookie(cookieName(req, base), { path: '/', httpOnly: true, secure: req.secure, sameSite: 'lax' });
+    if (req.secure && req.cookies?.[base] !== undefined) res.clearCookie(base, { path: '/' });
+}
 app.use((req, res, next) => {
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -36,10 +76,32 @@ app.use((req, res, next) => {
     next();
 });
 
+// Behind Cloudflare, req.ip is a Cloudflare edge address shared by many visitors.
+// Use CF-Connecting-IP, but only when the request really arrived from Cloudflare,
+// so nobody can pick their own rate-limit bucket by sending that header directly.
+const CLOUDFLARE_RANGES = new net.BlockList();
+for (const cidr of ['173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22']) {
+    const [addr, bits] = cidr.split('/');
+    CLOUDFLARE_RANGES.addSubnet(addr, Number(bits), 'ipv4');
+}
+for (const cidr of ['2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32']) {
+    const [addr, bits] = cidr.split('/');
+    CLOUDFLARE_RANGES.addSubnet(addr, Number(bits), 'ipv6');
+}
+
+function clientIp(req) {
+    const ip = (req.ip || '').replace(/^::ffff:/, '');
+    const cfIp = (req.get('cf-connecting-ip') || '').trim();
+    if (cfIp && net.isIP(cfIp) && net.isIP(ip)) {
+        if (CLOUDFLARE_RANGES.check(ip, net.isIPv6(ip) ? 'ipv6' : 'ipv4')) return cfIp;
+    }
+    return ip;
+}
+
 const rateBuckets = new Map();
 function rateLimit(name, limit, windowMs) {
     return (req, res, next) => {
-        const key = `${name}:${req.ip}`;
+        const key = `${name}:${clientIp(req)}`;
         const now = Date.now();
         let bucket = rateBuckets.get(key);
         if (!bucket || now > bucket.reset) {
@@ -540,7 +602,7 @@ const MAX_PROJECTS_PER_USER = 50;
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
 async function getSessionUser(req) {
-    const token = req.cookies?.paw_session;
+    const token = getCookie(req, 'paw_session');
     if (token) {
         const sessions = await loadSessions();
         const session = sessions[token];
@@ -612,22 +674,10 @@ app.get('/login', async (req, res) => {
     }
 
     const state = crypto.randomUUID();
-    res.cookie('hca_state', state, {
-        path: '/',
-        httpOnly: true,
-        secure: req.secure,
-        sameSite: 'lax',
-        maxAge: 30 * 60 * 1000
-    });
+    setCookie(req, res, 'hca_state', state, 30 * 60 * 1000);
 
     if (req.query.return_to) {
-        res.cookie('hca_return_to', String(req.query.return_to), {
-            path: '/',
-            httpOnly: true,
-            secure: req.secure,
-            sameSite: 'lax',
-            maxAge: 30 * 60 * 1000
-        });
+        setCookie(req, res, 'hca_return_to', String(req.query.return_to), 30 * 60 * 1000);
     }
 
     const redirectUri = getHcaRedirectUri(req);
@@ -656,22 +706,10 @@ app.get('/auth/hackatime', async (req, res) => {
     }
 
     const state = `hackatime_${crypto.randomUUID()}`;
-    res.cookie('hackatime_state', state, {
-        path: '/',
-        httpOnly: true,
-        secure: req.secure,
-        sameSite: 'lax',
-        maxAge: 15 * 60 * 1000
-    });
+    setCookie(req, res, 'hackatime_state', state, 15 * 60 * 1000);
 
     const redirectUri = getHackatimeRedirectUri(req);
-    res.cookie('hackatime_redirect_uri', redirectUri, {
-        path: '/',
-        httpOnly: true,
-        secure: req.secure,
-        sameSite: 'lax',
-        maxAge: 15 * 60 * 1000
-    });
+    setCookie(req, res, 'hackatime_redirect_uri', redirectUri, 15 * 60 * 1000);
 
     const params = new URLSearchParams({
         client_id: process.env.HACKATIME_CLIENT_ID,
@@ -743,8 +781,8 @@ function calculateProjectHackatimeStats(project, hackatimeList) {
 
 async function handleHackatimeCallback(req, res) {
     const { code, state, error: authError } = req.query;
-    const savedState = req.cookies.hackatime_state;
-    res.clearCookie('hackatime_state', { path: '/' });
+    const savedState = getCookie(req, 'hackatime_state');
+    clearCookie(req, res, 'hackatime_state');
 
     if (authError) {
         return res.redirect(`/dashboard?hackatime_error=${encodeURIComponent(authError)}`);
@@ -760,8 +798,8 @@ async function handleHackatimeCallback(req, res) {
         return res.redirect('/login?error=must_login_first');
     }
 
-    const redirectUri = req.cookies.hackatime_redirect_uri || getHackatimeRedirectUri(req);
-    res.clearCookie('hackatime_redirect_uri', { path: '/' });
+    const redirectUri = getCookie(req, 'hackatime_redirect_uri') || getHackatimeRedirectUri(req);
+    clearCookie(req, res, 'hackatime_redirect_uri');
 
     try {
         const tokenRes = await fetch('https://hackatime.hackclub.com/oauth/token', {
@@ -1201,12 +1239,60 @@ const AIRTABLE_FIELD_MAP = {
     'Justification - Additional Justification': 'Justification - Additional Justification'
 };
 
+// Overridable only so tests can point at a fake Airtable.
+const AIRTABLE_API = (process.env.AIRTABLE_API_URL || 'https://api.airtable.com/v0').replace(/\/+$/, '');
+const AIRTABLE_RECORD_ID = /^rec[A-Za-z0-9]{14}$/;
+
+function isAirtableRecordId(id) {
+    return typeof id === 'string' && AIRTABLE_RECORD_ID.test(id);
+}
+
+function airtableConfig() {
+    const token = (process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY || '').trim();
+    const baseId = (process.env.AIRTABLE_BASE_ID || '').trim();
+    let table = (process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g').trim();
+    if (table.includes('tblEsiA0P8o5PKIru')) table = 'tblCzg8gTBTwLdb8g';
+    return token && baseId ? { token, baseId, table } : null;
+}
+
+// Updates the record this outbox item already created. Never creates a new one.
+async function patchAirtableRecord(item, fields, cfg) {
+    const table = item.airtable_table || cfg.table;
+    const resp = await fetch(`${AIRTABLE_API}/${cfg.baseId}/${encodeURIComponent(table)}/${item.record_id}`, {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+        signal: AbortSignal.timeout(15000)
+    });
+    if (resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        return { ok: true, id: data.id || item.record_id, table };
+    }
+    const errText = await resp.text().catch(() => '');
+    if (resp.status === 404 || errText.includes('ROW_DOES_NOT_EXIST') || errText.includes('NOT_FOUND')) {
+        return { ok: false, missing: true, error: 'The Airtable record was deleted in Airtable. Push again to create a new one.' };
+    }
+    return { ok: false, error: `Airtable HTTP ${resp.status}: ${errText}` };
+}
+
+async function deleteAirtableRecord(item, cfg) {
+    const table = item.airtable_table || cfg.table;
+    const resp = await fetch(`${AIRTABLE_API}/${cfg.baseId}/${encodeURIComponent(table)}/${item.record_id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${cfg.token}` },
+        signal: AbortSignal.timeout(15000)
+    });
+    if (resp.ok || resp.status === 404) return { ok: true };
+    const errText = await resp.text().catch(() => '');
+    return { ok: false, error: `Airtable HTTP ${resp.status}: ${errText}` };
+}
+
 async function pushToAirtableDirect(item, airtableToken, airtableBaseId, airtableTableIdOrName) {
     let tableId = airtableTableIdOrName || process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g';
     if (tableId.includes('tblEsiA0P8o5PKIru')) {
         tableId = 'tblCzg8gTBTwLdb8g';
     }
-    const url = `https://api.airtable.com/v0/${airtableBaseId}/${encodeURIComponent(tableId)}`;
+    const url = `${AIRTABLE_API}/${airtableBaseId}/${encodeURIComponent(tableId)}`;
 
     const rawFields = item.payload?.fields || {};
     const fields = {};
@@ -1226,6 +1312,10 @@ async function pushToAirtableDirect(item, airtableToken, airtableBaseId, airtabl
         }
     }
 
+    if (isAirtableRecordId(item.record_id)) {
+        return patchAirtableRecord(item, fields, { token: airtableToken, baseId: airtableBaseId, table: tableId });
+    }
+
     let resp = await fetch(url, {
         method: 'POST',
         headers: {
@@ -1239,7 +1329,7 @@ async function pushToAirtableDirect(item, airtableToken, airtableBaseId, airtabl
     if (!resp.ok) {
         const errText = await resp.text().catch(() => '');
         if (tableId !== 'tblCzg8gTBTwLdb8g' && errText.includes('UNKNOWN_FIELD_NAME')) {
-            const fallbackUrl = `https://api.airtable.com/v0/${airtableBaseId}/tblCzg8gTBTwLdb8g`;
+            const fallbackUrl = `${AIRTABLE_API}/${airtableBaseId}/tblCzg8gTBTwLdb8g`;
             const retryResp = await fetch(fallbackUrl, {
                 method: 'POST',
                 headers: {
@@ -1251,28 +1341,99 @@ async function pushToAirtableDirect(item, airtableToken, airtableBaseId, airtabl
             });
             if (retryResp.ok) {
                 const data = await retryResp.json().catch(() => ({}));
-                return { ok: true, id: data.id };
+                return { ok: true, id: data.id, table: 'tblCzg8gTBTwLdb8g' };
             }
         }
         return { ok: false, error: `Airtable HTTP ${resp.status}: ${errText}` };
     }
 
     const data = await resp.json().catch(() => ({}));
-    return { ok: true, id: data.id };
+    return { ok: true, id: data.id, table: tableId };
 }
 
-async function pushUnifiedRecord(item) {
+// One Airtable operation per outbox item at a time, so an approval and a manual
+// push clicked together can not both create a record.
+const unifiedOps = new Map();
+function runUnifiedOp(item, fn) {
+    const key = item.id || item.project_id;
+    const previous = unifiedOps.get(key) || Promise.resolve();
+    const run = previous.catch(() => {}).then(() => fn(item));
+    const tail = run.catch(() => {});
+    unifiedOps.set(key, tail);
+    tail.then(() => {
+        if (unifiedOps.get(key) === tail) unifiedOps.delete(key);
+    });
+    return run;
+}
+
+function pushUnifiedRecord(item) {
+    return runUnifiedOp(item, doPushUnifiedRecord);
+}
+
+function revokeUnifiedRecord(item) {
+    return runUnifiedOp(item, doRevokeUnifiedRecord);
+}
+
+// The project is no longer approved (rejected, sent back, or deleted), so its hours
+// must not stay in Airtable.
+async function doRevokeUnifiedRecord(item) {
+    item.last_attempt_at = new Date().toISOString();
+    if (item.ysws_record_id) {
+        item.state = 'needs_manual_fix';
+        item.error = `No longer approved, but it already reached Unified YSWS (${item.ysws_record_id}). Fix or remove it there by hand.`;
+        return { ok: false, error: item.error };
+    }
+    if (isAirtableRecordId(item.record_id)) {
+        const cfg = airtableConfig();
+        if (!cfg) {
+            item.state = 'error';
+            item.error = 'No longer approved, but Airtable is not configured, so its record could not be removed.';
+            return { ok: false, error: item.error };
+        }
+        const result = await deleteAirtableRecord(item, cfg);
+        if (!result.ok) {
+            item.state = 'error';
+            item.error = `No longer approved, but its Airtable record could not be removed: ${result.error}`;
+            return { ok: false, error: item.error };
+        }
+    }
+    item.record_id = null;
+    item.pushed_hours = null;
+    item.state = 'revoked';
+    item.error = null;
+    item.revoked_at = new Date().toISOString();
+    return { ok: true };
+}
+
+async function doPushUnifiedRecord(item) {
+    let proj = null;
+    try {
+        proj = (await loadProjects()).find(p => p.id === item.project_id) || null;
+    } catch {}
+    if (!proj || proj.status !== 'approved') {
+        return { ok: false, error: 'Only approved projects are sent to Airtable.' };
+    }
+    if (item.ysws_record_id) {
+        if (item.pushed_hours !== undefined && item.pushed_hours !== null && Number(proj.hours_approved) !== Number(item.pushed_hours)) {
+            item.state = 'needs_manual_fix';
+            item.error = `Approved hours changed from ${item.pushed_hours} to ${proj.hours_approved} after it reached Unified YSWS (${item.ysws_record_id}). Change it there by hand.`;
+            return { ok: false, error: item.error };
+        }
+        item.state = 'unified_synced';
+        return { ok: true, target: 'airtable', id: item.record_id, unchanged: true };
+    }
+
     item.attempts = (item.attempts || 0) + 1;
     item.last_attempt_at = new Date().toISOString();
 
     if (item.project_id) {
         try {
             const projects = await loadProjects();
-            const proj = projects.find(p => p.id === item.project_id);
             if (proj) {
                 const users = await loadUsers();
                 const maker = users.find(u => u.id === proj.user_id);
-                item.payload = buildUnifiedPayload(proj, maker, item.hours || proj.hours_approved, projects);
+                item.hours = proj.hours_approved;
+                item.payload = buildUnifiedPayload(proj, maker, proj.hours_approved, projects);
                 item.project_title = proj.title;
                 item.maker_name = proj.maker_name;
                 item.maker_email = proj.maker_email;
@@ -1290,10 +1451,16 @@ async function pushUnifiedRecord(item) {
             item.state = 'sent';
             item.error = null;
             item.record_id = result.id || item.record_id;
+            item.airtable_table = result.table || item.airtable_table || airtableTable;
+            item.pushed_hours = proj.hours_approved;
             item.sent_at = new Date().toISOString();
             item.target = 'airtable';
             return { ok: true, target: 'airtable', id: item.record_id };
         } else {
+            if (result.missing) {
+                item.record_id = null;
+                item.pushed_hours = null;
+            }
             item.state = 'error';
             item.error = result.error;
             item.target = 'airtable';
@@ -1319,7 +1486,7 @@ async function syncOutboxWithAirtable(outbox) {
     for (const item of outbox) {
         if (item.record_id && item.record_id.startsWith('rec') && !item.record_id.startsWith('rec_paw_')) {
             try {
-                const url = `https://api.airtable.com/v0/${airtableBaseId}/${encodeURIComponent(tableId)}/${item.record_id}`;
+                const url = `${AIRTABLE_API}/${airtableBaseId}/${encodeURIComponent(tableId)}/${item.record_id}`;
                 const resp = await fetch(url, {
                     headers: { Authorization: `Bearer ${airtableToken}` },
                     signal: AbortSignal.timeout(6000)
@@ -1386,7 +1553,7 @@ async function reconcileProjectPaws(project, decision, approvedHours, awardedPaw
     project.decided_at = new Date().toISOString();
 
     if (makerIdx !== -1 && delta !== 0) {
-        users[makerIdx].pawprints = Math.max(0, (users[makerIdx].pawprints || 0) + delta);
+        users[makerIdx].pawprints = (users[makerIdx].pawprints || 0) + delta;
         await saveUsers(users);
         const reason = delta > 0 ? (previousPaws === 0 ? 'project_approval' : 'project_adjustment') : 'project_revoked';
         const note = delta > 0
@@ -1401,11 +1568,13 @@ async function reconcileProjectPaws(project, decision, approvedHours, awardedPaw
 app.get('/auth/callback', async (req, res) => {
     const { code, state, error: authError } = req.query;
 
-    const isHackatime = (typeof state === 'string' && state.startsWith('hackatime_')) || Boolean(req.cookies.hackatime_state);
-    if (isHackatime) {
+    // Hackatime states start with "hackatime_"; Hack Club Auth states are plain UUIDs.
+    // Route on the returned state only, so a leftover Hackatime cookie from an
+    // abandoned connect does not swallow a Hack Club login.
+    if (typeof state === 'string' && state.startsWith('hackatime_')) {
         return handleHackatimeCallback(req, res);
     }
-    const savedState = req.cookies.hca_state;
+    const savedState = getCookie(req, 'hca_state');
 
     if (authError) {
         return res.redirect(`/?error=${encodeURIComponent(authError)}`);
@@ -1419,7 +1588,7 @@ app.get('/auth/callback', async (req, res) => {
         return res.redirect('/?error=session_expired');
     }
 
-    res.clearCookie('hca_state', { path: '/' });
+    clearCookie(req, res, 'hca_state');
 
     try {
         const redirectUri = getHcaRedirectUri(req);
@@ -1592,16 +1761,10 @@ app.get('/auth/callback', async (req, res) => {
         };
         await saveSessions(sessions);
 
-        res.cookie('paw_session', sessionToken, {
-            path: '/',
-            httpOnly: true,
-            secure: req.secure,
-            sameSite: 'lax',
-            maxAge: 30 * 24 * 60 * 60 * 1000
-        });
+        setCookie(req, res, 'paw_session', sessionToken, SESSION_MAX_AGE);
 
-        const returnTo = safeReturnTo(req.cookies.hca_return_to);
-        res.clearCookie('hca_return_to', { path: '/' });
+        const returnTo = safeReturnTo(getCookie(req, 'hca_return_to'));
+        clearCookie(req, res, 'hca_return_to');
         res.redirect(returnTo);
     } catch (err) {
         console.error('Auth callback error:', err);
@@ -1620,13 +1783,7 @@ app.get('/dashboard', async (req, res) => {
                 const sessions = await loadSessions();
                 sessions[sessionToken] = { userId: user.id, createdAt: Date.now() };
                 await saveSessions(sessions);
-                res.cookie('paw_session', sessionToken, {
-                    path: '/',
-                    httpOnly: true,
-                    secure: req.secure,
-                    sameSite: 'lax',
-                    maxAge: 30 * 24 * 60 * 60 * 1000
-                });
+                setCookie(req, res, 'paw_session', sessionToken, SESSION_MAX_AGE);
             } else {
                 return res.redirect('/login');
             }
@@ -2225,8 +2382,15 @@ app.delete('/api/projects/:id', async (req, res) => {
         return res.status(400).json({ error: 'project_locked', message: 'Approved projects can not be deleted.' });
     }
 
-    projects.splice(idx, 1);
+    const [removed] = projects.splice(idx, 1);
     await saveProjects(projects);
+
+    const outbox = await loadUnifiedOutbox();
+    const existing = outbox.find(o => o.project_id === removed.id);
+    if (existing && existing.state !== 'revoked') {
+        await revokeUnifiedRecord(existing).catch(() => {});
+        await saveUnifiedOutbox(outbox);
+    }
     res.json({ ok: true });
 });
 
@@ -2416,6 +2580,16 @@ app.post('/api/admin/submissions/:id/review', (req, res) => withPawLock(async ()
         pushUnifiedRecord(targetOutbox).then(() => {
             saveUnifiedOutbox(outbox).catch(() => {});
         }).catch(() => {});
+    }
+
+    if (decision !== 'approved') {
+        const outbox = await loadUnifiedOutbox();
+        const existing = outbox.find(o => o.project_id === project.id);
+        if (existing && existing.state !== 'revoked') {
+            revokeUnifiedRecord(existing).then(() => {
+                saveUnifiedOutbox(outbox).catch(() => {});
+            }).catch(() => {});
+        }
     }
 
     await saveProjects(projects);
@@ -2964,7 +3138,7 @@ app.post('/api/admin/paws/adjust', (req, res) => withPawLock(async () => {
         return res.status(404).json({ error: 'user_not_found' });
     }
 
-    users[idx].pawprints = Math.max(0, (users[idx].pawprints || 0) + amount);
+    users[idx].pawprints = (users[idx].pawprints || 0) + amount;
     await saveUsers(users);
 
     const entry = await recordLedger(
@@ -3019,13 +3193,13 @@ app.get('/logout', async (req, res) => {
     if (req.get('sec-fetch-site') === 'cross-site') {
         return res.redirect('/');
     }
-    const token = req.cookies.paw_session;
+    const token = getCookie(req, 'paw_session');
     if (token) {
         const sessions = await loadSessions();
         delete sessions[token];
         await saveSessions(sessions);
-        res.clearCookie('paw_session', { path: '/' });
     }
+    clearCookie(req, res, 'paw_session');
     res.redirect('/');
 });
 
