@@ -1,0 +1,71 @@
+import { fail } from '@sveltejs/kit';
+import { z } from 'zod';
+import {
+	createProject,
+	deleteProject,
+	listUserProjects,
+	ProjectError,
+	projectInput,
+	submitProject,
+	updateProject
+} from '#lib/server/services/projects.ts';
+import { storeScreenshot } from '#lib/server/services/uploads.ts';
+import { firstIssue, formToObject } from '#lib/server/validation.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => ({
+	projects: await listUserProjects(locals.user!.id)
+});
+
+const idInput = z.object({ id: z.string().min(1).max(100) });
+
+/** Turns expected failures into form errors; anything else is a real bug and is rethrown. */
+async function attempt<T>(fn: () => Promise<T>) {
+	try {
+		return await fn();
+	} catch (err) {
+		if (err instanceof ProjectError) return fail(err.status, { message: err.message });
+		throw err;
+	}
+}
+
+export const actions: Actions = {
+	save: async ({ request, locals }) => {
+		const form = formToObject(await request.formData());
+		const parsed = projectInput.safeParse(form);
+		if (!parsed.success) return fail(400, { message: firstIssue(parsed.error) });
+		const id = typeof form.id === 'string' ? form.id : '';
+		return attempt(async () => {
+			const project = id
+				? await updateProject(locals.user!, id, parsed.data)
+				: await createProject(locals.user!, parsed.data);
+			return { saved: true, id: project.id };
+		});
+	},
+
+	submit: async ({ request, locals }) => {
+		const parsed = idInput.safeParse(formToObject(await request.formData()));
+		if (!parsed.success) return fail(400, { message: 'Pick a project to ship.' });
+		return attempt(async () => {
+			await submitProject(locals.user!, parsed.data.id);
+			return { submitted: true };
+		});
+	},
+
+	delete: async ({ request, locals }) => {
+		const parsed = idInput.safeParse(formToObject(await request.formData()));
+		if (!parsed.success) return fail(400, { message: 'Pick a project to delete.' });
+		return attempt(async () => {
+			await deleteProject(locals.user!, parsed.data.id);
+			return { deleted: true };
+		});
+	},
+
+	upload: async ({ request, locals }) => {
+		const file = (await request.formData()).get('screenshot');
+		if (!(file instanceof File)) return fail(400, { message: 'Choose an image to upload.' });
+		const result = await storeScreenshot(file, locals.user!.id);
+		if (!result.ok) return fail(400, { message: result.error });
+		return { url: result.url };
+	}
+};
