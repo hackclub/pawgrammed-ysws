@@ -31,7 +31,10 @@ export const projectInput = z.object({
 	description: text(5000),
 	repoUrl: optionalHttpUrl,
 	demoUrl: optionalHttpUrl,
-	screenshotUrl: text(2000).refine(isAllowedScreenshotUrl, 'Upload the screenshot here instead of linking it.'),
+	screenshotUrl: text(2000).refine(
+		isAllowedScreenshotUrl,
+		'Upload the screenshot here instead of linking it.'
+	),
 	aiDeclaration: text(5000),
 	isPriorProject: checkbox,
 	updateDescription: text(5000),
@@ -70,7 +73,10 @@ export function toProjectView(p: Project, paws = 0): ProjectView {
 export async function pawsByProject(exec: Executor, projectIds: string[]) {
 	if (!projectIds.length) return new Map<string, number>();
 	const rows = await exec
-		.select({ projectId: pawsLedger.projectId, total: sql<number>`coalesce(sum(${pawsLedger.delta}), 0)::int` })
+		.select({
+			projectId: pawsLedger.projectId,
+			total: sql<number>`coalesce(sum(${pawsLedger.delta}), 0)::int`
+		})
 		.from(pawsLedger)
 		.where(
 			and(
@@ -83,14 +89,28 @@ export async function pawsByProject(exec: Executor, projectIds: string[]) {
 }
 
 export async function listUserProjects(userId: string) {
-	const rows = await db.select().from(projects).where(eq(projects.userId, userId)).orderBy(desc(projects.createdAt));
-	const paws = await pawsByProject(db, rows.map((p) => p.id));
+	const rows = await db
+		.select()
+		.from(projects)
+		.where(eq(projects.userId, userId))
+		.orderBy(desc(projects.createdAt));
+	const paws = await pawsByProject(
+		db,
+		rows.map((p) => p.id)
+	);
 	return rows.map((p) => toProjectView(p, paws.get(p.id) ?? 0));
 }
 
 export async function logEvent(
 	exec: Executor,
-	e: { projectId: string; actorId: string | null; type: string; message?: string; internal?: boolean; data?: Record<string, unknown> }
+	e: {
+		projectId: string;
+		actorId: string | null;
+		type: string;
+		message?: string;
+		internal?: boolean;
+		data?: Record<string, unknown>;
+	}
 ) {
 	await exec.insert(projectEvents).values({
 		projectId: e.projectId,
@@ -103,7 +123,12 @@ export async function logEvent(
 }
 
 /** A Hackatime project can only count towards one of a person's projects. */
-async function claimedTag(exec: Executor, userId: string, exceptProjectId: string | null, tags: string[]) {
+async function claimedTag(
+	exec: Executor,
+	userId: string,
+	exceptProjectId: string | null,
+	tags: string[]
+) {
 	if (!tags.length) return null;
 	const rows = await exec
 		.select({ id: projects.id, tags: projects.hackatimeProjects })
@@ -129,10 +154,15 @@ function validatePrior(input: ProjectInput) {
 export async function createProject(user: User, input: ProjectInput) {
 	validatePrior(input);
 	return db.transaction(async (tx) => {
-		const [{ n }] = (await tx.select({ n: count() }).from(projects).where(eq(projects.userId, user.id))) as [{ n: number }];
-		if (n >= MAX_PROJECTS_PER_USER) throw new ProjectError(`You can have at most ${MAX_PROJECTS_PER_USER} projects.`);
+		const [{ n }] = (await tx
+			.select({ n: count() })
+			.from(projects)
+			.where(eq(projects.userId, user.id))) as [{ n: number }];
+		if (n >= MAX_PROJECTS_PER_USER)
+			throw new ProjectError(`You can have at most ${MAX_PROJECTS_PER_USER} projects.`);
 		const taken = await claimedTag(tx, user.id, null, input.hackatimeProjects);
-		if (taken) throw new ProjectError(`"${taken}" is already attached to another of your projects.`);
+		if (taken)
+			throw new ProjectError(`"${taken}" is already attached to another of your projects.`);
 		const [project] = await tx
 			.insert(projects)
 			.values({
@@ -165,13 +195,19 @@ export async function updateProject(user: User, projectId: string, input: Projec
 			.for('update');
 		if (!project) throw new ProjectError('Project not found.', 404);
 		if (project.status === 'submitted' || project.status === 'approved') {
-			throw new ProjectError('This project is under review or approved, so it can no longer be edited.');
+			throw new ProjectError(
+				'This project is under review or approved, so it can no longer be edited.'
+			);
 		}
 		const taken = await claimedTag(tx, user.id, project.id, input.hackatimeProjects);
-		if (taken) throw new ProjectError(`"${taken}" is already attached to another of your projects.`);
+		if (taken)
+			throw new ProjectError(`"${taken}" is already attached to another of your projects.`);
 		const [updated] = await tx
 			.update(projects)
-			.set({ ...input, secondsLogged: secondsForTags(input.hackatimeProjects, user.hackatimeProjects) })
+			.set({
+				...input,
+				secondsLogged: secondsForTags(input.hackatimeProjects, user.hackatimeProjects)
+			})
 			.where(eq(projects.id, project.id))
 			.returning();
 		await logEvent(tx, { projectId: project.id, actorId: user.id, type: 'edited' });
@@ -182,7 +218,8 @@ export async function updateProject(user: User, projectId: string, input: Projec
 export async function deleteProject(user: User, projectId: string) {
 	const project = await getOwnedProject(user, projectId);
 	if (!project) throw new ProjectError('Project not found.', 404);
-	if (project.status === 'approved') throw new ProjectError('Approved projects can not be deleted.');
+	if (project.status === 'approved')
+		throw new ProjectError('Approved projects can not be deleted.');
 	await revokeSubmission(project.id);
 	await db.delete(projects).where(eq(projects.id, project.id));
 }
@@ -194,9 +231,12 @@ export async function submitProject(user: User, projectId: string) {
 
 	let project = await getOwnedProject(user, projectId);
 	if (!project) throw new ProjectError('Project not found.', 404);
-	if (project.status === 'approved') throw new ProjectError('This project has already been approved.');
-	if (project.status === 'submitted') throw new ProjectError('This project is already under review.');
-	if (project.status === 'changes_requested' && !config.resubmissionsOpen) throw new ProjectError('Resubmissions are closed right now.');
+	if (project.status === 'approved')
+		throw new ProjectError('This project has already been approved.');
+	if (project.status === 'submitted')
+		throw new ProjectError('This project is already under review.');
+	if (project.status === 'changes_requested' && !config.resubmissionsOpen)
+		throw new ProjectError('Resubmissions are closed right now.');
 
 	const missing: [unknown, string][] = [
 		[project.title, 'a title'],
@@ -214,22 +254,39 @@ export async function submitProject(user: User, projectId: string) {
 
 	const fresh = await refreshEligibility(user);
 	const synced = await syncHackatime(fresh);
-	const current = synced.ok ? await db.select().from(users).where(eq(users.id, user.id)).then((r) => r[0] ?? fresh) : fresh;
+	const current = synced.ok
+		? await db
+				.select()
+				.from(users)
+				.where(eq(users.id, user.id))
+				.then((r) => r[0] ?? fresh)
+		: fresh;
 	const problem = eligibilityProblem(current);
 	if (problem) throw new ProjectError(problem, 403);
 
 	project = (await getOwnedProject(current, projectId))!;
 	if (project.secondsLogged < MIN_SHIP_SECONDS) {
-		throw new ProjectError('Attach at least 30 minutes of Hackatime time (since the event started) to ship this project.');
+		throw new ProjectError(
+			'Attach at least 30 minutes of Hackatime time (since the event started) to ship this project.'
+		);
 	}
 
 	return db.transaction(async (tx) => {
 		const [updated] = await tx
 			.update(projects)
 			.set({ status: 'submitted', submittedAt: new Date() })
-			.where(and(eq(projects.id, projectId), inArray(projects.status, ['draft', 'changes_requested', 'rejected'])))
+			.where(
+				and(
+					eq(projects.id, projectId),
+					inArray(projects.status, ['draft', 'changes_requested', 'rejected'])
+				)
+			)
 			.returning();
-		if (!updated) throw new ProjectError('This project changed while you were shipping it. Refresh and try again.', 409);
+		if (!updated)
+			throw new ProjectError(
+				'This project changed while you were shipping it. Refresh and try again.',
+				409
+			);
 		await logEvent(tx, {
 			projectId,
 			actorId: user.id,
@@ -258,7 +315,8 @@ export type ReviewInput = z.infer<typeof reviewInput>;
 export async function reviewProject(admin: User, projectId: string, input: ReviewInput) {
 	const [existing] = await db.select().from(projects).where(eq(projects.id, projectId));
 	if (!existing) throw new ProjectError('Project not found.', 404);
-	if (existing.userId === admin.id) throw new ProjectError('You can not review your own project.', 403);
+	if (existing.userId === admin.id)
+		throw new ProjectError('You can not review your own project.', 403);
 	if (existing.status === 'draft') throw new ProjectError('This project has not been shipped yet.');
 
 	const [makerRow] = await db.select().from(users).where(eq(users.id, existing.userId));
@@ -267,15 +325,23 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 	if (input.decision === 'approved') {
 		maker = await refreshEligibility(makerRow);
 		const problem = eligibilityProblem(maker);
-		if (problem) throw new ProjectError(`Can not approve: the maker is not eligible (${maker.verificationStatus ?? 'unknown status'}).`);
+		if (problem)
+			throw new ProjectError(
+				`Can not approve: the maker is not eligible (${maker.verificationStatus ?? 'unknown status'}).`
+			);
 	}
 
 	const config = await getEventConfig();
 	const minutes =
 		input.decision === 'approved'
-			? Math.round(Math.min(1000, Math.max(0.5, input.approvedHours ?? existing.secondsLogged / 3600)) * 60)
+			? Math.round(
+					Math.min(1000, Math.max(0.5, input.approvedHours ?? existing.secondsLogged / 3600)) * 60
+				)
 			: 0;
-	const targetPaws = input.decision === 'approved' ? pawsForMinutes(minutes, config.multiplier, config.maxPawsCap) : 0;
+	const targetPaws =
+		input.decision === 'approved'
+			? pawsForMinutes(minutes, config.multiplier, config.maxPawsCap)
+			: 0;
 
 	const project = await db.transaction(async (tx) => {
 		const [updated] = await tx
@@ -286,7 +352,9 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 				noteToMaker: input.noteToMaker,
 				reviewerId: admin.id,
 				decidedAt: new Date(),
-				...(input.duplicateJustification ? { duplicateJustification: input.duplicateJustification } : {})
+				...(input.duplicateJustification
+					? { duplicateJustification: input.duplicateJustification }
+					: {})
 			})
 			.where(eq(projects.id, projectId))
 			.returning();
@@ -305,31 +373,73 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			data: { hours: minutes / 60, paws: targetPaws, delta }
 		});
 		if (input.internalNote) {
-			await logEvent(tx, { projectId, actorId: admin.id, type: 'note', message: input.internalNote, internal: true });
+			await logEvent(tx, {
+				projectId,
+				actorId: admin.id,
+				type: 'note',
+				message: input.internalNote,
+				internal: true
+			});
 		}
 		if (input.decision === 'approved') await queueSubmission(tx, projectId);
-		await notify(tx, maker.id, decisionNotification(updated!.title, input.decision, minutes / 60, targetPaws, input.noteToMaker));
+		await notify(
+			tx,
+			maker.id,
+			decisionNotification(
+				updated!.title,
+				input.decision,
+				minutes / 60,
+				targetPaws,
+				input.noteToMaker
+			)
+		);
 		return updated!;
 	});
 
 	// Airtable and Slack happen after the decision is saved; their failures are recorded, not thrown.
-	if (input.decision === 'approved') await pushSubmission(projectId).catch((err) => console.error('Airtable push failed:', err));
-	else await revokeSubmission(projectId).catch((err) => console.error('Airtable revoke failed:', err));
-	void sendDm(maker.slackId, decisionDm(maker, project.title, input.decision, minutes / 60, targetPaws, input.noteToMaker));
+	if (input.decision === 'approved')
+		await pushSubmission(projectId).catch((err) => console.error('Airtable push failed:', err));
+	else
+		await revokeSubmission(projectId).catch((err) => console.error('Airtable revoke failed:', err));
+	void sendDm(
+		maker.slackId,
+		decisionDm(maker, project.title, input.decision, minutes / 60, targetPaws, input.noteToMaker)
+	);
 	return project;
 }
 
-function decisionNotification(title: string, decision: ReviewInput['decision'], hours: number, paws: number, note: string) {
+function decisionNotification(
+	title: string,
+	decision: ReviewInput['decision'],
+	hours: number,
+	paws: number,
+	note: string
+) {
 	if (decision === 'approved') {
-		return { type: 'project_approved', title: 'Project approved', message: `"${title}" was approved for ${hours}h: +${paws} paws.` };
+		return {
+			type: 'project_approved',
+			title: 'Project approved',
+			message: `"${title}" was approved for ${hours}h: +${paws} paws.`
+		};
 	}
 	if (decision === 'changes_requested') {
 		return { type: 'project_changes', title: 'Changes requested', message: `"${title}": ${note}` };
 	}
-	return { type: 'project_rejected', title: 'Project not approved', message: `"${title}": ${note}` };
+	return {
+		type: 'project_rejected',
+		title: 'Project not approved',
+		message: `"${title}": ${note}`
+	};
 }
 
-function decisionDm(maker: User, title: string, decision: ReviewInput['decision'], hours: number, paws: number, note: string) {
+function decisionDm(
+	maker: User,
+	title: string,
+	decision: ReviewInput['decision'],
+	hours: number,
+	paws: number,
+	note: string
+) {
 	const name = maker.firstName || maker.name || 'there';
 	if (decision === 'approved') {
 		return `🌟 *Your Pawgrammed project was approved!*\nHey ${name}, *${title}* was approved for *${hours}h* and earned *${paws} paws* 🐾\n\nKeep shipping!`;
@@ -341,7 +451,10 @@ function decisionDm(maker: User, title: string, decision: ReviewInput['decision'
 }
 
 export async function listForReview(status: string | null) {
-	const where = status && status !== 'all' ? eq(projects.status, status as Project['status']) : ne(projects.status, 'draft');
+	const where =
+		status && status !== 'all'
+			? eq(projects.status, status as Project['status'])
+			: ne(projects.status, 'draft');
 	return db
 		.select({ project: projects, maker: users })
 		.from(projects)
@@ -355,7 +468,12 @@ export async function projectTimeline(projectId: string, includeInternal: boolea
 		.select({ event: projectEvents, actorName: users.name })
 		.from(projectEvents)
 		.leftJoin(users, eq(users.id, projectEvents.actorId))
-		.where(and(eq(projectEvents.projectId, projectId), includeInternal ? undefined : eq(projectEvents.internal, false)))
+		.where(
+			and(
+				eq(projectEvents.projectId, projectId),
+				includeInternal ? undefined : eq(projectEvents.internal, false)
+			)
+		)
 		.orderBy(asc(projectEvents.createdAt));
 }
 

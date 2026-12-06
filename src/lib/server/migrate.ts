@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
-import { client, db } from './db';
+import postgres from 'postgres';
+import { DATABASE_URL } from '$app/env/private';
+import { db } from './db';
 import * as schema from './db/schema';
 import { sha256 } from './crypto';
 
@@ -13,15 +15,15 @@ const IMPORT_ID = 'pawgrammed_store_v1';
  * advisory lock makes this safe when more than one instance starts at the same time.
  */
 export async function migrateDatabase(migrationsFolder = 'drizzle') {
-	const conn = await client.reserve();
+	// One connection only, so the advisory lock and the migration share a session.
+	const conn = postgres(DATABASE_URL, { max: 1, onnotice: () => {} });
 	try {
 		await conn`select pg_advisory_lock(${MIGRATION_LOCK})`;
-		// A reserved connection keeps the advisory lock on the same session as the migration.
-		await migrate(drizzle(conn as unknown as typeof client, { schema }), { migrationsFolder });
+		await migrate(drizzle(conn, { schema }), { migrationsFolder });
 		await importLegacyStore();
 	} finally {
 		await conn`select pg_advisory_unlock(${MIGRATION_LOCK})`.catch(() => {});
-		conn.release();
+		await conn.end();
 	}
 }
 
@@ -52,21 +54,39 @@ const LEDGER_REASONS: Record<string, (typeof schema.pawsLedger.$inferInsert)['re
 };
 
 const STATUSES = new Set(['draft', 'submitted', 'changes_requested', 'approved', 'rejected']);
-const SUB_STATES = new Set(['queued', 'blocked', 'sent', 'unified_synced', 'error', 'needs_manual_fix', 'revoked']);
+const SUB_STATES = new Set([
+	'queued',
+	'blocked',
+	'sent',
+	'unified_synced',
+	'error',
+	'needs_manual_fix',
+	'revoked'
+]);
 
 /**
  * One-time copy from the old `pawgrammed_store` table (one JSONB value per data set) into
  * the real tables. The old table is left as it was, so a rollback loses nothing.
  */
 export async function importLegacyStore() {
-	const [done] = await db.select().from(schema.legacyImports).where(sql`${schema.legacyImports.id} = ${IMPORT_ID}`);
+	const [done] = await db
+		.select()
+		.from(schema.legacyImports)
+		.where(sql`${schema.legacyImports.id} = ${IMPORT_ID}`);
 	if (done) return null;
-	const exists = await db.execute<{ t: string | null }>(sql`select to_regclass('public.pawgrammed_store')::text as t`);
+	const exists = await db.execute<{ t: string | null }>(
+		sql`select to_regclass('public.pawgrammed_store')::text as t`
+	);
 	if (!exists[0]?.t) {
-		await db.insert(schema.legacyImports).values({ id: IMPORT_ID, summary: { skipped: 1 } }).onConflictDoNothing();
+		await db
+			.insert(schema.legacyImports)
+			.values({ id: IMPORT_ID, summary: { skipped: 1 } })
+			.onConflictDoNothing();
 		return null;
 	}
-	const rows = await db.execute<{ key: string; value: unknown }>(sql`select key, value from pawgrammed_store`);
+	const rows = await db.execute<{ key: string; value: unknown }>(
+		sql`select key, value from pawgrammed_store`
+	);
 	const store = new Map(rows.map((r) => [r.key, r.value]));
 	const list = (key: string) => (Array.isArray(store.get(key)) ? (store.get(key) as Json[]) : []);
 	const summary: Record<string, number> = {};
@@ -110,7 +130,10 @@ export async function importLegacyStore() {
 					phone: str(u.phone_number, 40) || null,
 					address,
 					// Tokens were never carried over to Orchard; users reconnect Hackatime.
-					hackatimeId: u.hackatime_id === undefined || u.hackatime_id === null ? null : String(u.hackatime_id),
+					hackatimeId:
+						typeof u.hackatime_id === 'string' || typeof u.hackatime_id === 'number'
+							? String(u.hackatime_id)
+							: null,
 					hackatimeGithub: str(u.hackatime_github, 100) || null,
 					createdAt: date(u.created_at) ?? new Date(),
 					lastLoginAt: date(u.last_login_at)
@@ -139,7 +162,10 @@ export async function importLegacyStore() {
 			if (expires < new Date()) continue;
 			// Older sessions were keyed by the raw cookie value, newer ones by its SHA-256.
 			const tokenHash = /^[0-9a-f]{64}$/.test(key) ? key : sha256(key);
-			await tx.insert(schema.sessions).values({ tokenHash, userId, createdAt: created, expiresAt: expires }).onConflictDoNothing();
+			await tx
+				.insert(schema.sessions)
+				.values({ tokenHash, userId, createdAt: created, expiresAt: expires })
+				.onConflictDoNothing();
 			sessionCount++;
 		}
 		summary.sessions = sessionCount;
@@ -160,7 +186,9 @@ export async function importLegacyStore() {
 					image: str(it.image, 2000),
 					price,
 					hours: Math.max(0, Math.round(num(it.hours))),
-					variants: Array.isArray(it.variants) ? it.variants.map((v) => str(v, 60)).filter(Boolean) : [],
+					variants: Array.isArray(it.variants)
+						? it.variants.map((v) => str(v, 60)).filter(Boolean)
+						: [],
 					inStock: it.in_stock !== false
 				})
 				.onConflictDoNothing();
@@ -173,10 +201,15 @@ export async function importLegacyStore() {
 			const id = str(p.id, 100);
 			const userId = str(p.user_id, 64);
 			if (!id || !userIds.has(userId)) continue;
-			const status = STATUSES.has(str(p.status)) ? (str(p.status) as schema.Project['status']) : 'draft';
+			const status = STATUSES.has(str(p.status))
+				? (str(p.status) as schema.Project['status'])
+				: 'draft';
 			const tags = Array.isArray(p.hackatime_projects)
 				? p.hackatime_projects.map((t) => str(t, 100)).filter(Boolean)
-				: str(p.hackatime_project).split(',').map((t) => t.trim()).filter(Boolean);
+				: str(p.hackatime_project)
+						.split(',')
+						.map((t) => t.trim())
+						.filter(Boolean);
 			await tx
 				.insert(schema.projects)
 				.values({
@@ -191,7 +224,10 @@ export async function importLegacyStore() {
 					isPriorProject: p.is_prior_project === true,
 					updateDescription: str(p.update_description),
 					hackatimeProjects: tags,
-					secondsLogged: Math.max(0, Math.round(num(p.seconds_logged ?? num(p.hours_logged) * 3600))),
+					secondsLogged: Math.max(
+						0,
+						Math.round(num(p.seconds_logged ?? num(p.hours_logged) * 3600))
+					),
 					status,
 					approvedMinutes: Math.max(0, Math.round(num(p.hours_approved) * 60)),
 					noteToMaker: str(p.note_to_maker ?? p.feedback),
@@ -213,7 +249,9 @@ export async function importLegacyStore() {
 			if (!id || !userIds.has(userId) || !itemIds.has(itemId)) continue;
 			const quantity = Math.min(10, Math.max(1, Math.round(num(o.quantity) || 1)));
 			const unitPrice = Math.max(1, Math.round(num(o.unit_price)));
-			const status = ['pending', 'shipped', 'cancelled'].includes(str(o.status)) ? (str(o.status) as schema.Order['status']) : 'pending';
+			const status = ['pending', 'shipped', 'cancelled'].includes(str(o.status))
+				? (str(o.status) as schema.Order['status'])
+				: 'pending';
 			await tx
 				.insert(schema.orders)
 				.values({
@@ -232,7 +270,8 @@ export async function importLegacyStore() {
 					trackingNumber: str(o.tracking_number, 200),
 					createdAt: date(o.created_at) ?? new Date(),
 					cancelledAt: date(o.cancelled_at),
-					cancelledBy: o.cancelled_by === 'admin' ? 'admin' : o.cancelled_by === 'maker' ? 'maker' : null
+					cancelledBy:
+						o.cancelled_by === 'admin' ? 'admin' : o.cancelled_by === 'maker' ? 'maker' : null
 				})
 				.onConflictDoNothing();
 			orderIds.add(id);
@@ -265,7 +304,12 @@ export async function importLegacyStore() {
 			if (!userIds.has(id)) continue;
 			const diff = Math.round(num(u.pawprints)) - (ledgerSums.get(id) ?? 0);
 			if (diff !== 0) {
-				await tx.insert(schema.pawsLedger).values({ userId: id, delta: diff, reason: 'legacy_import', note: 'Balance carried over from the old site' });
+				await tx.insert(schema.pawsLedger).values({
+					userId: id,
+					delta: diff,
+					reason: 'legacy_import',
+					note: 'Balance carried over from the old site'
+				});
 				ledgerCount++;
 			}
 		}
@@ -284,7 +328,10 @@ export async function importLegacyStore() {
 				maxPawsCap: Math.round(num(cfg.max_paws_cap)) > 0 ? Math.round(num(cfg.max_paws_cap)) : 25,
 				announcement: str(cfg.announcement, 500)
 			};
-			await tx.insert(schema.eventConfig).values(values).onConflictDoUpdate({ target: schema.eventConfig.id, set: values });
+			await tx
+				.insert(schema.eventConfig)
+				.values(values)
+				.onConflictDoUpdate({ target: schema.eventConfig.id, set: values });
 			summary.eventConfig = 1;
 		}
 
@@ -298,10 +345,15 @@ export async function importLegacyStore() {
 				.values({
 					id: str(s.id, 100) || `sub_${projectId}`,
 					projectId,
-					state: SUB_STATES.has(str(s.state)) ? (str(s.state) as schema.YswsSubmission['state']) : 'queued',
+					state: SUB_STATES.has(str(s.state))
+						? (str(s.state) as schema.YswsSubmission['state'])
+						: 'queued',
 					recordId: /^rec[A-Za-z0-9]{14}$/.test(recordId) ? recordId : null,
 					airtableTable: str(s.airtable_table, 40) || null,
-					pushedMinutes: s.pushed_hours === null || s.pushed_hours === undefined ? null : Math.round(num(s.pushed_hours) * 60),
+					pushedMinutes:
+						s.pushed_hours === null || s.pushed_hours === undefined
+							? null
+							: Math.round(num(s.pushed_hours) * 60),
 					yswsRecordId: str(s.ysws_record_id, 40) || null,
 					error: str(s.error, 2000) || null,
 					attempts: Math.round(num(s.attempts)),
@@ -313,7 +365,9 @@ export async function importLegacyStore() {
 		}
 		summary.submissions = subCount;
 
-		const uploads = await tx.execute<{ t: string | null }>(sql`select to_regclass('public.pawgrammed_uploads')::text as t`);
+		const uploads = await tx.execute<{ t: string | null }>(
+			sql`select to_regclass('public.pawgrammed_uploads')::text as t`
+		);
 		if (uploads[0]?.t) {
 			const copied = await tx.execute(
 				sql`insert into uploads (name, mime, data, created_at) select name, mime, data, created_at from pawgrammed_uploads on conflict do nothing`

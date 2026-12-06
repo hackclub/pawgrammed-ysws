@@ -21,6 +21,8 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
+					// Tests share one database, so files run one at a time.
+					fileParallelism: false,
 					include: ['src/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}

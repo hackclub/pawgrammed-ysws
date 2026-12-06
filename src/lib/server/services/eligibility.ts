@@ -22,7 +22,8 @@ export function ageOn(birthday: string | null | undefined, on = new Date()) {
 export function eligibilityProblem(
 	user: Pick<User, 'yswsEligible' | 'verificationStatus' | 'birthday' | 'hackatimeBannedAt'>
 ) {
-	if (user.hackatimeBannedAt) return 'Your Hackatime account has been flagged, so you can not ship projects or order prizes.';
+	if (user.hackatimeBannedAt)
+		return 'Your Hackatime account has been flagged, so you can not ship projects or order prizes.';
 	if (!user.yswsEligible) {
 		return user.verificationStatus === 'verified_but_over_18'
 			? 'Pawgrammed is only open to people aged 18 or under.'
@@ -40,7 +41,8 @@ export function eligibilityProblem(
  */
 export async function refreshEligibility(user: User): Promise<User> {
 	let result = await checkVerification({ idvId: user.hcaId });
-	if ((!result || result === 'not_found') && user.email) result = await checkVerification({ email: user.email });
+	if ((!result || result === 'not_found') && user.email)
+		result = await checkVerification({ email: user.email });
 	if (!result || result === 'not_found' || result === 'unknown') return user;
 	const eligible = result === 'verified_eligible';
 	const [updated] = await db

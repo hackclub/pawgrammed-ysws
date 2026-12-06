@@ -16,7 +16,10 @@ const JOBS: Job[] = [
 		run: async () => {
 			// Retry approvals whose first send didn't happen (e.g. Airtable was down), then
 			// read back what the Unified automation wrote.
-			const queued = await db.select({ projectId: yswsSubmissions.projectId }).from(yswsSubmissions).where(eq(yswsSubmissions.state, 'queued'));
+			const queued = await db
+				.select({ projectId: yswsSubmissions.projectId })
+				.from(yswsSubmissions)
+				.where(eq(yswsSubmissions.state, 'queued'));
 			for (const q of queued) await pushSubmission(q.projectId);
 			return { retried: queued.length, synced: await syncSubmissionsFromAirtable() };
 		}
@@ -32,7 +35,8 @@ async function runExclusive(job: Job) {
 		if (!row?.ok) return;
 		try {
 			const result = await job.run();
-			if (result && typeof result === 'object') console.log(`job ${job.name}:`, JSON.stringify(result));
+			if (result && typeof result === 'object')
+				console.log(`job ${job.name}:`, JSON.stringify(result));
 		} finally {
 			await conn`select pg_advisory_unlock(${job.lock})`;
 		}

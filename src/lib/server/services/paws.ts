@@ -109,7 +109,12 @@ export async function reconcileProjectPaws(
 }
 
 /** Admin grant or deduction. */
-export async function adjustPaws(opts: { userId: string; delta: number; note: string; actorId: string }) {
+export async function adjustPaws(opts: {
+	userId: string;
+	delta: number;
+	note: string;
+	actorId: string;
+}) {
 	return db.transaction(async (tx) => {
 		if (!(await lockUser(tx, opts.userId))) return null;
 		const entry = await addEntry(tx, {

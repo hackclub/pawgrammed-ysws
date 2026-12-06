@@ -1,4 +1,9 @@
-import { sequence, type Handle, type HandleServerError, type ServerInit } from '@sveltejs/kit/hooks';
+import {
+	sequence,
+	type Handle,
+	type HandleServerError,
+	type ServerInit
+} from '@sveltejs/kit/hooks';
 import { DISABLE_JOBS } from '$app/env/private';
 import { migrateDatabase } from '#lib/server/migrate.ts';
 import { startJobs } from '#lib/server/jobs/index.ts';
@@ -17,7 +22,8 @@ const securityHeaders: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
 	response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-	if (event.url.protocol === 'https:') response.headers.set('Strict-Transport-Security', 'max-age=15552000');
+	if (event.url.protocol === 'https:')
+		response.headers.set('Strict-Transport-Security', 'max-age=15552000');
 	return response;
 };
 
@@ -28,7 +34,8 @@ const limits: Handle = async ({ event, resolve }) => {
 	const checks: [string, number, number][] = [];
 	if (path.startsWith('/login') || path.startsWith('/auth')) checks.push(['auth', 30, 60_000]);
 	if (write) checks.push(['write', 60, 60_000]);
-	if (write && (path.includes('/shop') || path.includes('upload'))) checks.push(['heavy', 15, 60_000]);
+	if (write && (path.includes('/shop') || path.includes('upload')))
+		checks.push(['heavy', 15, 60_000]);
 	for (const [name, limit, windowMs] of checks) {
 		const wait = rateLimit(`${name}:${ip}`, limit, windowMs);
 		if (wait) {
@@ -39,7 +46,9 @@ const limits: Handle = async ({ event, resolve }) => {
 		}
 	}
 	if (isCrossSiteWrite(event)) {
-		return new Response('This request has to come from the Pawgrammed site itself.', { status: 403 });
+		return new Response('This request has to come from the Pawgrammed site itself.', {
+			status: 403
+		});
 	}
 	return resolve(event);
 };

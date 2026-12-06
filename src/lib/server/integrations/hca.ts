@@ -34,7 +34,9 @@ export async function exchangeHcaCode(code: string) {
 	});
 	if (!res.ok) return null;
 	const data = await readJson<TokenResponse>(res);
-	return data?.access_token ? { accessToken: data.access_token, refreshToken: data.refresh_token ?? null } : null;
+	return data?.access_token
+		? { accessToken: data.access_token, refreshToken: data.refresh_token ?? null }
+		: null;
 }
 
 export async function refreshHcaToken(refreshToken: string) {
@@ -50,7 +52,9 @@ export async function refreshHcaToken(refreshToken: string) {
 	});
 	if (!res.ok) return null;
 	const data = await readJson<TokenResponse>(res);
-	return data?.access_token ? { accessToken: data.access_token, refreshToken: data.refresh_token ?? refreshToken } : null;
+	return data?.access_token
+		? { accessToken: data.access_token, refreshToken: data.refresh_token ?? refreshToken }
+		: null;
 }
 
 type RawAddress = Record<string, unknown>;
@@ -85,7 +89,12 @@ type UserInfo = {
 	ysws_eligible?: boolean;
 	birthdate?: string;
 	addresses?: RawAddress[];
-	address?: RawAddress & { street_address?: string; formatted?: string; locality?: string; region?: string };
+	address?: RawAddress & {
+		street_address?: string;
+		formatted?: string;
+		locality?: string;
+		region?: string;
+	};
 };
 
 export type HcaProfile = {
@@ -150,7 +159,10 @@ export async function fetchHcaProfile(accessToken: string): Promise<HcaProfile |
 	const firstName = s(identity.first_name) || s(userinfo.given_name);
 	const lastName = s(identity.last_name) || s(userinfo.family_name);
 	const name =
-		s(userinfo.name) || s(identity.name) || [firstName, lastName].filter(Boolean).join(' ') || 'Maker';
+		s(userinfo.name) ||
+		s(identity.name) ||
+		[firstName, lastName].filter(Boolean).join(' ') ||
+		'Maker';
 	const verificationStatus =
 		s(identity.verification_status) || s(userinfo.verification_status) || null;
 

@@ -79,7 +79,10 @@ export const users = pgTable(
 		hackatimeCheckedAt: timestamp('hackatime_checked_at', { withTimezone: true }),
 		hackatimeBannedAt: timestamp('hackatime_banned_at', { withTimezone: true }),
 		hackatimeSeconds: integer('hackatime_seconds').notNull().default(0),
-		hackatimeProjects: jsonb('hackatime_projects').$type<HackatimeProject[]>().notNull().default([]),
+		hackatimeProjects: jsonb('hackatime_projects')
+			.$type<HackatimeProject[]>()
+			.notNull()
+			.default([]),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 		lastLoginAt: timestamp('last_login_at', { withTimezone: true })
@@ -127,7 +130,10 @@ export const projects = pgTable(
 		aiDeclaration: text('ai_declaration').notNull().default(''),
 		isPriorProject: boolean('is_prior_project').notNull().default(false),
 		updateDescription: text('update_description').notNull().default(''),
-		hackatimeProjects: text('hackatime_projects').array().notNull().default(sql`'{}'::text[]`),
+		hackatimeProjects: text('hackatime_projects')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		secondsLogged: integer('seconds_logged').notNull().default(0),
 		status: projectStatusEnum('status').notNull().default('draft'),
 		approvedMinutes: integer('approved_minutes').notNull().default(0),
@@ -208,7 +214,10 @@ export const shopItems = pgTable(
 		image: text('image').notNull().default(''),
 		price: integer('price').notNull(),
 		hours: integer('hours').notNull().default(0),
-		variants: text('variants').array().notNull().default(sql`'{}'::text[]`),
+		variants: text('variants')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		inStock: boolean('in_stock').notNull().default(true),
 		// null means unlimited.
 		stock: integer('stock'),
@@ -357,4 +366,3 @@ export type Order = typeof orders.$inferSelect;
 export type EventConfig = typeof eventConfig.$inferSelect;
 export type YswsSubmission = typeof yswsSubmissions.$inferSelect;
 export type ProjectEvent = typeof projectEvents.$inferSelect;
-

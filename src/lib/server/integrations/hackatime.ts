@@ -89,10 +89,11 @@ export async function fetchProjects(
 		const data = await readJson<{ projects?: Record<string, unknown>[] }>(res);
 		return (data?.projects ?? [])
 			.map((p) => ({
-				name: String(p.name ?? '').trim(),
+				name: typeof p.name === 'string' ? p.name.trim() : '',
 				totalSeconds: Math.max(0, Math.round(Number(p.total_seconds ?? 0))),
 				languages: Array.isArray(p.languages) ? p.languages.map(String) : [],
-				mostRecentHeartbeat: typeof p.most_recent_heartbeat === 'string' ? p.most_recent_heartbeat : null
+				mostRecentHeartbeat:
+					typeof p.most_recent_heartbeat === 'string' ? p.most_recent_heartbeat : null
 			}))
 			.filter((p) => p.name && p.totalSeconds > 0)
 			.sort((a, b) => b.totalSeconds - a.totalSeconds);

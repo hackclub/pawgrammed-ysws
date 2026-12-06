@@ -17,14 +17,24 @@ export function isAdminIdentity(user: { email?: string | null; slackId?: string 
 
 export function formatAddress(address: Address | null | undefined) {
 	if (!address) return '';
-	return [address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country]
+	return [
+		address.name,
+		address.line1,
+		address.line2,
+		address.city,
+		address.state,
+		address.postalCode,
+		address.country
+	]
 		.map((p) => p?.trim())
 		.filter(Boolean)
 		.join(', ');
 }
 
 export function hasFullAddress(address: Address | null | undefined) {
-	return Boolean(address?.line1 && address.city && address.state && address.postalCode && address.country);
+	return Boolean(
+		address?.line1 && address.city && address.state && address.postalCode && address.country
+	);
 }
 
 /** Creates or updates the user who just signed in with Hack Club Auth. */

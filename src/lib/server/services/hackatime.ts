@@ -7,19 +7,32 @@ import { getEventConfig } from './config';
 
 export function secondsForTags(tags: string[], list: HackatimeProject[]) {
 	const wanted = new Set(tags.map((t) => t.toLowerCase()));
-	return list.filter((p) => wanted.has(p.name.toLowerCase())).reduce((sum, p) => sum + p.totalSeconds, 0);
+	return list
+		.filter((p) => wanted.has(p.name.toLowerCase()))
+		.reduce((sum, p) => sum + p.totalSeconds, 0);
 }
 
 async function ban(userId: string, trustLevel: string | null) {
 	await db
 		.update(users)
-		.set({ hackatimeBannedAt: new Date(), hackatimeTrustLevel: trustLevel ?? 'red', hackatimeCheckedAt: new Date() })
+		.set({
+			hackatimeBannedAt: new Date(),
+			hackatimeTrustLevel: trustLevel ?? 'red',
+			hackatimeCheckedAt: new Date()
+		})
 		.where(and(eq(users.id, userId)));
 }
 
 export type ConnectResult =
 	| { ok: true }
-	| { ok: false; error: 'token_exchange_failed' | 'profile_unavailable' | 'account_already_linked' | 'hackatime_banned' };
+	| {
+			ok: false;
+			error:
+				| 'token_exchange_failed'
+				| 'profile_unavailable'
+				| 'account_already_linked'
+				| 'hackatime_banned';
+	  };
 
 /** Finishes the Hackatime OAuth flow. Flagged (red) accounts are refused and marked. */
 export async function connectHackatime(user: User, code: string): Promise<ConnectResult> {
@@ -67,13 +80,23 @@ async function refreshOpenProjects(userId: string, list: HackatimeProject[]) {
 	const open = await db
 		.select({ id: projects.id, tags: projects.hackatimeProjects })
 		.from(projects)
-		.where(and(eq(projects.userId, userId), inArray(projects.status, ['draft', 'changes_requested', 'submitted'])));
+		.where(
+			and(
+				eq(projects.userId, userId),
+				inArray(projects.status, ['draft', 'changes_requested', 'submitted'])
+			)
+		);
 	for (const p of open) {
-		await db.update(projects).set({ secondsLogged: secondsForTags(p.tags, list) }).where(eq(projects.id, p.id));
+		await db
+			.update(projects)
+			.set({ secondsLogged: secondsForTags(p.tags, list) })
+			.where(eq(projects.id, p.id));
 	}
 }
 
-export type SyncResult = { ok: true; projects: HackatimeProject[] } | { ok: false; error: 'not_connected' | 'banned' | 'unavailable' };
+export type SyncResult =
+	| { ok: true; projects: HackatimeProject[] }
+	| { ok: false; error: 'not_connected' | 'banned' | 'unavailable' };
 
 /** Pulls fresh project times. Also notices if Hackatime has since flagged the account. */
 export async function syncHackatime(user: User): Promise<SyncResult> {
@@ -138,7 +161,11 @@ export async function sweepHackatimeBans() {
 				if (next.bannedAt) summary.unbanned++;
 				await db
 					.update(users)
-					.set({ hackatimeTrustLevel: me.trustLevel, hackatimeCheckedAt: new Date(), hackatimeBannedAt: null })
+					.set({
+						hackatimeTrustLevel: me.trustLevel,
+						hackatimeCheckedAt: new Date(),
+						hackatimeBannedAt: null
+					})
 					.where(eq(users.id, next.id));
 			}
 		}

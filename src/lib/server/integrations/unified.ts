@@ -1,4 +1,8 @@
-import { UNIFIED_AIRTABLE_BASE_ID, UNIFIED_AIRTABLE_TABLE_ID, UNIFIED_AIRTABLE_TOKEN } from '$app/env/private';
+import {
+	UNIFIED_AIRTABLE_BASE_ID,
+	UNIFIED_AIRTABLE_TABLE_ID,
+	UNIFIED_AIRTABLE_TOKEN
+} from '$app/env/private';
 import { listRecords } from './airtable';
 
 export type UnifiedMatch = {
@@ -26,7 +30,10 @@ export function normalizeLink(raw: string) {
 	if (!s) return '';
 	s = s.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^www\./, '');
 	s = s.split('#')[0]!.split('?')[0]!;
-	s = s.replace(/\/+$/, '').replace(/\.git$/, '').replace(/\/+$/, '');
+	s = s
+		.replace(/\/+$/, '')
+		.replace(/\.git$/, '')
+		.replace(/\/+$/, '');
 	return s;
 }
 
@@ -38,21 +45,36 @@ export function sameProject(a: string, b: string) {
 
 /** Escapes a value for use inside a double-quoted Airtable formula string. */
 export function formulaString(value: string) {
-	// eslint-disable-next-line no-control-regex
-	return value.replace(/[\u0000-\u001f]/g, '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+	return (
+		value
+			// eslint-disable-next-line no-control-regex
+			.replace(/[\u0000-\u001f]/g, '')
+			.replace(/\\/g, '\\\\')
+			.replace(/"/g, '\\"')
+	);
 }
 
 const cache = new Map<string, { at: number; result: DuplicateCheck }>();
 const CACHE_MS = 5 * 60 * 1000;
 
-const asString = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : v == null ? '' : String(v));
+const asString = (v: unknown): string =>
+	Array.isArray(v)
+		? v.map(asString).join(', ')
+		: typeof v === 'string'
+			? v
+			: typeof v === 'number' || typeof v === 'boolean'
+				? String(v)
+				: '';
 
 /**
  * Looks for the same code or playable link in the Unified YSWS database (projects already
  * paid out by any program). A match doesn't block approval; it tells the reviewer that
  * only time after that earlier grant can count.
  */
-export async function findUnifiedDuplicates(links: { codeUrl: string; playableUrl: string }): Promise<DuplicateCheck> {
+export async function findUnifiedDuplicates(links: {
+	codeUrl: string;
+	playableUrl: string;
+}): Promise<DuplicateCheck> {
 	if (!UNIFIED_AIRTABLE_TOKEN) return { status: 'unconfigured', matches: [] };
 	const code = normalizeLink(links.codeUrl);
 	const playable = normalizeLink(links.playableUrl);
@@ -70,8 +92,17 @@ export async function findUnifiedDuplicates(links: { codeUrl: string; playableUr
 	]);
 	try {
 		const records = await listRecords(
-			{ token: UNIFIED_AIRTABLE_TOKEN, baseId: UNIFIED_AIRTABLE_BASE_ID, table: UNIFIED_AIRTABLE_TABLE_ID },
-			{ filterByFormula: `OR(${clauses.join(', ')})`, cellFormat: 'string', timeZone: 'UTC', userLocale: 'en-us' }
+			{
+				token: UNIFIED_AIRTABLE_TOKEN,
+				baseId: UNIFIED_AIRTABLE_BASE_ID,
+				table: UNIFIED_AIRTABLE_TABLE_ID
+			},
+			{
+				filterByFormula: `OR(${clauses.join(', ')})`,
+				cellFormat: 'string',
+				timeZone: 'UTC',
+				userLocale: 'en-us'
+			}
 		);
 		const matches: UnifiedMatch[] = [];
 		for (const r of records) {
@@ -85,7 +116,9 @@ export async function findUnifiedDuplicates(links: { codeUrl: string; playableUr
 			if (needles.some((n) => sameProject(n, nc))) matchedOn.push('code');
 			if (needles.some((n) => sameProject(n, np))) matchedOn.push('playable');
 			if (!matchedOn.length) continue;
-			const hours = Number(asString(r.fields['Override Hours Spent']) || asString(r.fields['Hours Spent']));
+			const hours = Number(
+				asString(r.fields['Override Hours Spent']) || asString(r.fields['Hours Spent'])
+			);
 			matches.push({
 				recordId: r.id,
 				program: program || 'Unknown program',

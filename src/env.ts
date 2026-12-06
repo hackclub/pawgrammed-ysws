@@ -24,27 +24,41 @@ export const variables = defineEnvVars({
 		schema: required('DATABASE_URL')
 	},
 	PUBLIC_URL: {
-		description: 'Public origin of the site, e.g. https://pawgrammed.hackclub.com. OAuth callbacks are built from it.',
+		description:
+			'Public origin of the site, e.g. https://pawgrammed.hackclub.com. OAuth callbacks are built from it.',
 		schema: (value) => {
 			const url = new URL(required('PUBLIC_URL')(value));
-			if (url.protocol !== 'https:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') {
+			if (
+				url.protocol !== 'https:' &&
+				url.hostname !== 'localhost' &&
+				url.hostname !== '127.0.0.1'
+			) {
 				throw new Error('PUBLIC_URL must use https');
 			}
 			return url.origin;
 		}
 	},
 	TOKEN_ENCRYPTION_KEY: {
-		description: '32 random bytes, base64. Encrypts OAuth tokens at rest. Generate with: openssl rand -base64 32',
+		description:
+			'32 random bytes, base64. Encrypts OAuth tokens at rest. Generate with: openssl rand -base64 32',
 		schema: (value) => {
 			const key = Buffer.from(required('TOKEN_ENCRYPTION_KEY')(value), 'base64');
-			if (key.length !== 32) throw new Error('TOKEN_ENCRYPTION_KEY must decode to exactly 32 bytes');
+			if (key.length !== 32)
+				throw new Error('TOKEN_ENCRYPTION_KEY must decode to exactly 32 bytes');
 			return value!.trim();
 		}
 	},
-	HCA_CLIENT_ID: { description: 'Hack Club Auth OAuth client id.', schema: required('HCA_CLIENT_ID') },
-	HCA_CLIENT_SECRET: { description: 'Hack Club Auth OAuth client secret.', schema: required('HCA_CLIENT_SECRET') },
+	HCA_CLIENT_ID: {
+		description: 'Hack Club Auth OAuth client id.',
+		schema: required('HCA_CLIENT_ID')
+	},
+	HCA_CLIENT_SECRET: {
+		description: 'Hack Club Auth OAuth client secret.',
+		schema: required('HCA_CLIENT_SECRET')
+	},
 	HCA_SCOPE: {
-		description: 'Space-separated Hack Club Auth scopes. birthdate/address need an HQ Official app.',
+		description:
+			'Space-separated Hack Club Auth scopes. birthdate/address need an HQ Official app.',
 		schema: (value) => optional(value) ?? 'openid profile email slack_id verification_status'
 	},
 	HACKATIME_CLIENT_ID: { description: 'Hackatime OAuth client id.', schema: optional },
@@ -59,7 +73,8 @@ export const variables = defineEnvVars({
 		schema: (value) => (optional(value) ?? 'https://api.airtable.com/v0').replace(/\/+$/, '')
 	},
 	UNIFIED_AIRTABLE_TOKEN: {
-		description: 'Read-only PAT (data.records:read) on the Unified YSWS base, for duplicate checks.',
+		description:
+			'Read-only PAT (data.records:read) on the Unified YSWS base, for duplicate checks.',
 		schema: optional
 	},
 	UNIFIED_AIRTABLE_BASE_ID: {
@@ -70,7 +85,10 @@ export const variables = defineEnvVars({
 		description: 'Unified YSWS approved projects table id.',
 		schema: (value) => optional(value) ?? 'tblzWWGUYHVH7Zyqf'
 	},
-	CDN_TOKEN: { description: 'Hack Club CDN API key (sk_cdn_…) for screenshot uploads.', schema: optional },
+	CDN_TOKEN: {
+		description: 'Hack Club CDN API key (sk_cdn_…) for screenshot uploads.',
+		schema: optional
+	},
 	SLACK_BOT_TOKEN: { description: 'Slack bot token for maker DMs.', schema: optional },
 	STAGING: {
 		description: 'Set to 1 on staging copies: never writes to Airtable or sends Slack DMs.',

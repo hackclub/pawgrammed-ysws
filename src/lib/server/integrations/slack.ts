@@ -6,12 +6,17 @@ async function slack(method: string, body: Record<string, unknown>) {
 		`https://slack.com/api/${method}`,
 		{
 			method: 'POST',
-			headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}`, 'Content-Type': 'application/json; charset=utf-8' },
+			headers: {
+				Authorization: `Bearer ${SLACK_BOT_TOKEN}`,
+				'Content-Type': 'application/json; charset=utf-8'
+			},
 			body: JSON.stringify(body)
 		},
 		5_000
 	);
-	return res.ok ? readJson<{ ok?: boolean; channel?: { id?: string }; user?: Record<string, unknown> }>(res) : null;
+	return res.ok
+		? readJson<{ ok?: boolean; channel?: { id?: string }; user?: Record<string, unknown> }>(res)
+		: null;
 }
 
 /** Best effort: a failed DM never fails the action that triggered it. */
@@ -21,7 +26,12 @@ export async function sendDm(slackId: string | null | undefined, text: string) {
 		const open = await slack('conversations.open', { users: slackId });
 		const channel = open?.channel?.id;
 		if (!channel) return false;
-		const posted = await slack('chat.postMessage', { channel, text, mrkdwn: true, unfurl_links: false });
+		const posted = await slack('chat.postMessage', {
+			channel,
+			text,
+			mrkdwn: true,
+			unfurl_links: false
+		});
 		return Boolean(posted?.ok);
 	} catch {
 		return false;
@@ -31,10 +41,19 @@ export async function sendDm(slackId: string | null | undefined, text: string) {
 export async function fetchSlackProfile(slackId: string | null) {
 	if (!slackId || !SLACK_BOT_TOKEN) return null;
 	try {
-		const res = await fetchWithTimeout(`https://slack.com/api/users.info?user=${encodeURIComponent(slackId)}`, {
-			headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}` }
-		}, 5_000);
-		const data = res.ok ? await readJson<{ ok?: boolean; user?: { name?: string; profile?: Record<string, string> } }>(res) : null;
+		const res = await fetchWithTimeout(
+			`https://slack.com/api/users.info?user=${encodeURIComponent(slackId)}`,
+			{
+				headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}` }
+			},
+			5_000
+		);
+		const data = res.ok
+			? await readJson<{
+					ok?: boolean;
+					user?: { name?: string; profile?: Record<string, string> };
+				}>(res)
+			: null;
 		if (!data?.ok || !data.user) return null;
 		const p = data.user.profile ?? {};
 		return {

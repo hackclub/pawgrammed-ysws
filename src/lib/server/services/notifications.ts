@@ -3,7 +3,11 @@ import { db, type Executor } from '../db';
 import { notifications } from '../db/schema';
 import type { NotificationView } from '#lib/types.ts';
 
-export async function notify(exec: Executor, userId: string, n: { type: string; title: string; message: string }) {
+export async function notify(
+	exec: Executor,
+	userId: string,
+	n: { type: string; title: string; message: string }
+) {
 	await exec.insert(notifications).values({ userId, ...n });
 }
 

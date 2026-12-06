@@ -1,7 +1,14 @@
 import { desc, eq, inArray } from 'drizzle-orm';
 import { PUBLIC_URL, STAGING } from '$app/env/private';
 import { db, type Executor } from '../db';
-import { projects, users, yswsSubmissions, type Project, type User, type YswsSubmission } from '../db/schema';
+import {
+	projects,
+	users,
+	yswsSubmissions,
+	type Project,
+	type User,
+	type YswsSubmission
+} from '../db/schema';
 import { makeId } from '../crypto';
 import {
 	createRecord,
@@ -53,7 +60,9 @@ export function buildPayload(
 	const firstName = maker?.firstName ?? '';
 	const lastName = maker?.lastName ?? '';
 	const screenshot = absolute(project.screenshotUrl);
-	const endDate = (project.decidedAt ?? project.submittedAt ?? new Date()).toISOString().slice(0, 10);
+	const endDate = (project.decidedAt ?? project.submittedAt ?? new Date())
+		.toISOString()
+		.slice(0, 10);
 	const dateRange = `${opts.startDate} to ${endDate}`;
 	const tags = project.hackatimeProjects.join(', ');
 
@@ -87,9 +96,13 @@ export function buildPayload(
 	if (age !== null && age > 18) errors.push(`Maker age (${age}) is above 18`);
 
 	const repo = normalizeLink(project.repoUrl);
-	const shared = Boolean(repo) && opts.otherProjects.some((p) => p.id !== project.id && normalizeLink(p.repoUrl) === repo);
+	const shared =
+		Boolean(repo) &&
+		opts.otherProjects.some((p) => p.id !== project.id && normalizeLink(p.repoUrl) === repo);
 	if (shared && !project.duplicateJustification) {
-		errors.push('Code URL is also used by another Pawgrammed project and there is no duplicate justification');
+		errors.push(
+			'Code URL is also used by another Pawgrammed project and there is no duplicate justification'
+		);
 	}
 
 	const fields: Record<string, unknown> = {};
@@ -120,7 +133,10 @@ export function buildPayload(
 			`[REVIEW]\nApproved in Pawgrammed for ${hours}h.`
 		].join('\n\n')
 	);
-	set('Justification - Hackatime Project Name(s) + Date Range(s)', tags ? `${tags} (${dateRange})` : '');
+	set(
+		'Justification - Hackatime Project Name(s) + Date Range(s)',
+		tags ? `${tags} (${dateRange})` : ''
+	);
 	set('Justification - Submitter Hackatime ID', maker?.hackatimeId);
 	set('Justification - Specific Technical Features', project.description);
 	set('Justification - Additional Justification', `Approved in Pawgrammed for ${hours}h.`);
@@ -144,7 +160,10 @@ export async function queueSubmission(exec: Executor, projectId: string) {
 	const [row] = await exec
 		.insert(yswsSubmissions)
 		.values({ id: makeId('sub'), projectId, state: 'queued' })
-		.onConflictDoUpdate({ target: yswsSubmissions.projectId, set: { state: 'queued', error: null } })
+		.onConflictDoUpdate({
+			target: yswsSubmissions.projectId,
+			set: { state: 'queued', error: null }
+		})
 		.returning();
 	return row!;
 }
@@ -157,9 +176,14 @@ type Outcome = { ok: boolean; state: YswsSubmission['state']; error: string | nu
  */
 export async function pushSubmission(projectId: string): Promise<Outcome> {
 	return db.transaction(async (tx) => {
-		const [sub] = await tx.select().from(yswsSubmissions).where(eq(yswsSubmissions.projectId, projectId)).for('update');
+		const [sub] = await tx
+			.select()
+			.from(yswsSubmissions)
+			.where(eq(yswsSubmissions.projectId, projectId))
+			.for('update');
 		const [project] = await tx.select().from(projects).where(eq(projects.id, projectId));
-		if (!sub) return { ok: false, state: 'error' as const, error: 'No submission for this project.' };
+		if (!sub)
+			return { ok: false, state: 'error' as const, error: 'No submission for this project.' };
 
 		const save = async (patch: Partial<YswsSubmission>): Promise<Outcome> => {
 			const [row] = await tx
@@ -193,7 +217,12 @@ export async function pushSubmission(projectId: string): Promise<Outcome> {
 		}
 		const cfg = programAirtable();
 		if (!cfg) return save({ state: 'error', payload, error: 'Airtable is not configured.' });
-		if (STAGING) return save({ state: 'error', payload, error: 'Staging copy: Airtable writes are turned off.' });
+		if (STAGING)
+			return save({
+				state: 'error',
+				payload,
+				error: 'Staging copy: Airtable writes are turned off.'
+			});
 
 		const attempts = sub.attempts + 1;
 		const result = isRecordId(sub.recordId)
@@ -204,7 +233,9 @@ export async function pushSubmission(projectId: string): Promise<Outcome> {
 				state: 'error',
 				payload,
 				attempts,
-				error: result.missing ? 'The Airtable record was deleted in Airtable. Push again to create a new one.' : result.error,
+				error: result.missing
+					? 'The Airtable record was deleted in Airtable. Push again to create a new one.'
+					: result.error,
 				...(result.missing ? { recordId: null, pushedMinutes: null } : {})
 			});
 		}
@@ -227,7 +258,11 @@ export async function pushSubmission(projectId: string): Promise<Outcome> {
  */
 export async function revokeSubmission(projectId: string): Promise<Outcome | null> {
 	return db.transaction(async (tx) => {
-		const [sub] = await tx.select().from(yswsSubmissions).where(eq(yswsSubmissions.projectId, projectId)).for('update');
+		const [sub] = await tx
+			.select()
+			.from(yswsSubmissions)
+			.where(eq(yswsSubmissions.projectId, projectId))
+			.for('update');
 		if (!sub || sub.state === 'revoked') return null;
 		const save = async (patch: Partial<YswsSubmission>): Promise<Outcome> => {
 			const [row] = await tx
@@ -245,12 +280,28 @@ export async function revokeSubmission(projectId: string): Promise<Outcome | nul
 		}
 		if (isRecordId(sub.recordId)) {
 			const cfg = programAirtable();
-			if (!cfg) return save({ state: 'error', error: 'No longer approved, but Airtable is not configured, so its record was not removed.' });
-			if (STAGING) return save({ state: 'error', error: 'Staging copy: Airtable writes are turned off.' });
+			if (!cfg)
+				return save({
+					state: 'error',
+					error:
+						'No longer approved, but Airtable is not configured, so its record was not removed.'
+				});
+			if (STAGING)
+				return save({ state: 'error', error: 'Staging copy: Airtable writes are turned off.' });
 			const result = await deleteRecord(cfg, sub.recordId);
-			if (!result.ok) return save({ state: 'error', error: `No longer approved, but its Airtable record could not be removed: ${result.error}` });
+			if (!result.ok)
+				return save({
+					state: 'error',
+					error: `No longer approved, but its Airtable record could not be removed: ${result.error}`
+				});
 		}
-		return save({ state: 'revoked', error: null, recordId: null, pushedMinutes: null, revokedAt: new Date() });
+		return save({
+			state: 'revoked',
+			error: null,
+			recordId: null,
+			pushedMinutes: null,
+			revokedAt: new Date()
+		});
 	});
 }
 
@@ -265,20 +316,35 @@ export async function syncSubmissionsFromAirtable() {
 	let changed = 0;
 	for (const sub of sent) {
 		if (!isRecordId(sub.recordId)) continue;
-		const fields = await getRecord({ ...cfg, table: sub.airtableTable ?? cfg.table }, sub.recordId).catch(() => null);
+		const fields = await getRecord(
+			{ ...cfg, table: sub.airtableTable ?? cfg.table },
+			sub.recordId
+		).catch(() => null);
 		if (!fields) continue;
-		const yswsId = typeof fields['Automation - YSWS Record ID'] === 'string' ? fields['Automation - YSWS Record ID'] : null;
-		const automationError = typeof fields['Automation - Error'] === 'string' ? fields['Automation - Error'] : null;
-		const firstSubmitted = typeof fields['Automation - First Submitted At'] === 'string' ? new Date(fields['Automation - First Submitted At']) : null;
+		const yswsId =
+			typeof fields['Automation - YSWS Record ID'] === 'string'
+				? fields['Automation - YSWS Record ID']
+				: null;
+		const automationError =
+			typeof fields['Automation - Error'] === 'string' ? fields['Automation - Error'] : null;
+		const firstSubmitted =
+			typeof fields['Automation - First Submitted At'] === 'string'
+				? new Date(fields['Automation - First Submitted At'])
+				: null;
 		await db
 			.update(yswsSubmissions)
 			.set({
 				yswsRecordId: yswsId ?? sub.yswsRecordId,
 				state: automationError ? 'error' : yswsId ? 'unified_synced' : sub.state,
 				error: automationError ?? (yswsId ? null : sub.error),
-				firstSubmittedAt: firstSubmitted && !Number.isNaN(firstSubmitted.getTime()) ? firstSubmitted : sub.firstSubmittedAt,
+				firstSubmittedAt:
+					firstSubmitted && !Number.isNaN(firstSubmitted.getTime())
+						? firstSubmitted
+						: sub.firstSubmittedAt,
 				unifiedSubmitting:
-					fields['Automation - Submit to Unified YSWS'] === undefined ? sub.unifiedSubmitting : Boolean(fields['Automation - Submit to Unified YSWS'])
+					fields['Automation - Submit to Unified YSWS'] === undefined
+						? sub.unifiedSubmitting
+						: Boolean(fields['Automation - Submit to Unified YSWS'])
 			})
 			.where(eq(yswsSubmissions.id, sub.id));
 		changed++;
