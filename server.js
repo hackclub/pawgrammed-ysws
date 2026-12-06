@@ -1386,9 +1386,8 @@ function isAirtableRecordId(id) {
 function airtableConfig() {
     const token = (process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY || '').trim();
     const baseId = (process.env.AIRTABLE_BASE_ID || '').trim();
-    let table = (process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g').trim();
-    if (table.includes('tblEsiA0P8o5PKIru')) table = 'tblCzg8gTBTwLdb8g';
-    return token && baseId ? { token, baseId, table } : null;
+    const table = (process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || '').trim();
+    return token && baseId && table ? { token, baseId, table } : null;
 }
 
 // Updates the record this outbox item already created. Never creates a new one.
@@ -1423,11 +1422,8 @@ async function deleteAirtableRecord(item, cfg) {
     return { ok: false, error: `Airtable HTTP ${resp.status}: ${errText}` };
 }
 
-async function pushToAirtableDirect(item, airtableToken, airtableBaseId, airtableTableIdOrName) {
-    let tableId = airtableTableIdOrName || process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g';
-    if (tableId.includes('tblEsiA0P8o5PKIru')) {
-        tableId = 'tblCzg8gTBTwLdb8g';
-    }
+async function pushToAirtableDirect(item, cfg) {
+    const { token: airtableToken, baseId: airtableBaseId, table: tableId } = cfg;
     const url = `${AIRTABLE_API}/${airtableBaseId}/${encodeURIComponent(tableId)}`;
 
     const rawFields = item.payload?.fields || {};
@@ -1464,22 +1460,6 @@ async function pushToAirtableDirect(item, airtableToken, airtableBaseId, airtabl
 
     if (!resp.ok) {
         const errText = await resp.text().catch(() => '');
-        if (tableId !== 'tblCzg8gTBTwLdb8g' && errText.includes('UNKNOWN_FIELD_NAME')) {
-            const fallbackUrl = `${AIRTABLE_API}/${airtableBaseId}/tblCzg8gTBTwLdb8g`;
-            const retryResp = await fetch(fallbackUrl, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${airtableToken}`,
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ fields }),
-                signal: AbortSignal.timeout(15000)
-            });
-            if (retryResp.ok) {
-                const data = await retryResp.json().catch(() => ({}));
-                return { ok: true, id: data.id, table: 'tblCzg8gTBTwLdb8g' };
-            }
-        }
         return { ok: false, error: `Airtable HTTP ${resp.status}: ${errText}` };
     }
 
@@ -1589,12 +1569,10 @@ async function doPushUnifiedRecord(item) {
         return { ok: false, error: item.error };
     }
 
-    const airtableToken = (process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY || '').trim();
-    const airtableBaseId = (process.env.AIRTABLE_BASE_ID || '').trim();
-    const airtableTable = (process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g').trim();
-
-    if (airtableToken && airtableBaseId) {
-        const result = await pushToAirtableDirect(item, airtableToken, airtableBaseId, airtableTable);
+    const cfg = airtableConfig();
+    if (cfg) {
+        const airtableTable = cfg.table;
+        const result = await pushToAirtableDirect(item, cfg);
         if (result.ok) {
             item.state = 'sent';
             item.error = null;
@@ -1615,20 +1593,17 @@ async function doPushUnifiedRecord(item) {
             return { ok: false, target: 'airtable', error: result.error };
         }
     } else {
-        item.state = 'sent';
-        item.error = null;
-        item.record_id = item.record_id || `rec_paw_${Date.now().toString(36)}`;
-        item.sent_at = new Date().toISOString();
-        item.target = 'dryrun';
-        return { ok: true, target: 'dryrun', id: item.record_id };
+        // Never pretend a record was sent when Airtable is not set up.
+        item.state = 'error';
+        item.error = 'Airtable is not configured (AIRTABLE_TOKEN, AIRTABLE_BASE_ID and AIRTABLE_TABLE_ID are all needed).';
+        return { ok: false, error: item.error };
     }
 }
 
 async function syncOutboxWithAirtable(outbox) {
-    const airtableToken = (process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY || '').trim();
-    const airtableBaseId = (process.env.AIRTABLE_BASE_ID || '').trim();
-    const tableId = process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g';
-    if (!airtableToken || !airtableBaseId) return false;
+    const cfg = airtableConfig();
+    if (!cfg) return false;
+    const { token: airtableToken, baseId: airtableBaseId, table: tableId } = cfg;
 
     let modified = false;
     for (const item of outbox) {
@@ -2861,10 +2836,10 @@ app.get('/api/admin/unified/status', async (req, res) => {
         await saveUnifiedOutbox(outbox);
     }
 
-    const airtableToken = (process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY || '').trim();
-    const airtableBaseId = (process.env.AIRTABLE_BASE_ID || '').trim();
-    const isConfigured = Boolean(airtableToken && airtableBaseId);
-    const tableId = process.env.AIRTABLE_TABLE_ID || process.env.AIRTABLE_TABLE_NAME || 'tblCzg8gTBTwLdb8g';
+    const cfg = airtableConfig();
+    const isConfigured = Boolean(cfg);
+    const airtableBaseId = cfg?.baseId || '';
+    const tableId = cfg?.table || '';
 
     res.json({
         airtable_configured: isConfigured,
