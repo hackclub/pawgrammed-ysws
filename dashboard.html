@@ -3539,10 +3539,10 @@
                                     <span style="font-weight: 600;">${escapeHtml(p.name || 'Maker')}</span>
                                 </td>
                                 <td>${escapeHtml(p.email || '—')}</td>
-                                <td><span class="role-badge ${(p.role || 'maker').toLowerCase()}">${p.role || 'Maker'}</span></td>
+                                <td><span class="role-badge ${p.role === 'Admin' ? 'admin' : 'maker'}">${escapeHtml(p.role || 'Maker')}</span></td>
                                 <td style="font-weight: 700;"><img src="images/paw-print-icon.png" class="paw-icon" alt=""> ${p.pawprints ?? 0}</td>
                                 <td>${(p.hackatime_hours || 0).toFixed(1)}h</td>
-                                <td style="text-transform: capitalize;">${p.verification_status || 'Verified'}</td>
+                                <td style="text-transform: capitalize;">${escapeHtml(p.verification_status || 'Verified')}</td>
                             </tr>
                         `).join('');
                     } catch (err) {
@@ -5271,6 +5271,11 @@
                 window.history.replaceState({}, document.title, window.location.pathname);
             } else if (urlParams.get('hackatime_error')) {
                 console.warn('Hackatime error:', urlParams.get('hackatime_error'));
+                if (urlParams.get('hackatime_error') === 'account_already_linked') {
+                    alert('That Hackatime account is already connected to another Pawgrammed account. Each Hackatime account can only be used by one person.');
+                } else if (urlParams.get('hackatime_error') === 'profile_unavailable') {
+                    alert('Could not read your Hackatime profile. Please try connecting again.');
+                }
                 window.history.replaceState({}, document.title, window.location.pathname);
             }
 

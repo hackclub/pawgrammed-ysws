@@ -43,9 +43,6 @@ const SHOP_ITEMS_FILE = path.join(DATA_DIR, 'shop_items.json');
 const UNIFIED_OUTBOX_FILE = path.join(DATA_DIR, 'unified_outbox.json');
 const UPLOADS_DIR = IS_VERCEL ? path.join('/tmp', 'pawgrammed-uploads', 'screenshots') : path.resolve('uploads', 'screenshots');
 
-app.use(['/api/upload', '/api/projects'], express.json({ limit: '12mb' }));
-app.use(express.json({ limit: '200kb' }));
-app.use(express.urlencoded({ extended: true, limit: '200kb' }));
 app.use(cookieParser());
 
 // Every *.hackclub.com site counts as the same site, so SameSite cookies alone do not
@@ -146,6 +143,38 @@ const writeLimiter = rateLimit('write', 60, 60 * 1000);
 app.use('/api', (req, res, next) => (req.method === 'GET' ? next() : writeLimiter(req, res, next)));
 app.use(['/api/upload', '/api/shop/order'], rateLimit('heavy', 15, 60 * 1000));
 app.use(['/login', '/auth'], rateLimit('auth', 30, 60 * 1000));
+
+// Bodies are parsed after the rate limiters, and the large (screenshot) bodies only
+// for people who are logged in, so strangers can not make the server chew through
+// 12 MB of JSON per request.
+app.use(['/api/upload', '/api/projects'], (req, res, next) => {
+    if (req.method === 'GET' || req.method === 'HEAD') return next();
+    getSessionUser(req).then(user => (user ? next() : res.status(401).json({ error: 'unauthorized' })), next);
+}, express.json({ limit: '12mb' }));
+app.use(express.json({ limit: '200kb' }));
+app.use(express.urlencoded({ extended: true, limit: '200kb' }));
+
+// Screenshots are stored in the database, so cap how many one account can add per day.
+const UPLOADS_PER_DAY = 40;
+const uploadCounts = new Map();
+function takeUploadSlot(userId) {
+    const now = Date.now();
+    let bucket = uploadCounts.get(userId);
+    if (!bucket || now > bucket.reset) {
+        bucket = { count: 0, reset: now + 24 * 60 * 60 * 1000 };
+        uploadCounts.set(userId, bucket);
+    }
+    if (bucket.count >= UPLOADS_PER_DAY) return false;
+    bucket.count++;
+    return true;
+}
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, bucket] of uploadCounts) {
+        if (now > bucket.reset) uploadCounts.delete(key);
+    }
+}, 60 * 60 * 1000).unref();
+const UPLOAD_LIMIT_MESSAGE = { error: 'upload_limit', message: 'You have uploaded a lot of screenshots today. Try again tomorrow.' };
 
 const DEFAULT_SHOP_ITEMS = [
     {
@@ -673,11 +702,32 @@ async function notifyProjectDecision(project, makerUser, decision, approvedHours
 const MAX_PROJECTS_PER_USER = 50;
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 
+// Sessions are stored under a hash of the cookie value, so a copy of the database
+// (or a backup of it) does not contain anything that can be used to log in.
+const RAW_SESSION_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function sessionKey(token) {
+    return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+async function findSession(sessions, token) {
+    if (typeof token !== 'string' || !RAW_SESSION_TOKEN.test(token)) return null;
+    const key = sessionKey(token);
+    if (Object.hasOwn(sessions, key)) return sessions[key];
+    // Sessions saved before hashing are keyed by the raw token. Move them over.
+    if (Object.hasOwn(sessions, token)) {
+        sessions[key] = sessions[token];
+        delete sessions[token];
+        await saveSessions(sessions);
+        return sessions[key];
+    }
+    return null;
+}
+
 async function getSessionUser(req) {
     const token = getCookie(req, 'paw_session');
     if (token) {
         const sessions = await loadSessions();
-        const session = sessions[token];
+        const session = await findSession(sessions, token);
         if (session && session.userId && Date.now() - (session.createdAt || 0) < SESSION_MAX_AGE) {
             const users = await loadUsers();
             const u = users.find(x => x.id === session.userId);
@@ -695,7 +745,8 @@ async function getSessionUser(req) {
 
 function publicUser(user) {
     if (!user) return user;
-    const { hca_access_token, hca_refresh_token, hackatime_access_token, ...rest } = user;
+    const { hca_access_token, hca_refresh_token, hackatime_access_token, hackatime_key, ...rest } = user;
+    rest.hackatime_connected = Boolean(user.hackatime_connected || hackatime_access_token);
     return rest;
 }
 
@@ -904,9 +955,20 @@ async function handleHackatimeCallback(req, res) {
             const meRes = await fetch('https://hackatime.hackclub.com/api/v1/authenticated/me', {
                 headers: { Authorization: `Bearer ${accessToken}` }
             });
-            if (meRes.ok) htUser = await meRes.json();
+            if (meRes.ok) htUser = (await meRes.json()) || {};
         } catch (e) {
             console.error('Failed fetching Hackatime profile:', e);
+        }
+
+        // One Hackatime account can back one Pawgrammed account. Otherwise two people
+        // could connect the same Hackatime account and both get paid for the same hours.
+        const hackatimeId = htUser.id === undefined || htUser.id === null ? '' : String(htUser.id);
+        if (!hackatimeId) {
+            return res.redirect('/dashboard?hackatime_error=profile_unavailable');
+        }
+        const sameAccount = x => x.hackatime_id !== undefined && x.hackatime_id !== null && String(x.hackatime_id) === hackatimeId;
+        if ((await loadUsers()).some(x => x.id !== sessionUser.id && sameAccount(x))) {
+            return res.redirect('/dashboard?hackatime_error=account_already_linked');
         }
 
         let totalHours = 0;
@@ -922,30 +984,23 @@ async function handleHackatimeCallback(req, res) {
             console.error('Failed fetching Hackatime hours:', e);
         }
 
-        let apiKey = '';
-        try {
-            const keysRes = await fetch('https://hackatime.hackclub.com/api/v1/authenticated/api_keys', {
-                headers: { Authorization: `Bearer ${accessToken}` }
-            });
-            if (keysRes.ok) {
-                const keysData = await keysRes.json();
-                apiKey = keysData.token || '';
-            }
-        } catch (e) {}
-
         const projectsList = await fetchUserHackatimeProjects(accessToken);
         const users = await loadUsers();
+        if (users.some(x => x.id !== sessionUser.id && sameAccount(x))) {
+            return res.redirect('/dashboard?hackatime_error=account_already_linked');
+        }
         const u = users.find(x => x.id === sessionUser.id);
         if (u) {
             u.hackatime_access_token = accessToken;
             u.hackatime_connected = true;
             u.hackatime_connected_at = new Date().toISOString();
-            u.hackatime_id = htUser.id || u.hackatime_id || null;
+            u.hackatime_id = htUser.id;
             u.hackatime_slack_id = htUser.slack_id || u.hackatime_slack_id || '';
             u.hackatime_github = htUser.github_username || u.hackatime_github || '';
             u.hackatime_hours = totalHours;
             u.hackatime_projects_cache = projectsList;
-            if (apiKey) u.hackatime_key = apiKey;
+            // The app never needed the person's Hackatime API key, so do not keep one.
+            u.hackatime_key = '';
             await saveUsers(users);
 
             const allProjects = await loadProjects();
@@ -1049,6 +1104,14 @@ async function saveBase64Image(dataUri, prefix = 'screenshot') {
         const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
         if (matches[2].length > 11 * 1024 * 1024) return null;
         const buffer = Buffer.from(matches[2], 'base64');
+        // Go by what the bytes are, not by what the upload claims to be.
+        const head = buffer.subarray(0, 12).toString('latin1');
+        const actual = head.startsWith('\x89PNG\r\n\x1a\n') ? 'png'
+            : head.startsWith('\xff\xd8\xff') ? 'jpg'
+            : /^GIF8[79]a/.test(head) ? 'gif'
+            : head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP' ? 'webp'
+            : null;
+        if (actual !== ext) return null;
 
         if (process.env.CDN_TOKEN && process.env.CDN_TOKEN.trim()) {
             try {
@@ -1794,6 +1857,7 @@ app.get('/auth/callback', async (req, res) => {
                 user.shipping_address = shippingAddress;
                 user.address = addressObj;
             }
+            user.hackatime_key = '';
             user.hca_access_token = access_token;
             if (tokenData.refresh_token) {
                 user.hca_refresh_token = tokenData.refresh_token;
@@ -1840,7 +1904,7 @@ app.get('/auth/callback', async (req, res) => {
         for (const [token, session] of Object.entries(sessions)) {
             if (Date.now() - (session?.createdAt || 0) >= SESSION_MAX_AGE) delete sessions[token];
         }
-        sessions[sessionToken] = {
+        sessions[sessionKey(sessionToken)] = {
             userId: user.id,
             createdAt: Date.now()
         };
@@ -1866,7 +1930,7 @@ app.get('/dashboard', async (req, res) => {
                 user = users[0];
                 const sessionToken = crypto.randomUUID();
                 const sessions = await loadSessions();
-                sessions[sessionToken] = { userId: user.id, createdAt: Date.now() };
+                sessions[sessionKey(sessionToken)] = { userId: user.id, createdAt: Date.now() };
                 await saveSessions(sessions);
                 setCookie(req, res, 'paw_session', sessionToken, SESSION_MAX_AGE);
             } else {
@@ -1980,7 +2044,7 @@ app.post('/api/settings', async (req, res) => {
         return res.status(401).json({ error: 'unauthorized' });
     }
 
-    const { nickname, hackatime_key, shipping_address } = req.body;
+    const { nickname, shipping_address } = req.body;
     const users = await loadUsers();
     const idx = users.findIndex(u => u.id === user.id);
     if (idx === -1) {
@@ -2015,9 +2079,7 @@ app.post('/api/settings', async (req, res) => {
     } else if (typeof shipping_address === 'string') {
         users[idx].shipping_address = shipping_address.trim().slice(0, 300);
     }
-    if (typeof hackatime_key === 'string') {
-        users[idx].hackatime_key = hackatime_key.trim().slice(0, 100);
-    }
+    users[idx].hackatime_key = '';
 
     await saveUsers(users);
     res.json({ ok: true, user: publicUser(users[idx]) });
@@ -2204,6 +2266,9 @@ app.post('/api/upload', async (req, res) => {
     if (!image || typeof image !== 'string') {
         return res.status(400).json({ error: 'missing_image' });
     }
+    if (!takeUploadSlot(user.id)) {
+        return res.status(429).json(UPLOAD_LIMIT_MESSAGE);
+    }
     const url = await saveBase64Image(image, 'screenshot');
     if (!url) {
         return res.status(400).json({ error: 'invalid_image', message: 'Screenshot must be a PNG, JPG, GIF or WebP image.' });
@@ -2283,6 +2348,9 @@ app.post('/api/projects', async (req, res) => {
     }
 
     let finalScreenshot = typeof screenshot_url === 'string' ? screenshot_url.trim() : '';
+    if (finalScreenshot.startsWith('data:') && !takeUploadSlot(user.id)) {
+        return res.status(429).json(UPLOAD_LIMIT_MESSAGE);
+    }
     finalScreenshot = finalScreenshot.startsWith('data:') ? await saveBase64Image(finalScreenshot, 'screenshot') : screenshotUrl(finalScreenshot);
     if (finalScreenshot === null) {
         return res.status(400).json({ error: 'invalid_screenshot', message: 'Screenshot must be a PNG, JPG, GIF or WebP image.' });
@@ -2364,6 +2432,9 @@ app.put('/api/projects/:id', async (req, res) => {
     let sc;
     if (screenshot_url !== undefined) {
         sc = String(screenshot_url).trim();
+        if (sc.startsWith('data:') && !takeUploadSlot(user.id)) {
+            return res.status(429).json(UPLOAD_LIMIT_MESSAGE);
+        }
         sc = sc.startsWith('data:') ? await saveBase64Image(sc, 'screenshot') : screenshotUrl(sc);
         if (sc === null) {
             return res.status(400).json({ error: 'invalid_screenshot', message: 'Screenshot must be a PNG, JPG, GIF or WebP image.' });
@@ -3275,9 +3346,10 @@ app.get('/logout', async (req, res) => {
         return res.redirect('/');
     }
     const token = getCookie(req, 'paw_session');
-    if (token) {
+    if (typeof token === 'string' && RAW_SESSION_TOKEN.test(token)) {
         const sessions = await loadSessions();
-        delete sessions[token];
+        delete sessions[sessionKey(token)];
+        if (Object.hasOwn(sessions, token)) delete sessions[token];
         await saveSessions(sessions);
     }
     clearCookie(req, res, 'paw_session');
