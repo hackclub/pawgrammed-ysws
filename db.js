@@ -17,7 +17,9 @@ function connectionConfig() {
     let ssl = false;
     if (mode === 'verify-full' || mode === 'verify-ca') ssl = { rejectUnauthorized: true };
     else if (mode === 'require' || mode === 'prefer') ssl = { rejectUnauthorized: false };
-    return { connectionString: url.toString(), ssl, max: 5, connectionTimeoutMillis: 10000 };
+    // Give up on a query after 10 s so a stuck database turns into an error instead of
+    // requests that hang forever.
+    return { connectionString: url.toString(), ssl, max: 5, connectionTimeoutMillis: 10000, query_timeout: 10000, statement_timeout: 10000 };
 }
 
 let pool = null;

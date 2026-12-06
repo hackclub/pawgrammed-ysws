@@ -9,8 +9,27 @@ import { dbEnabled, initDb, dbGet, dbSet, dbPutUpload, dbGetUpload } from './db.
 
 const fetch = (url, options = {}) => globalThis.fetch(url, { signal: AbortSignal.timeout(15000), ...options });
 
+// In production the database is the only place data lives. Without it the app would
+// write JSON files inside the container, which vanish on the next restart.
+if (process.env.NODE_ENV === 'production' && !dbEnabled && process.env.ALLOW_JSON_STORAGE !== '1') {
+    console.error('DATABASE_URL is not set. Refusing to start in production without the database.');
+    process.exit(1);
+}
+
 const app = express();
 app.set('trust proxy', 1);
+
+// Express 4 ignores a rejected promise from an async handler and leaves the request
+// hanging. Pass those errors to the error handler so the client gets a 500.
+for (const method of ['get', 'post', 'put', 'delete']) {
+    const original = app[method].bind(app);
+    app[method] = (route, ...handlers) => {
+        if (!handlers.length) return original(route);
+        return original(route, ...handlers.map(h => (typeof h === 'function' && h.length < 4
+            ? (req, res, next) => Promise.resolve(h(req, res, next)).catch(next)
+            : h)));
+    };
+}
 const port = process.env.PORT || 3000;
 const IS_VERCEL = Boolean(process.env.VERCEL);
 const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'pawgrammed-data') : path.resolve('data');
@@ -179,7 +198,7 @@ const DEFAULT_EVENT_CONFIG = {
     event_name: 'Pawgrammed Season 1',
     submissions_open: true,
     resubmissions_open: true,
-    start_date: '2026-03-01',
+    start_date: '2026-12-15',
     end_date: '2026-05-30',
     multiplier: 1.0,
     max_paws_cap: 25,
@@ -282,7 +301,17 @@ async function writeDbStore(file, value) {
     }
     entry.value = value;
     entry.pending++;
-    const run = entry.chain.then(() => dbSet(storeKey(file), entry.value)).finally(() => {
+    // The database is the source of truth. If a save fails, the in-memory copy holds a
+    // change the database never got, so throw it away (and fail the saves queued behind
+    // it) and let the next read load what the database really has.
+    const run = entry.chain.then(() => {
+        if (entry.broken) throw new Error(`An earlier save of ${storeKey(file)} failed; reloading it from the database.`);
+        return dbSet(storeKey(file), entry.value);
+    }).catch(err => {
+        entry.broken = true;
+        if (stores.get(file) === entry) stores.delete(file);
+        throw err;
+    }).finally(() => {
         entry.pending--;
     });
     entry.chain = run.catch(() => {});
@@ -509,6 +538,49 @@ async function checkHcaVerification(identifier) {
     }
 }
 
+// Hack Club Auth decides eligibility: ysws_eligible is only true for people who are
+// verified and 18 or under (over-18s come back as "verified_but_over_18"). Ask it again
+// right before shipping or approving, since the copy saved at login can be stale.
+async function refreshEligibility(user) {
+    if (!user) return false;
+    let result = user.hca_id ? await checkHcaVerification({ idv_id: user.hca_id }) : null;
+    if ((!result || result === 'not_found') && user.email) result = await checkHcaVerification({ email: user.email });
+    if (!result || result === 'not_found' || result === 'unknown') return Boolean(user.ysws_eligible);
+    const eligible = result === 'verified_eligible';
+    if (user.ysws_eligible !== eligible || user.verification_status !== result) {
+        const users = await loadUsers();
+        const stored = users.find(u => u.id === user.id);
+        if (stored) {
+            stored.ysws_eligible = eligible;
+            stored.verification_status = result;
+            await saveUsers(users);
+        }
+        user.ysws_eligible = eligible;
+        user.verification_status = result;
+    }
+    return eligible;
+}
+
+// Returns why this person can not take part, or null if they can.
+function eligibilityProblem(user) {
+    if (!user?.ysws_eligible) {
+        return user?.verification_status === 'verified_but_over_18'
+            ? 'Pawgrammed is only open to people aged 18 or under.'
+            : 'You need a verified Hack Club account (ages 13 to 18) to ship. Finish verification at auth.hackclub.com, then log in again.';
+    }
+    const age = calculateAge(user.birthday);
+    if (age !== null && age > 18) return 'Pawgrammed is only open to people aged 18 or under.';
+    if (age !== null && age < 13) return 'Pawgrammed is only open to people aged 13 or over.';
+    return null;
+}
+
+// Hackatime time before the event start date does not count.
+async function eventStartDate() {
+    const config = await loadEventConfig();
+    const date = String(config.start_date || '');
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : DEFAULT_EVENT_CONFIG.start_date;
+}
+
 async function refreshHcaAccessToken(user) {
     if (!user || !user.hca_refresh_token) return null;
     try {
@@ -725,7 +797,8 @@ app.get('/auth/hackatime', async (req, res) => {
 async function fetchUserHackatimeProjects(accessToken) {
     if (!accessToken) return [];
     try {
-        const res = await fetch('https://hackatime.hackclub.com/api/v1/authenticated/projects', {
+        const startDate = await eventStartDate();
+        const res = await fetch(`https://hackatime.hackclub.com/api/v1/authenticated/projects?start_date=${startDate}`, {
             headers: { Authorization: `Bearer ${accessToken}` }
         });
         if (!res.ok) {
@@ -838,7 +911,7 @@ async function handleHackatimeCallback(req, res) {
 
         let totalHours = 0;
         try {
-            const hoursRes = await fetch('https://hackatime.hackclub.com/api/v1/authenticated/hours', {
+            const hoursRes = await fetch(`https://hackatime.hackclub.com/api/v1/authenticated/hours?start_date=${await eventStartDate()}`, {
                 headers: { Authorization: `Bearer ${accessToken}` }
             });
             if (hoursRes.ok) {
@@ -870,7 +943,7 @@ async function handleHackatimeCallback(req, res) {
             u.hackatime_id = htUser.id || u.hackatime_id || null;
             u.hackatime_slack_id = htUser.slack_id || u.hackatime_slack_id || '';
             u.hackatime_github = htUser.github_username || u.hackatime_github || '';
-            u.hackatime_hours = Math.max(u.hackatime_hours || 0, totalHours);
+            u.hackatime_hours = totalHours;
             u.hackatime_projects_cache = projectsList;
             if (apiKey) u.hackatime_key = apiKey;
             await saveUsers(users);
@@ -1077,9 +1150,17 @@ function validateUnifiedProject(project, makerUser, approvedHours, allProjects =
     if (!project?.demo_url) errors.push('Missing Playable URL');
     if (!project?.screenshot_url) errors.push('Missing screenshot');
 
+    if (!makerUser?.ysws_eligible) {
+        errors.push(makerUser?.verification_status === 'verified_but_over_18'
+            ? 'Maker is over 18 according to Hack Club Auth'
+            : 'Maker is not verified as YSWS-eligible in Hack Club Auth');
+    }
     const age = calculateAge(bday);
     if (age !== null && age < 13) {
-        errors.push(`Maker age (${age}) is below the minimum age floor of 13`);
+        errors.push(`Maker age (${age}) is below the minimum age of 13`);
+    }
+    if (age !== null && age > 18) {
+        errors.push(`Maker age (${age}) is above the maximum age of 18`);
     }
 
     const hours = Number(approvedHours || project?.hours_approved || project?.hours_logged || 0);
@@ -1092,6 +1173,9 @@ function validateUnifiedProject(project, makerUser, approvedHours, allProjects =
         Array.isArray(allProjects) &&
         allProjects.some(p => p.id !== project.id && p.repo_url && p.repo_url.trim().toLowerCase() === project.repo_url.trim().toLowerCase())
     );
+    if (isShared && !project?.duplicate_justification) {
+        errors.push('Code URL is also used by another project and there is no duplicate justification');
+    }
 
     return {
         valid: errors.length === 0,
@@ -1101,8 +1185,8 @@ function validateUnifiedProject(project, makerUser, approvedHours, allProjects =
     };
 }
 
-function buildUnifiedPayload(project, makerUser, approvedHours, allProjects = []) {
-    const hours = Number(approvedHours || project.hours_approved || project.hours_logged || 1);
+function buildUnifiedPayload(project, makerUser, approvedHours, allProjects = [], startDate = DEFAULT_EVENT_CONFIG.start_date) {
+    const hours = Number(approvedHours || project.hours_approved || 0);
     const firstName = makerUser?.first_name || (project.maker_name ? project.maker_name.split(' ')[0] : 'Maker');
     const lastName = makerUser?.last_name || (project.maker_name ? project.maker_name.split(' ').slice(1).join(' ') : '');
     const addr = resolveUserAddress(makerUser);
@@ -1123,8 +1207,10 @@ function buildUnifiedPayload(project, makerUser, approvedHours, allProjects = []
         ? project.hackatime_projects.join(', ')
         : (project.hackatime_project || 'None');
 
+    const endDate = String(project.decided_at || project.submitted_at || new Date().toISOString()).slice(0, 10);
+    const dateRange = `${startDate} to ${endDate}`;
     const justification = [
-        `[HACKATIME]\nProjects: ${htNames}\nLogged: ${project.hours_logged || hours}h`,
+        `[HACKATIME]\nProjects: ${htNames}\nDates: ${dateRange}\nLogged: ${project.hours_logged || 0}h`,
         `[PROJECT]\n${project.description || 'Pawgrammed project'}`,
         `[REVIEW]\nApproved in Pawgrammed for ${hours}h.`
     ].join('\n\n');
@@ -1145,13 +1231,6 @@ function buildUnifiedPayload(project, makerUser, approvedHours, allProjects = []
             screenshotVal = [{ url: scUrl, filename: filename }];
         }
     }
-
-    const age = calculateAge(makerUser?.birthday);
-    const isShared = Boolean(
-        project.repo_url &&
-        Array.isArray(allProjects) &&
-        allProjects.some(p => p.id !== project.id && p.repo_url && p.repo_url.trim().toLowerCase() === project.repo_url.trim().toLowerCase())
-    );
 
     const fields = {};
     function setIf(key, val) {
@@ -1184,21 +1263,16 @@ function buildUnifiedPayload(project, makerUser, approvedHours, allProjects = []
     setIf('GitHub Username', ghUsername);
     setIf('Optional - Override Hours Spent', hours);
     setIf('Optional - Override Hours Spent Justification', justification);
-    setIf('Justification - Hackatime Project Name(s) + Date Range(s)', htNames);
+    setIf('Justification - Hackatime Project Name(s) + Date Range(s)', `${htNames} (${dateRange})`);
     if (makerUser?.hackatime_id) {
         setIf('Justification - Submitter Hackatime ID', String(makerUser.hackatime_id));
     }
     setIf('Justification - Specific Technical Features', project.description || '');
     setIf('Justification - Additional Justification', `Approved in Pawgrammed for ${hours}h.`);
 
-    if (age !== null && age > 18) {
-        const ageJust = makerUser?.age_justification || project.age_justification || `Applicant is ${age} (19 or older); verified eligible student participating in Pawgrammed.`;
-        setIf('Optional - Override Age Justification', ageJust);
-    }
-
-    if (isShared || project.duplicate_justification) {
-        const dupJust = project.duplicate_justification || 'Maker continuing development of approved open-source repository for Pawgrammed.';
-        setIf('Optional - Override Duplicate Justification', dupJust);
+    // Only send a duplicate justification someone actually wrote. Never invent one.
+    if (project.duplicate_justification) {
+        setIf('Optional - Override Duplicate Justification', project.duplicate_justification);
     }
 
     const validation = validateUnifiedProject(project, makerUser, hours, allProjects);
@@ -1231,7 +1305,6 @@ const AIRTABLE_FIELD_MAP = {
     'Override Hours Spent': 'Optional - Override Hours Spent',
     'Optional - Override Hours Spent Justification': 'Optional - Override Hours Spent Justification',
     'Override Hours Spent Justification': 'Optional - Override Hours Spent Justification',
-    'Optional - Override Age Justification': 'Optional - Override Age Justification',
     'Optional - Override Duplicate Justification': 'Optional - Override Duplicate Justification',
     'Justification - Hackatime Project Name(s) + Date Range(s)': 'Justification - Hackatime Project Name(s) + Date Range(s)',
     'Justification - Submitter Hackatime ID': 'Justification - Submitter Hackatime ID',
@@ -1433,12 +1506,24 @@ async function doPushUnifiedRecord(item) {
                 const users = await loadUsers();
                 const maker = users.find(u => u.id === proj.user_id);
                 item.hours = proj.hours_approved;
-                item.payload = buildUnifiedPayload(proj, maker, proj.hours_approved, projects);
+                item.payload = buildUnifiedPayload(proj, maker, proj.hours_approved, projects, await eventStartDate());
                 item.project_title = proj.title;
                 item.maker_name = proj.maker_name;
                 item.maker_email = proj.maker_email;
             }
-        } catch {}
+        } catch (err) {
+            item.payload = null;
+            console.error('Could not build the Unified payload:', err.message);
+        }
+    }
+
+    // Nothing incomplete or ineligible goes to Airtable. The admin fixes the data
+    // (or the maker re-verifies) and pushes again.
+    const validation = item.payload?.validation;
+    if (!validation?.valid) {
+        item.state = 'blocked';
+        item.error = `Not sent to Airtable: ${(validation?.errors || ['the record could not be built']).join('; ')}.`;
+        return { ok: false, error: item.error };
     }
 
     const airtableToken = (process.env.AIRTABLE_TOKEN || process.env.AIRTABLE_API_KEY || '').trim();
@@ -1932,9 +2017,6 @@ app.post('/api/settings', async (req, res) => {
     }
     if (typeof hackatime_key === 'string') {
         users[idx].hackatime_key = hackatime_key.trim().slice(0, 100);
-        if (users[idx].hackatime_key && users[idx].hackatime_hours === 0) {
-            users[idx].hackatime_hours = 0.5;
-        }
     }
 
     await saveUsers(users);
@@ -1959,9 +2041,7 @@ app.get('/api/hackatime/projects', async (req, res) => {
             users[idx].hackatime_projects_cache = projects;
             const totalSecs = projects.reduce((sum, p) => sum + (p.total_seconds || 0), 0);
             const totalH = Number((totalSecs / 3600).toFixed(1));
-            if (totalH > (users[idx].hackatime_hours || 0)) {
-                users[idx].hackatime_hours = totalH;
-            }
+            users[idx].hackatime_hours = totalH;
             await saveUsers(users);
         }
 
@@ -1985,7 +2065,7 @@ app.post('/api/hackatime/sync', async (req, res) => {
     try {
         let totalHours = user.hackatime_hours || 0;
         try {
-            const hoursRes = await fetch('https://hackatime.hackclub.com/api/v1/authenticated/hours', {
+            const hoursRes = await fetch(`https://hackatime.hackclub.com/api/v1/authenticated/hours?start_date=${await eventStartDate()}`, {
                 headers: { Authorization: `Bearer ${user.hackatime_access_token}` }
             });
             if (hoursRes.ok) {
@@ -2001,7 +2081,7 @@ app.post('/api/hackatime/sync', async (req, res) => {
         const users = await loadUsers();
         const idx = users.findIndex(u => u.id === user.id);
         if (idx !== -1) {
-            users[idx].hackatime_hours = Math.max(users[idx].hackatime_hours || 0, totalHours);
+            users[idx].hackatime_hours = totalHours;
             users[idx].hackatime_projects_cache = projectsList;
             await saveUsers(users);
 
@@ -2441,6 +2521,12 @@ app.post('/api/projects/:id/submit', async (req, res) => {
         return res.status(400).json({ error: 'missing_update_desc', message: 'Update description is required for prior projects.' });
     }
 
+    await refreshEligibility(user);
+    const notEligible = eligibilityProblem(user);
+    if (notEligible) {
+        return res.status(403).json({ error: 'not_eligible', message: notEligible });
+    }
+
     if (user.hackatime_access_token) {
         try {
             const freshList = await fetchUserHackatimeProjects(user.hackatime_access_token);
@@ -2540,6 +2626,18 @@ app.post('/api/admin/submissions/:id/review', (req, res) => withPawLock(async ()
         return res.status(404).json({ error: 'project_not_found' });
     }
 
+    if (decision === 'approved') {
+        const maker = (await loadUsers()).find(u => u.id === projects[idx].user_id);
+        if (!maker) {
+            return res.status(400).json({ error: 'maker_not_found', message: 'The maker of this project no longer has an account.' });
+        }
+        await refreshEligibility(maker);
+        const notEligible = eligibilityProblem(maker);
+        if (notEligible) {
+            return res.status(400).json({ error: 'maker_not_eligible', message: `Can not approve: this maker is not eligible (Hack Club Auth status: ${maker.verification_status || 'unknown'}).` });
+        }
+    }
+
     const { project, makerUser } = await reconcileProjectPaws(
         projects[idx],
         decision,
@@ -2551,7 +2649,7 @@ app.post('/api/admin/submissions/:id/review', (req, res) => withPawLock(async ()
     if (decision === 'approved') {
         const outbox = await loadUnifiedOutbox();
         let targetOutbox = outbox.find(o => o.project_id === project.id);
-        const unifiedPayload = buildUnifiedPayload(project, makerUser, project.hours_approved, projects);
+        const unifiedPayload = buildUnifiedPayload(project, makerUser, project.hours_approved, projects, await eventStartDate());
 
         if (targetOutbox) {
             targetOutbox.state = 'queued';
@@ -2626,8 +2724,8 @@ app.post('/api/admin/event/config', async (req, res) => {
         event_name: str(req.body.event_name, 100) || current.event_name,
         submissions_open: req.body.submissions_open !== undefined ? Boolean(req.body.submissions_open) : current.submissions_open,
         resubmissions_open: req.body.resubmissions_open !== undefined ? Boolean(req.body.resubmissions_open) : current.resubmissions_open,
-        start_date: str(req.body.start_date, 30) || current.start_date,
-        end_date: str(req.body.end_date, 30) || current.end_date,
+        start_date: /^\d{4}-\d{2}-\d{2}$/.test(str(req.body.start_date, 30)) ? str(req.body.start_date, 30) : current.start_date,
+        end_date: /^\d{4}-\d{2}-\d{2}$/.test(str(req.body.end_date, 30)) ? str(req.body.end_date, 30) : current.end_date,
         multiplier: parseFloat(req.body.multiplier) > 0 ? parseFloat(req.body.multiplier) : current.multiplier,
         max_paws_cap: parseInt(req.body.max_paws_cap, 10) > 0 ? parseInt(req.body.max_paws_cap, 10) : current.max_paws_cap,
         announcement: req.body.announcement !== undefined ? str(req.body.announcement, 500) : current.announcement,
@@ -2653,12 +2751,13 @@ app.get('/api/admin/unified/status', async (req, res) => {
     const users = await loadUsers();
     const approvedProjects = projects.filter(p => p.status === 'approved');
 
+    const startDate = await eventStartDate();
     let outboxUpdated = false;
     for (const proj of approvedProjects) {
         let existing = outbox.find(o => o.project_id === proj.id);
-        const hours = Number(proj.hours_approved || proj.hours_logged || 1);
+        const hours = Number(proj.hours_approved || 0);
         const maker = users.find(u => u.id === proj.user_id);
-        const payload = buildUnifiedPayload(proj, maker, hours, projects);
+        const payload = buildUnifiedPayload(proj, maker, hours, projects, startDate);
 
         if (!existing) {
             outbox.unshift({
@@ -2706,7 +2805,8 @@ app.get('/api/admin/unified/status', async (req, res) => {
             sent: outbox.filter(o => o.state === 'sent' || o.state === 'unified_synced').length,
             unified_synced: outbox.filter(o => o.state === 'unified_synced' || Boolean(o.ysws_record_id)).length,
             queued: outbox.filter(o => o.state === 'queued').length,
-            error: outbox.filter(o => o.state === 'error').length
+            error: outbox.filter(o => o.state === 'error').length,
+            blocked: outbox.filter(o => o.state === 'blocked').length
         },
         outbox: outbox
     });
@@ -2759,7 +2859,7 @@ app.post('/api/admin/unified/push-all', async (req, res) => {
     }
 
     const outbox = await loadUnifiedOutbox();
-    const pending = outbox.filter(o => o.state === 'queued' || o.state === 'error');
+    const pending = outbox.filter(o => o.state === 'queued' || o.state === 'error' || o.state === 'blocked');
 
     let successCount = 0;
     let errorCount = 0;
@@ -3149,25 +3249,6 @@ app.post('/api/admin/paws/adjust', (req, res) => withPawLock(async () => {
     );
 
     res.json({ ok: true, user: publicUser(users[idx]), entry });
-}));
-
-app.post('/api/dev/grant-paws', (req, res) => withPawLock(async () => {
-    let user = await getSessionUser(req);
-    if (!user) {
-        return res.status(401).json({ error: 'unauthorized' });
-    }
-    if (user.role !== 'Admin') {
-        return res.status(403).json({ error: 'forbidden_admin_only' });
-    }
-    const users = await loadUsers();
-    const idx = users.findIndex(u => u.id === user.id);
-    if (idx !== -1) {
-        users[idx].pawprints = (users[idx].pawprints || 0) + 10;
-        await saveUsers(users);
-        await recordLedger(users[idx].id, 10, 'dev_faucet', 'Dev shortcut (+10 paws)');
-        user = users[idx];
-    }
-    res.json({ ok: true, user: publicUser(user) });
 }));
 
 app.post('/api/dev/toggle-role', async (req, res) => {

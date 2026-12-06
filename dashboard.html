@@ -1976,7 +1976,6 @@
                             <div class="shop-balance-pill">
                                 <img src="images/paw-print-icon.png" class="shop-balance-icon" alt="">
                                 <span>Balance: <strong id="shopPanePawprints">0</strong> paws</span>
-                                <button type="button" class="shop-dev-faucet-btn" id="shopDevFaucetBtn" style="display: none;" onclick="devGrantPaws()" title="Dev shortcut: +10 paws to test">+10 paws (dev)</button>
                             </div>
                         </div>
                         <div class="shop-grid" id="shopGrid"></div>
@@ -3197,7 +3196,11 @@
 
                 const verBadge = document.getElementById('modalVerificationBadge');
                 if (verBadge) {
-                    if (u.verification_status === 'verified_eligible' || u.verification_status === 'verified' || u.ysws_eligible) {
+                    if (u.verification_status === 'verified_but_over_18' || (u.verification_status === 'verified' && !u.ysws_eligible)) {
+                        verBadge.textContent = 'Not eligible (over 18)';
+                        verBadge.style.background = '#fff0f0';
+                        verBadge.style.color = '#a33';
+                    } else if (u.ysws_eligible) {
                         verBadge.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -1px; margin-right: 4px;"><polyline points="20 6 9 17 4 12"/></svg>Verified';
                         verBadge.style.background = '#eaf8ee';
                         verBadge.style.color = '#1e592f';
@@ -3235,11 +3238,7 @@
                 renderShop();
 
                 const adminNav = document.getElementById('adminNavGroup');
-                const devFaucetBtn = document.getElementById('shopDevFaucetBtn');
                 const devToggleRoleBtn = document.getElementById('devToggleRoleBtn');
-                if (devFaucetBtn) {
-                    devFaucetBtn.style.display = role === 'Admin' ? 'inline-block' : 'none';
-                }
                 if (devToggleRoleBtn) {
                     devToggleRoleBtn.style.display = role === 'Admin' ? 'inline-block' : 'none';
                 }
@@ -3784,24 +3783,6 @@
                     updateUserUI(currentUser);
                     alert('Order placed in demo mode!');
                     closeShopDetailModal();
-                    renderShop();
-                }
-            }
-
-            async function devGrantPaws() {
-                if (currentUser && currentUser.role !== 'Admin') return;
-                if (window.location.protocol !== 'file:') {
-                    try {
-                        const res = await fetch('/api/dev/grant-paws', { method: 'POST' });
-                        const data = await res.json();
-                        if (data.user) {
-                            updateUserUI(data.user);
-                            renderShop();
-                        }
-                    } catch (e) {}
-                } else {
-                    currentUser.pawprints = (currentUser.pawprints || 0) + 10;
-                    updateUserUI(currentUser);
                     renderShop();
                 }
             }
@@ -4771,7 +4752,7 @@
                     });
                     const data = await res.json();
                     if (!res.ok) {
-                        alert(data.error || 'Failed saving review');
+                        alert(data.message || data.error || 'Failed saving review');
                         return;
                     }
                     closeReviewModal();
