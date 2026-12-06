@@ -1,8 +1,27 @@
-AGENTS.md
+node_modules
+
+# Output
+/.svelte-kit
+/build
+/coverage
+
+# Env
 .env
-node_modules/
-data/
-*.log
+.env.*
+!.env.example
+!.env.test
+
+# Runtime data from the old Pi deployment (personal data, never commit)
+/data/
+/data-backups/
+/uploads/
+compose.override.yaml
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
+
+# OS
 .DS_Store
 Thumbs.db
-uploads/
+*.log
