@@ -6,6 +6,7 @@ import { DATABASE_URL } from '$app/env/private';
 import { db } from './db';
 import * as schema from './db/schema';
 import { sha256 } from './crypto';
+import { avatarOrNull } from './services/users';
 
 const MIGRATION_LOCK = 734_221_901;
 const IMPORT_ID = 'pawgrammed_store_v1';
@@ -122,7 +123,8 @@ export async function importLegacyStore() {
 					nickname: str(u.nickname, 40),
 					slackId: str(u.slack_id, 40) || null,
 					slackHandle: str(u.slack_handle, 80),
-					avatarUrl: str(u.avatar_url, 2000) || null,
+					// The old app stored its relative Rex fallback here; that is shown by default now.
+					avatarUrl: avatarOrNull(str(u.avatar_url, 2000)),
 					role: u.role === 'Admin' ? 'admin' : 'maker',
 					verificationStatus: str(u.verification_status, 40) || null,
 					yswsEligible: u.ysws_eligible === true,

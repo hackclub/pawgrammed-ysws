@@ -37,6 +37,11 @@ export function hasFullAddress(address: Address | null | undefined) {
 	);
 }
 
+/** Only full https image links are kept; anything else falls back to Rex when shown. */
+export function avatarOrNull(url: string | null | undefined) {
+	return url && url.startsWith('https://') && url.length <= 2000 ? url : null;
+}
+
 /** Creates or updates the user who just signed in with Hack Club Auth. */
 export async function upsertFromHca(
 	profile: HcaProfile,
@@ -44,6 +49,7 @@ export async function upsertFromHca(
 	extra: { slackHandle?: string; slackAvatar?: string } = {}
 ) {
 	const now = new Date();
+	const avatar = avatarOrNull(extra.slackAvatar) ?? avatarOrNull(profile.picture);
 	const values = {
 		hcaId: profile.hcaId,
 		email: profile.email,
@@ -64,7 +70,7 @@ export async function upsertFromHca(
 			...values,
 			nickname: extra.slackHandle || profile.nickname || '',
 			slackHandle: extra.slackHandle || profile.nickname || '',
-			avatarUrl: extra.slackAvatar || profile.picture,
+			avatarUrl: avatar,
 			birthday: profile.birthday,
 			phone: profile.phone,
 			address: profile.address,
@@ -80,7 +86,7 @@ export async function upsertFromHca(
 				...(profile.phone ? { phone: profile.phone } : {}),
 				...(profile.address ? { address: profile.address } : {}),
 				...(extra.slackHandle ? { slackHandle: extra.slackHandle } : {}),
-				...(extra.slackAvatar ? { avatarUrl: extra.slackAvatar } : {}),
+				...(avatar ? { avatarUrl: avatar } : {}),
 				nickname: sql`case when ${users.nickname} = '' then ${extra.slackHandle || profile.nickname || ''} else ${users.nickname} end`
 			}
 		})
@@ -113,7 +119,7 @@ export async function toViewer(user: User): Promise<Viewer> {
 		firstName: user.firstName,
 		nickname: user.nickname,
 		email: user.email,
-		avatarUrl: user.avatarUrl || '/images/rex_main_front.png',
+		avatarUrl: avatarOrNull(user.avatarUrl) ?? '/images/rex_main_front.png',
 		slackHandle: user.slackHandle,
 		isAdmin,
 		paws,
