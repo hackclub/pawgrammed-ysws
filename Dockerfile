@@ -4,7 +4,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build && npm prune --omit=dev
+# The build checks that the required env vars are set but reads them at runtime only, so
+# these placeholders exist for this one step and never reach the final image.
+RUN DATABASE_URL=postgres://build:build@127.0.0.1:5432/build \
+    PUBLIC_URL=https://pawgrammed.hackclub.com \
+    TOKEN_ENCRYPTION_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+    HCA_CLIENT_ID=build HCA_CLIENT_SECRET=build \
+    npm run build && npm prune --omit=dev
 
 # Run
 FROM node:22-alpine
