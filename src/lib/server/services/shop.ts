@@ -214,20 +214,27 @@ export async function updateOrderAsAdmin(
 	input: z.infer<typeof adminOrderInput>
 ) {
 	if (input.status === 'cancelled') return cancel(orderId, 'admin', admin);
-	const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
-	if (!order) throw new ShopError('Order not found.', 404);
-	if (order.status === 'cancelled')
-		throw new ShopError('Cancelled orders were already refunded and can not be reopened.');
-	const becameShipped = input.status === 'shipped' && order.status !== 'shipped';
-	const [updated] = await db
-		.update(orders)
-		.set({
-			...(input.status ? { status: input.status } : {}),
-			trackingNumber: input.trackingNumber,
-			...(becameShipped ? { shippedAt: new Date() } : {})
-		})
-		.where(eq(orders.id, orderId))
-		.returning();
+	const { order, updated, becameShipped } = await db.transaction(async (tx) => {
+		// Locked, so a maker's cancel (and refund) can't land between this check and the update.
+		const [order] = await tx.select().from(orders).where(eq(orders.id, orderId)).for('update');
+		if (!order) throw new ShopError('Order not found.', 404);
+		if (order.status === 'cancelled')
+			throw new ShopError('Cancelled orders were already refunded and can not be reopened.');
+		// Reopening a shipped order would let the maker cancel it and get a refund for it.
+		if (order.status === 'shipped' && input.status === 'pending')
+			throw new ShopError('Shipped orders can not be moved back to pending.');
+		const becameShipped = input.status === 'shipped' && order.status !== 'shipped';
+		const [updated] = await tx
+			.update(orders)
+			.set({
+				...(input.status ? { status: input.status } : {}),
+				trackingNumber: input.trackingNumber,
+				...(becameShipped ? { shippedAt: new Date() } : {})
+			})
+			.where(eq(orders.id, orderId))
+			.returning();
+		return { order, updated, becameShipped };
+	});
 	if (becameShipped) {
 		const [maker] = await db.select().from(users).where(eq(users.id, order.userId));
 		const tracking = input.trackingNumber ? `\nTracking number: \`${input.trackingNumber}\`` : '';

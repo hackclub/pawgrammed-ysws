@@ -1,3 +1,4 @@
+import { requireUser } from '#lib/server/auth.ts';
 import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
@@ -51,7 +52,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			...toAdminMaker(maker),
 			hackatimeHours: Math.round((maker.hackatimeSeconds / 3600) * 10) / 10
 		},
-		isOwnProject: project.userId === locals.user!.id,
+		isOwnProject: project.userId === requireUser(locals).id,
 		duplicates: { ...duplicates, hasLinks },
 		payload,
 		timeline: timeline.map(({ event, actorName }) => ({

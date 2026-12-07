@@ -29,6 +29,8 @@ export const actions: Actions = {
 		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
 		const parsed = adjustInput.safeParse(formToObject(await request.formData()));
 		if (!parsed.success) return fail(400, { message: firstIssue(parsed.error) });
+		if (parsed.data.userId === locals.user.id)
+			return fail(403, { message: "You can't adjust your own paws. Ask another admin." });
 		const result = await adjustPaws({ ...parsed.data, actorId: locals.user.id });
 		if (!result) return fail(404, { message: 'That maker no longer exists.' });
 		return { delta: parsed.data.delta, balance: result.balance };

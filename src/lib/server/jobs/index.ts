@@ -3,6 +3,7 @@ import { client, db } from '../db';
 import { yswsSubmissions } from '../db/schema';
 import { sweepHackatimeBans } from '../services/hackatime';
 import { deleteExpiredSessions } from '../services/sessions';
+import { deleteOrphanUploads } from '../services/uploads';
 import { pushSubmission, syncSubmissionsFromAirtable } from '../services/submissions';
 
 type Job = { name: string; everyMs: number; lock: number; run: () => Promise<unknown> };
@@ -24,7 +25,8 @@ const JOBS: Job[] = [
 			return { retried: queued.length, synced: await syncSubmissionsFromAirtable() };
 		}
 	},
-	{ name: 'sessions', everyMs: 60 * 60_000, lock: 734_221_913, run: deleteExpiredSessions }
+	{ name: 'sessions', everyMs: 60 * 60_000, lock: 734_221_913, run: deleteExpiredSessions },
+	{ name: 'uploads', everyMs: 60 * 60_000, lock: 734_221_914, run: deleteOrphanUploads }
 ];
 
 /** Runs a job only if no other instance is running it (Postgres advisory lock). */

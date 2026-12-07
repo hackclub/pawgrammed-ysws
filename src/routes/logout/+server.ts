@@ -12,8 +12,12 @@ async function logout({ url, cookies }: Parameters<RequestHandler>[0]): Promise<
 
 export const POST: RequestHandler = logout;
 
-/** Plain links still work, but another site can't log people out by linking here. */
+/**
+ * Typing /logout or a link on this site still works. Anything else, including sibling
+ * *.hackclub.com sites (which browsers call "same-site"), can't log people out.
+ */
 export const GET: RequestHandler = (event) => {
-	if (event.request.headers.get('sec-fetch-site') === 'cross-site') redirect(303, '/');
+	const site = event.request.headers.get('sec-fetch-site');
+	if (site !== 'same-origin' && site !== 'none') redirect(303, '/');
 	return logout(event);
 };

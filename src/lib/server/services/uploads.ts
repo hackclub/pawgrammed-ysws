@@ -1,11 +1,14 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { CDN_TOKEN, PUBLIC_URL } from '$app/env/private';
 import { db } from '../db';
 import { uploads } from '../db/schema';
 import { makeId } from '../crypto';
 import { fetchWithTimeout, readJson } from '../http';
+import { rateLimit } from '../security';
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+/** Per person per day, so one account can't fill the database or use the CDN as free hosting. */
+export const DAILY_UPLOADS = 20;
 
 const MIME: Record<string, string> = {
 	png: 'image/png',
@@ -40,6 +43,8 @@ export type UploadResult = { ok: true; url: string } | { ok: false; error: strin
  * URL); otherwise it's kept in Postgres and served from /uploads/screenshots/<name>.
  */
 export async function storeScreenshot(file: File, userId: string): Promise<UploadResult> {
+	if (rateLimit(`uploads-day:${userId}`, DAILY_UPLOADS, 24 * 60 * 60_000))
+		return { ok: false, error: `That's ${DAILY_UPLOADS} screenshots today. Try again tomorrow.` };
 	if (file.size === 0) return { ok: false, error: 'That file is empty.' };
 	if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: 'Screenshots can be at most 5 MB.' };
 	const bytes = new Uint8Array(await file.arrayBuffer());
@@ -67,6 +72,18 @@ export async function storeScreenshot(file: File, userId: string): Promise<Uploa
 
 	await db.insert(uploads).values({ name, mime: MIME[ext]!, data: Buffer.from(bytes), userId });
 	return { ok: true, url: `${PUBLIC_URL}/uploads/screenshots/${name}` };
+}
+
+/** Hourly: drops stored screenshots that no project uses a day after they were uploaded. */
+export async function deleteOrphanUploads() {
+	const removed = await db.execute(sql`
+		delete from ${uploads} u
+		where u.created_at < now() - interval '1 day'
+		and not exists (
+			select 1 from projects p
+			where p.screenshot_url like '%/uploads/screenshots/' || u.name
+		)`);
+	return { removed: removed.count };
 }
 
 export async function getUpload(name: string) {

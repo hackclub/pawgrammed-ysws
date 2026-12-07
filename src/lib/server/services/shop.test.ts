@@ -132,4 +132,27 @@ describe('shop', () => {
 		});
 		await expect(cancelOwnOrder(other, order.id)).rejects.toThrow(/not found/);
 	});
+
+	it('never ends up both shipped and refunded', async () => {
+		const { admin, maker, item } = await setup(10);
+		const { order } = await placeOrder(maker, {
+			itemId: item.id,
+			variant: 'Pink',
+			quantity: 1,
+			address: '',
+			notes: ''
+		});
+		await Promise.allSettled([
+			cancelOwnOrder(maker, order.id),
+			updateOrderAsAdmin(admin, order.id, { status: 'shipped', trackingNumber: 'T1' })
+		]);
+		const [after] = await db.select().from(orders).where(eq(orders.id, order.id));
+		const refunded = (await balanceOf(db, maker.id)) === 10;
+		expect(after!.status === 'cancelled').toBe(refunded);
+		if (after!.status === 'shipped') {
+			await expect(
+				updateOrderAsAdmin(admin, order.id, { status: 'pending', trackingNumber: '' })
+			).rejects.toThrow(/can not be moved back/);
+		}
+	});
 });

@@ -115,6 +115,8 @@ export async function adjustPaws(opts: {
 	note: string;
 	actorId: string;
 }) {
+	// Self-review is blocked, so self-grants must be too, or they'd undo that rule.
+	if (opts.userId === opts.actorId) throw new Error('Admins can not adjust their own paws.');
 	return db.transaction(async (tx) => {
 		if (!(await lockUser(tx, opts.userId))) return null;
 		const entry = await addEntry(tx, {

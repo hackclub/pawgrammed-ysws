@@ -1,3 +1,4 @@
+import { requireUser } from '#lib/server/auth.ts';
 import { fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import {
@@ -14,7 +15,7 @@ import { firstIssue, formToObject } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => ({
-	projects: await listUserProjects(locals.user!.id)
+	projects: await listUserProjects(requireUser(locals).id)
 });
 
 const idInput = z.object({ id: z.string().min(1).max(100) });
@@ -37,8 +38,8 @@ export const actions: Actions = {
 		const id = typeof form.id === 'string' ? form.id : '';
 		return attempt(async () => {
 			const project = id
-				? await updateProject(locals.user!, id, parsed.data)
-				: await createProject(locals.user!, parsed.data);
+				? await updateProject(requireUser(locals), id, parsed.data)
+				: await createProject(requireUser(locals), parsed.data);
 			return { saved: true, id: project.id };
 		});
 	},
@@ -47,7 +48,7 @@ export const actions: Actions = {
 		const parsed = idInput.safeParse(formToObject(await request.formData()));
 		if (!parsed.success) return fail(400, { message: 'Pick a project to ship.' });
 		return attempt(async () => {
-			await submitProject(locals.user!, parsed.data.id);
+			await submitProject(requireUser(locals), parsed.data.id);
 			return { submitted: true };
 		});
 	},
@@ -56,7 +57,7 @@ export const actions: Actions = {
 		const parsed = idInput.safeParse(formToObject(await request.formData()));
 		if (!parsed.success) return fail(400, { message: 'Pick a project to delete.' });
 		return attempt(async () => {
-			await deleteProject(locals.user!, parsed.data.id);
+			await deleteProject(requireUser(locals), parsed.data.id);
 			return { deleted: true };
 		});
 	},
@@ -64,7 +65,7 @@ export const actions: Actions = {
 	upload: async ({ request, locals }) => {
 		const file = (await request.formData()).get('screenshot');
 		if (!(file instanceof File)) return fail(400, { message: 'Choose an image to upload.' });
-		const result = await storeScreenshot(file, locals.user!.id);
+		const result = await storeScreenshot(file, requireUser(locals).id);
 		if (!result.ok) return fail(400, { message: result.error });
 		return { url: result.url };
 	}

@@ -34,7 +34,8 @@ const limits: Handle = async ({ event, resolve }) => {
 	const checks: [string, number, number][] = [];
 	if (path.startsWith('/login') || path.startsWith('/auth')) checks.push(['auth', 30, 60_000]);
 	if (write) checks.push(['write', 60, 60_000]);
-	if (write && (path.includes('/shop') || path.includes('upload')))
+	// Form actions live in the query string (e.g. /dashboard/projects?/upload).
+	if (write && (path.includes('/shop') || `${path}${event.url.search}`.includes('upload')))
 		checks.push(['heavy', 15, 60_000]);
 	for (const [name, limit, windowMs] of checks) {
 		const wait = rateLimit(`${name}:${ip}`, limit, windowMs);
@@ -69,7 +70,16 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 // Form actions and +server routes don't run layout loads, so the login and admin
 // checks are repeated here as a backstop. Pages and actions still check for themselves.
 const guard: Handle = ({ event, resolve }) => {
-	const path = event.url.pathname;
+	// Check the route Kit actually matched, not the raw path: Kit decodes "%61dmin" to "admin"
+	// when routing, so comparing the encoded pathname could be sidestepped.
+	let path = event.route.id ?? event.url.pathname;
+	if (!event.route.id) {
+		try {
+			path = decodeURI(path);
+		} catch {
+			return new Response('Bad request', { status: 400 });
+		}
+	}
 	if (under(path, '/dashboard/admin') && !event.locals.isAdmin) {
 		return new Response('Not found', { status: 404 });
 	}
