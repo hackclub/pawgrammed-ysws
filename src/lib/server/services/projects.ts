@@ -1,15 +1,23 @@
 import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, type Executor } from '../db';
-import { pawsLedger, projectEvents, projects, users, type Project, type User } from '../db/schema';
+import {
+	pawsLedger,
+	projectEvents,
+	projects,
+	users,
+	yswsSubmissions,
+	type Project,
+	type User
+} from '../db/schema';
 import { makeId } from '../crypto';
-import { checkbox, optionalHttpUrl, text, uniqueList } from '../validation';
+import { checkbox, httpUrlOr, optionalHttpUrl, text, uniqueList } from '../validation';
 import type { ProjectView } from '#lib/types.ts';
 import { getEventConfig } from './config';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
 import { secondsForTags, syncHackatime } from './hackatime';
 import { notify } from './notifications';
-import { pawsForMinutes, reconcileProjectPaws } from './paws';
+import { lockUser, pawsForMinutes, reconcileProjectPaws } from './paws';
 import { isAllowedScreenshotUrl } from './uploads';
 import { pushSubmission, queueSubmission, revokeSubmission } from './submissions';
 import { sendDm } from '../integrations/slack';
@@ -50,9 +58,10 @@ export function toProjectView(p: Project, paws = 0): ProjectView {
 		id: p.id,
 		title: p.title,
 		description: p.description,
-		repoUrl: p.repoUrl,
-		demoUrl: p.demoUrl,
-		screenshotUrl: p.screenshotUrl,
+		// Links are rendered as hrefs, so anything that isn't http(s) never reaches a page.
+		repoUrl: httpUrlOr(p.repoUrl),
+		demoUrl: httpUrlOr(p.demoUrl),
+		screenshotUrl: isAllowedScreenshotUrl(p.screenshotUrl) ? p.screenshotUrl : '',
 		aiDeclaration: p.aiDeclaration,
 		isPriorProject: p.isPriorProject,
 		updateDescription: p.updateDescription,
@@ -154,6 +163,8 @@ function validatePrior(input: ProjectInput) {
 export async function createProject(user: User, input: ProjectInput) {
 	validatePrior(input);
 	return db.transaction(async (tx) => {
+		// One person's project writes run one at a time, so two can't claim the same tag at once.
+		await lockUser(tx, user.id);
 		const [{ n }] = (await tx
 			.select({ n: count() })
 			.from(projects)
@@ -188,6 +199,7 @@ export async function getOwnedProject(user: User, projectId: string, exec: Execu
 export async function updateProject(user: User, projectId: string, input: ProjectInput) {
 	validatePrior(input);
 	return db.transaction(async (tx) => {
+		await lockUser(tx, user.id);
 		const [project] = await tx
 			.select()
 			.from(projects)
@@ -215,13 +227,31 @@ export async function updateProject(user: User, projectId: string, input: Projec
 	});
 }
 
+/**
+ * Deletes a project that never reached Airtable. Once a record exists (even revoked), the
+ * project and its review history are kept, so nobody loses track of what was sent.
+ */
 export async function deleteProject(user: User, projectId: string) {
-	const project = await getOwnedProject(user, projectId);
-	if (!project) throw new ProjectError('Project not found.', 404);
-	if (project.status === 'approved')
-		throw new ProjectError('Approved projects can not be deleted.');
-	await revokeSubmission(project.id);
-	await db.delete(projects).where(eq(projects.id, project.id));
+	await db.transaction(async (tx) => {
+		// Locked, so an approval can't land between the checks and the delete.
+		const [project] = await tx
+			.select()
+			.from(projects)
+			.where(and(eq(projects.id, projectId), eq(projects.userId, user.id)))
+			.for('update');
+		if (!project) throw new ProjectError('Project not found.', 404);
+		if (project.status === 'approved')
+			throw new ProjectError('Approved projects can not be deleted.');
+		const [sub] = await tx
+			.select({ id: yswsSubmissions.id })
+			.from(yswsSubmissions)
+			.where(eq(yswsSubmissions.projectId, project.id));
+		if (sub)
+			throw new ProjectError(
+				'This project was approved before, so it is kept for the record. Ask an organiser if it needs removing.'
+			);
+		await tx.delete(projects).where(eq(projects.id, project.id));
+	});
 }
 
 /** Ships a project for review, after re-checking eligibility and fresh Hackatime time. */
@@ -272,6 +302,13 @@ export async function submitProject(user: User, projectId: string) {
 	}
 
 	return db.transaction(async (tx) => {
+		await lockUser(tx, user.id);
+		// Checked again here: a tag freed by a rejection may since be on another active project.
+		const taken = await claimedTag(tx, user.id, projectId, project.hackatimeProjects);
+		if (taken)
+			throw new ProjectError(
+				`"${taken}" is now attached to another of your projects, so it can't count here too.`
+			);
 		const [updated] = await tx
 			.update(projects)
 			.set({ status: 'submitted', submittedAt: new Date() })
@@ -344,6 +381,8 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			: 0;
 
 	const project = await db.transaction(async (tx) => {
+		// Same lock order as the maker's own writes (user, then project), so they can't deadlock.
+		await lockUser(tx, maker.id);
 		const [updated] = await tx
 			.update(projects)
 			.set({
@@ -358,10 +397,11 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			})
 			.where(eq(projects.id, projectId))
 			.returning();
+		if (!updated) throw new ProjectError('Project not found.', 404);
 		const delta = await reconcileProjectPaws(tx, {
 			userId: maker.id,
 			projectId,
-			projectTitle: updated!.title,
+			projectTitle: updated.title,
 			target: targetPaws,
 			actorId: admin.id
 		});
@@ -386,14 +426,14 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			tx,
 			maker.id,
 			decisionNotification(
-				updated!.title,
+				updated.title,
 				input.decision,
 				minutes / 60,
 				targetPaws,
 				input.noteToMaker
 			)
 		);
-		return updated!;
+		return updated;
 	});
 
 	// Airtable and Slack happen after the decision is saved; their failures are recorded, not thrown.
@@ -479,7 +519,14 @@ export async function projectTimeline(projectId: string, includeInternal: boolea
 
 export async function listApprovedForExplore() {
 	return db
-		.select({ project: projects, makerName: users.name, makerAvatar: users.avatarUrl })
+		.select({
+			project: projects,
+			nickname: users.nickname,
+			slackHandle: users.slackHandle,
+			firstName: users.firstName,
+			lastName: users.lastName,
+			makerAvatar: users.avatarUrl
+		})
 		.from(projects)
 		.innerJoin(users, eq(users.id, projects.userId))
 		.where(eq(projects.status, 'approved'))

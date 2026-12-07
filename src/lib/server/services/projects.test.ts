@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { db } from '../db';
+import { projects, yswsSubmissions } from '../db/schema';
+import { makeUser, resetDatabase } from '../testing/db';
+import { mockFetch } from '../testing/fetch';
+import { deleteProject, submitProject } from './projects';
+
+const shippable = {
+	description: 'Cat facts bot',
+	repoUrl: 'https://github.com/kid/paw-bot',
+	demoUrl: 'https://kid.dev',
+	screenshotUrl: 'https://cdn.hackclub.com/x/shot.png',
+	secondsLogged: 3 * 3600
+};
+
+describe('maker project rules', () => {
+	beforeEach(resetDatabase);
+	afterEach(() => vi.unstubAllGlobals());
+
+	it("won't let a rejected project's Hackatime time be shipped twice", async () => {
+		mockFetch((url) =>
+			url.hostname === 'auth.hackclub.com'
+				? Response.json({ result: 'verified_eligible' })
+				: undefined
+		);
+		const maker = await makeUser({ birthday: '2010-05-05' });
+		await db.insert(projects).values([
+			{
+				id: 'a',
+				userId: maker.id,
+				title: 'A',
+				status: 'rejected',
+				hackatimeProjects: ['foo'],
+				...shippable
+			},
+			{
+				id: 'b',
+				userId: maker.id,
+				title: 'B',
+				status: 'submitted',
+				hackatimeProjects: ['foo'],
+				...shippable
+			}
+		]);
+		await expect(submitProject(maker, 'a')).rejects.toThrow(/attached to another/);
+		const [a] = await db.select().from(projects).where(eq(projects.id, 'a'));
+		expect(a!.status).toBe('rejected');
+	});
+
+	it('keeps projects that already reached Airtable, and deletes ones that never did', async () => {
+		const maker = await makeUser();
+		await db.insert(projects).values([
+			{ id: 'sent', userId: maker.id, title: 'Sent', status: 'rejected' },
+			{ id: 'draft', userId: maker.id, title: 'Draft', status: 'draft' }
+		]);
+		await db
+			.insert(yswsSubmissions)
+			.values({ id: 'sub_sent', projectId: 'sent', state: 'revoked' });
+		await expect(deleteProject(maker, 'sent')).rejects.toThrow(/kept for the record/);
+		await deleteProject(maker, 'draft');
+		const left = await db.select({ id: projects.id }).from(projects);
+		expect(left.map((p) => p.id)).toEqual(['sent']);
+	});
+
+	it("won't delete someone else's project", async () => {
+		const owner = await makeUser();
+		const other = await makeUser();
+		await db.insert(projects).values({ id: 'x', userId: owner.id, title: 'X', status: 'draft' });
+		await expect(deleteProject(other, 'x')).rejects.toThrow(/not found/);
+	});
+});
