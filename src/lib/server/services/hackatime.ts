@@ -1,9 +1,8 @@
 import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { db } from '../db';
-import { projects, users, type HackatimeProject, type User } from '../db/schema';
+import { projects, users, yswsSubmissions, type HackatimeProject, type User } from '../db/schema';
 import { decrypt, encrypt } from '../crypto';
 import { exchangeHackatimeCode, fetchMe, fetchProjects } from '../integrations/hackatime';
-import { sendDm } from '../integrations/slack';
 import { getEventConfig } from './config';
 import { notify } from './notifications';
 import { isAdminIdentity } from './users';
@@ -30,17 +29,37 @@ async function ban(userId: string, trustLevel: string | null) {
 	if (banned) await alertAdminsOfBan(banned);
 }
 
-/** Tells every admin (in the app, and by Slack DM when a bot token is set) about a new ban. */
+/**
+ * Tells every admin, in the app, about a new ban. New sends to Airtable are already blocked
+ * for banned makers; this lists anything that went out before the ban, so it can be pulled
+ * before HQ forwards it to Unified.
+ */
 async function alertAdminsOfBan(maker: User) {
 	const who = maker.name || maker.email || 'A maker';
-	const message = `${who} (${maker.email}) was flagged red by Hackatime and is now blocked from shipping and ordering.`;
+	const inAirtable = await db
+		.select({ title: projects.title, state: yswsSubmissions.state })
+		.from(yswsSubmissions)
+		.innerJoin(projects, eq(projects.id, yswsSubmissions.projectId))
+		.where(
+			and(
+				eq(projects.userId, maker.id),
+				inArray(yswsSubmissions.state, ['sent', 'unified_synced', 'needs_manual_fix'])
+			)
+		);
+	let message = `${who} (${maker.email}) was flagged red by Hackatime. They can't ship, order or be approved, and nothing new of theirs will be sent to Airtable.`;
+	if (inAirtable.length) {
+		const list = inAirtable
+			.map((r) =>
+				r.state === 'sent' ? `"${r.title}"` : `"${r.title}" (already forwarded to Unified)`
+			)
+			.join(', ');
+		message += ` Already in Airtable from before the ban: ${list}. Reject these on their review pages to pull them before HQ forwards them.`;
+	}
 	const admins = (await db.select().from(users).where(eq(users.role, 'admin'))).filter((a) =>
 		isAdminIdentity(a)
 	);
-	for (const admin of admins) {
+	for (const admin of admins)
 		await notify(db, admin.id, { type: 'hackatime_ban', title: 'Hackatime ban', message });
-		void sendDm(admin.slackId, `:rotating_light: *Hackatime ban*\n${message}`);
-	}
 }
 
 export type ConnectResult =

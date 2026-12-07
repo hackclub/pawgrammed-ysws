@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import { notifications, users } from '../db/schema';
+import { notifications, projects, users, yswsSubmissions } from '../db/schema';
 import { decrypt, encrypt } from '../crypto';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { eligibilityProblem } from './eligibility';
 import { connectHackatime, sweepHackatimeBans } from './hackatime';
+import { pushSubmission } from './submissions';
 
 function hackatime(opts: { trust?: string; id?: number; projectsStatus?: number }) {
 	return mockFetch((url) => {
@@ -148,5 +149,30 @@ describe('Hackatime', () => {
 		const alerts = await db.select().from(notifications).where(eq(notifications.userId, admin.id));
 		expect(alerts).toHaveLength(1);
 		expect(alerts[0]!.type).toBe('hackatime_ban');
+	});
+
+	it("never sends a banned maker's project to Airtable, and lists what went out before", async () => {
+		const admin = await makeUser({ email: 'admin@example.test', role: 'admin' });
+		const maker = await makeUser({ hackatimeId: '1', hackatimeToken: encrypt('t1') });
+		await db.insert(projects).values([
+			{ id: 'old', userId: maker.id, title: 'Old Bot', status: 'approved', approvedMinutes: 120 },
+			{ id: 'new', userId: maker.id, title: 'New Bot', status: 'approved', approvedMinutes: 120 }
+		]);
+		await db.insert(yswsSubmissions).values([
+			{ id: 's1', projectId: 'old', state: 'sent', recordId: 'recAAAAAAAAAAAAAA' },
+			{ id: 's2', projectId: 'new', state: 'queued' }
+		]);
+		const calls = mockFetch((url) =>
+			url.pathname === '/api/v1/authenticated/me'
+				? Response.json({ id: 1, trust_factor: { trust_level: 'red' } })
+				: undefined
+		);
+		await sweepHackatimeBans();
+		const [alert] = await db.select().from(notifications).where(eq(notifications.userId, admin.id));
+		expect(alert!.message).toMatch(/"Old Bot"/);
+		expect(alert!.message).not.toMatch(/New Bot/);
+
+		expect(await pushSubmission('new')).toMatchObject({ state: 'blocked' });
+		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
 	});
 });
