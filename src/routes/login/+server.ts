@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import { randomToken } from '#lib/server/crypto.ts';
-import { hcaAuthorizeUrl } from '#lib/server/integrations/hca.ts';
+import { HCA, hcaAuthorizeUrl } from '#lib/server/integrations/hca.ts';
 import { cookieName, cookieOptions } from '#lib/server/services/sessions.ts';
 import { safeReturnTo } from '#lib/server/validation.ts';
 import type { RequestHandler } from './$types';
@@ -18,5 +18,6 @@ export const GET: RequestHandler = ({ url, cookies, locals }) => {
 			cookieOptions(secure, 30 * 60)
 		);
 	const hint = url.searchParams.get('email')?.trim().slice(0, 320) || undefined;
-	redirect(303, hcaAuthorizeUrl(state, hint));
+	// Kit only redirects off-site to origins listed here.
+	redirect(303, hcaAuthorizeUrl(state, hint), { external: [HCA] });
 };

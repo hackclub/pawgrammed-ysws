@@ -2,7 +2,7 @@ import { HCA_CLIENT_ID, HCA_CLIENT_SECRET, HCA_SCOPE, PUBLIC_URL } from '$app/en
 import type { Address } from '../db/schema';
 import { fetchWithTimeout, readJson } from '../http';
 
-const HCA = 'https://auth.hackclub.com';
+export const HCA = 'https://auth.hackclub.com';
 
 export const hcaRedirectUri = () => `${PUBLIC_URL}/auth/callback`;
 

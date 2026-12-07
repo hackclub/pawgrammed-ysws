@@ -2,7 +2,7 @@ import { HACKATIME_CLIENT_ID, HACKATIME_CLIENT_SECRET, PUBLIC_URL } from '$app/e
 import { fetchWithTimeout, readJson } from '../http';
 import type { HackatimeProject } from '../db/schema';
 
-const HACKATIME = 'https://hackatime.hackclub.com';
+export const HACKATIME = 'https://hackatime.hackclub.com';
 
 // Both OAuth apps share /auth/callback; a state starting with "hackatime_" means Hackatime.
 export const HACKATIME_STATE_PREFIX = 'hackatime_';
