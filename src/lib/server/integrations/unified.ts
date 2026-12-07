@@ -4,6 +4,7 @@ import {
 	UNIFIED_AIRTABLE_TOKEN
 } from '$app/env/private';
 import { listRecords } from './airtable';
+import { httpUrlOr } from '../validation';
 
 export type UnifiedMatch = {
 	recordId: string;
@@ -122,8 +123,9 @@ export async function findUnifiedDuplicates(links: {
 			matches.push({
 				recordId: r.id,
 				program: program || 'Unknown program',
-				codeUrl,
-				playableUrl,
+				// Other programs' links are untrusted; only http(s) ones are ever shown as links.
+				codeUrl: httpUrlOr(codeUrl),
+				playableUrl: httpUrlOr(playableUrl),
 				hours: Number.isFinite(hours) && hours > 0 ? hours : null,
 				approvedAt: asString(r.fields['Approved At']) || null,
 				matchedOn

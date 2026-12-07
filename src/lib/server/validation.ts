@@ -24,6 +24,10 @@ export function isHttpUrl(value: string) {
 	}
 }
 
+/** The URL if it is http(s), else ''. Use before rendering any stored or third-party link. */
+export const httpUrlOr = (value: string | null | undefined) =>
+	value && isHttpUrl(value) ? value : '';
+
 /** Checkbox / boolean-ish form values. */
 export const checkbox = z
 	.union([z.string(), z.boolean()])

@@ -7,6 +7,7 @@ import { db } from './db';
 import * as schema from './db/schema';
 import { sha256 } from './crypto';
 import { avatarOrNull } from './services/users';
+import { httpUrlOr } from './validation';
 
 const MIGRATION_LOCK = 734_221_901;
 const IMPORT_ID = 'pawgrammed_store_v1';
@@ -219,8 +220,8 @@ export async function importLegacyStore() {
 					userId,
 					title: str(p.title, 200) || 'Untitled',
 					description: str(p.description),
-					repoUrl: str(p.repo_url, 2000),
-					demoUrl: str(p.demo_url, 2000),
+					repoUrl: httpUrlOr(str(p.repo_url, 2000)),
+					demoUrl: httpUrlOr(str(p.demo_url, 2000)),
 					screenshotUrl: str(p.screenshot_url, 2000),
 					aiDeclaration: str(p.ai_declaration),
 					isPriorProject: p.is_prior_project === true,

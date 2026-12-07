@@ -1,5 +1,8 @@
 import { db } from '#lib/server/db/index.ts';
 import { listApprovedForExplore, pawsByProject } from '#lib/server/services/projects.ts';
+import { httpUrlOr } from '#lib/server/validation.ts';
+import { isAllowedScreenshotUrl } from '#lib/server/services/uploads.ts';
+import { avatarOrNull, publicName } from '#lib/server/services/users.ts';
 import type { PageServerLoad } from './$types';
 
 export type ExploreProject = {
@@ -23,15 +26,15 @@ export const load: PageServerLoad = async () => {
 		rows.map((r) => r.project.id)
 	);
 	// Only public fields: never pass the joined user row (emails, tokens) to the page.
-	const projects: ExploreProject[] = rows.map(({ project: p, makerName, makerAvatar }) => ({
+	const projects: ExploreProject[] = rows.map(({ project: p, makerAvatar, ...maker }) => ({
 		id: p.id,
 		title: p.title,
 		description: p.description,
-		repoUrl: p.repoUrl,
-		demoUrl: p.demoUrl,
-		screenshotUrl: p.screenshotUrl,
-		makerName: makerName || 'Maker',
-		makerAvatar: makerAvatar || '/images/rex_main_front.png',
+		repoUrl: httpUrlOr(p.repoUrl),
+		demoUrl: httpUrlOr(p.demoUrl),
+		screenshotUrl: isAllowedScreenshotUrl(p.screenshotUrl) ? p.screenshotUrl : '',
+		makerName: publicName(maker),
+		makerAvatar: avatarOrNull(makerAvatar) ?? '/images/rex_main_front.png',
 		hoursApproved: Math.round((p.approvedMinutes / 60) * 10) / 10,
 		paws: paws.get(p.id) ?? 0,
 		hackatimeProjects: p.hackatimeProjects

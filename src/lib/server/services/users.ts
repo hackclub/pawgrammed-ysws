@@ -42,6 +42,22 @@ export function avatarOrNull(url: string | null | undefined) {
 	return url && url.startsWith('https://') && url.length <= 2000 ? url : null;
 }
 
+/**
+ * How a maker is named to other makers: their chosen nickname or Slack handle, else first
+ * name and last initial. Most makers are minors, so full names stay with admins.
+ */
+export function publicName(u: {
+	nickname: string;
+	slackHandle: string;
+	firstName: string;
+	lastName: string;
+}) {
+	const chosen = u.nickname.trim() || u.slackHandle.trim();
+	if (chosen) return chosen;
+	const initial = u.lastName.trim().charAt(0);
+	return [u.firstName.trim(), initial && `${initial}.`].filter(Boolean).join(' ') || 'Maker';
+}
+
 /** Creates or updates the user who just signed in with Hack Club Auth. */
 export async function upsertFromHca(
 	profile: HcaProfile,
