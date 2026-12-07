@@ -158,6 +158,12 @@ body {
 	margin: auto 0;
 }
 
+.admin-nav-group {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
 .sidebar-section-label {
 	font-size: 11.5px;
 	font-weight: 700;
@@ -1523,7 +1529,7 @@ svg.nav-icon {
 		height: 18px;
 	}
 
-	#adminNavGroup {
+	.admin-nav-group {
 		display: contents !important;
 	}
 

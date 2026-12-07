@@ -64,7 +64,23 @@ const session: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle = sequence(securityHeaders, limits, session);
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
+
+// Form actions and +server routes don't run layout loads, so the login and admin
+// checks are repeated here as a backstop. Pages and actions still check for themselves.
+const guard: Handle = ({ event, resolve }) => {
+	const path = event.url.pathname;
+	if (under(path, '/dashboard/admin') && !event.locals.isAdmin) {
+		return new Response('Not found', { status: 404 });
+	}
+	const write = event.request.method !== 'GET' && event.request.method !== 'HEAD';
+	if (write && under(path, '/dashboard') && !event.locals.user) {
+		return new Response('Log in again.', { status: 401 });
+	}
+	return resolve(event);
+};
+
+export const handle = sequence(securityHeaders, limits, session, guard);
 
 export const handleError: HandleServerError = (caught) => {
 	if (caught.kind !== 'unknown') return;

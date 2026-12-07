@@ -4,42 +4,60 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Modal from '#lib/components/Modal.svelte';
+	import { resolve } from '$app/paths';
+	import type { ResolvedPathname } from '$app/types';
+	import { textOr } from '#lib/forms.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	const viewer = $derived(data.viewer);
 
-	type NavItem = { href: string; label: string; heading: string; icon: string };
+	type NavItem = { href: ResolvedPathname; label: string; heading: string; icon: string };
 	const makerNav: NavItem[] = [
-		{ href: '/dashboard', label: 'Home', heading: 'Home', icon: 'home' },
-		{ href: '/dashboard/projects', label: 'Projects', heading: 'Projects', icon: 'projects' },
-		{ href: '/dashboard/explore', label: 'Explore', heading: 'Explore', icon: 'explore' },
-		{ href: '/dashboard/shop', label: 'Shop', heading: 'Shop', icon: 'shop' },
-		{ href: '/dashboard/orders', label: 'Orders', heading: 'Your Orders', icon: 'orders' }
+		{ href: resolve('/dashboard'), label: 'Home', heading: 'Home', icon: 'home' },
+		{
+			href: resolve('/dashboard/projects'),
+			label: 'Projects',
+			heading: 'Projects',
+			icon: 'projects'
+		},
+		{ href: resolve('/dashboard/explore'), label: 'Explore', heading: 'Explore', icon: 'explore' },
+		{ href: resolve('/dashboard/shop'), label: 'Shop', heading: 'Shop', icon: 'shop' },
+		{ href: resolve('/dashboard/orders'), label: 'Orders', heading: 'Your Orders', icon: 'orders' }
 	];
 	const adminNav: NavItem[] = [
 		{
-			href: '/dashboard/admin/submissions',
+			href: resolve('/dashboard/admin/submissions'),
 			label: 'Submissions',
 			heading: 'Submissions',
 			icon: 'submissions'
 		},
 		{
-			href: '/dashboard/admin/event',
+			href: resolve('/dashboard/admin/event'),
 			label: 'Event Controls',
 			heading: 'Event Controls',
 			icon: 'event'
 		},
-		{ href: '/dashboard/admin/unified', label: 'Unified', heading: 'Unified', icon: 'unified' },
-		{ href: '/dashboard/admin/shop', label: 'Shop items', heading: 'Shop Items', icon: 'shop' },
 		{
-			href: '/dashboard/admin/fulfilment',
+			href: resolve('/dashboard/admin/unified'),
+			label: 'Unified',
+			heading: 'Unified',
+			icon: 'unified'
+		},
+		{
+			href: resolve('/dashboard/admin/shop'),
+			label: 'Shop items',
+			heading: 'Shop Items',
+			icon: 'shop'
+		},
+		{
+			href: resolve('/dashboard/admin/fulfilment'),
 			label: 'Fulfilment',
 			heading: 'Fulfilment',
 			icon: 'fulfilment'
 		},
-		{ href: '/dashboard/admin/paws', label: 'Paws', heading: 'Paws Ledger', icon: 'paws' },
-		{ href: '/dashboard/admin/people', label: 'People', heading: 'People', icon: 'people' }
+		{ href: resolve('/dashboard/admin/paws'), label: 'Paws', heading: 'Paws Ledger', icon: 'paws' },
+		{ href: resolve('/dashboard/admin/people'), label: 'People', heading: 'People', icon: 'people' }
 	];
 
 	const path = $derived(page.url.pathname);
@@ -59,6 +77,8 @@
 		if (page.url.searchParams.has('settings')) {
 			const url = new URL(page.url.href);
 			url.searchParams.delete('settings');
+			// Same page, only the query string changes, so there is nothing to resolve.
+			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			void goto(url, { replace: true, shallow: true });
 		}
 	}
@@ -237,7 +257,7 @@
 				</a>
 			{/each}
 			{#if viewer.isAdmin}
-				<div style="display: flex; flex-direction: column; gap: 4px;">
+				<div class="admin-nav-group">
 					<div class="sidebar-section-label">Admin</div>
 					{#each adminNav as item (item.href)}
 						<a
@@ -390,7 +410,7 @@
 								ok: false,
 								text:
 									result.type === 'failure'
-										? String(result.data?.message ?? 'Could not save.')
+										? textOr(result.data?.message, 'Could not save.')
 										: 'Could not save.'
 							};
 				await update({ reset: false });
@@ -495,7 +515,7 @@
 				</div>
 				<div>
 					<a
-						href="/auth/hackatime"
+						href={resolve('/auth/hackatime')}
 						class="btn btn-orange"
 						style="font-size: 12px; padding: 6px 14px;"
 					>

@@ -3,6 +3,8 @@
 	import { invalidateAll } from '$app/navigation';
 	import Modal from '#lib/components/Modal.svelte';
 	import type { ProjectView } from '#lib/types.ts';
+	import { resolve } from '$app/paths';
+	import { textOr } from '#lib/forms.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -84,7 +86,7 @@
 			if (result.type === 'success' && typeof result.data?.url === 'string')
 				screenshotUrl = result.data.url;
 			else if (result.type === 'failure')
-				message = { ok: false, text: String(result.data?.message ?? 'Upload failed.') };
+				message = { ok: false, text: textOr(result.data?.message, 'Upload failed.') };
 			else message = { ok: false, text: 'Upload failed.' };
 		} catch {
 			message = { ok: false, text: 'Upload failed. Check your connection.' };
@@ -112,7 +114,7 @@
 				await invalidateAll();
 				message = { ok: true, text: success(result.data) };
 			} else if (result.type === 'failure') {
-				message = { ok: false, text: String(result.data?.message ?? 'Something went wrong.') };
+				message = { ok: false, text: textOr(result.data?.message, 'Something went wrong.') };
 			} else {
 				await applyAction(result);
 			}
@@ -189,7 +191,7 @@
 					style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; border-top: 1px dashed #e2d2c3;"
 				>
 					<div style="display: flex; gap: 8px;">
-						{#if p.repoUrl}<a
+						{#if p.repoUrl}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link --><a
 								href={p.repoUrl}
 								target="_blank"
 								rel="noopener noreferrer"
@@ -197,7 +199,7 @@
 							>
 								Repo
 							</a>{/if}
-						{#if p.demoUrl}<a
+						{#if p.demoUrl}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link --><a
 								href={p.demoUrl}
 								target="_blank"
 								rel="noopener noreferrer"
@@ -392,7 +394,7 @@
 							Connect Hackatime to pull in the time you've tracked on this project.
 						</div>
 						<a
-							href="/auth/hackatime"
+							href={resolve('/auth/hackatime')}
 							class="btn btn-orange"
 							style="font-size: 11.5px; padding: 4px 10px;"
 						>
@@ -438,7 +440,7 @@
 					class="form-control"
 					rows="2"
 					maxlength="5000"
-					placeholder={'How did you use AI? Write "None" if you didn\'t.'}
+					placeholder="How did you use AI? Write &quot;None&quot; if you didn't."
 					>{editing?.aiDeclaration ?? ''}</textarea
 				>
 				<label
