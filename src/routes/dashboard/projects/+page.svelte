@@ -31,10 +31,10 @@
 	let fileInput = $state<HTMLInputElement>();
 
 	const readOnly = $derived(
-		editing !== null && (editing.status === 'submitted' || editing.status === 'approved')
+		editing !== null && ['submitted', 'approved', 'rejected'].includes(editing.status)
 	);
 	const canShip = $derived(
-		editing !== null && ['draft', 'changes_requested', 'rejected'].includes(editing.status)
+		editing !== null && ['draft', 'changes_requested'].includes(editing.status)
 	);
 
 	/** Tracked projects to pick from, plus any already attached that Hackatime no longer lists. */

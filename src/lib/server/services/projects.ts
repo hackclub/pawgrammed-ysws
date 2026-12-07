@@ -211,6 +211,7 @@ export async function updateProject(user: User, projectId: string, input: Projec
 				'This project is under review or approved, so it can no longer be edited.'
 			);
 		}
+		if (project.status === 'rejected') throw new ProjectError(REJECTED_IS_FINAL);
 		const taken = await claimedTag(tx, user.id, project.id, input.hackatimeProjects);
 		if (taken)
 			throw new ProjectError(`"${taken}" is already attached to another of your projects.`);
@@ -254,6 +255,10 @@ export async function deleteProject(user: User, projectId: string) {
 	});
 }
 
+// "Changes requested" is for fixable work; a rejection closes the project for good.
+const REJECTED_IS_FINAL =
+	"This project wasn't approved, and that decision is final. You're welcome to start a new one.";
+
 /** Ships a project for review, after re-checking eligibility and fresh Hackatime time. */
 export async function submitProject(user: User, projectId: string) {
 	const config = await getEventConfig();
@@ -265,6 +270,7 @@ export async function submitProject(user: User, projectId: string) {
 		throw new ProjectError('This project has already been approved.');
 	if (project.status === 'submitted')
 		throw new ProjectError('This project is already under review.');
+	if (project.status === 'rejected') throw new ProjectError(REJECTED_IS_FINAL);
 	if (project.status === 'changes_requested' && !config.resubmissionsOpen)
 		throw new ProjectError('Resubmissions are closed right now.');
 
@@ -313,10 +319,7 @@ export async function submitProject(user: User, projectId: string) {
 			.update(projects)
 			.set({ status: 'submitted', submittedAt: new Date() })
 			.where(
-				and(
-					eq(projects.id, projectId),
-					inArray(projects.status, ['draft', 'changes_requested', 'rejected'])
-				)
+				and(eq(projects.id, projectId), inArray(projects.status, ['draft', 'changes_requested']))
 			)
 			.returning();
 		if (!updated)
@@ -364,7 +367,7 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 		const problem = eligibilityProblem(maker);
 		if (problem)
 			throw new ProjectError(
-				`Can not approve: the maker is not eligible (${maker.verificationStatus ?? 'unknown status'}).`
+				`Can not approve yet. What the maker sees: "${problem}" (HCA status: ${maker.verificationStatus ?? 'unknown'}).`
 			);
 	}
 

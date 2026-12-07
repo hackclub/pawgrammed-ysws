@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
 import { projects, users, yswsSubmissions } from '../db/schema';
+import { encrypt } from '../crypto';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { balanceOf } from './paws';
@@ -24,6 +25,7 @@ async function seed(makerOverrides: Partial<typeof users.$inferInsert> = {}) {
 		birthday: '2010-05-05',
 		address,
 		hackatimeId: '42',
+		hackatimeToken: encrypt('ht-token'),
 		...makerOverrides
 	});
 	await db.insert(projects).values({
@@ -126,7 +128,7 @@ describe('reviewing projects', () => {
 				internalNote: '',
 				duplicateJustification: ''
 			})
-		).rejects.toThrow(/not eligible/);
+		).rejects.toThrow(/Can not approve yet.*18 or under/);
 		expect(await balanceOf(db, maker.id)).toBe(0);
 		const [after] = await db.select().from(users).where(eq(users.id, maker.id));
 		expect(after!.yswsEligible).toBe(false);

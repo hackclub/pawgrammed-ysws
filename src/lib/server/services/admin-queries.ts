@@ -16,6 +16,10 @@ export type AdminMakerView = {
 	verificationStatus: string | null;
 	yswsEligible: boolean;
 	hackatimeFlagged: boolean;
+	/** Hackatime trust "yellow": suspected, not convicted. Worth a closer look. */
+	hackatimeSuspected: boolean;
+	/** Linked before, but the saved login stopped working; they must reconnect. */
+	hackatimeNeedsReconnect: boolean;
 	hackatimeConnected: boolean;
 };
 
@@ -29,6 +33,8 @@ export function toAdminMaker(u: User): AdminMakerView {
 		verificationStatus: u.verificationStatus,
 		yswsEligible: u.yswsEligible,
 		hackatimeFlagged: Boolean(u.hackatimeBannedAt),
+		hackatimeSuspected: u.hackatimeTrustLevel === 'yellow',
+		hackatimeNeedsReconnect: Boolean(u.hackatimeId && !u.hackatimeToken),
 		hackatimeConnected: Boolean(u.hackatimeConnectedAt)
 	};
 }

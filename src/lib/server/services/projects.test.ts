@@ -4,7 +4,7 @@ import { db } from '../db';
 import { projects, yswsSubmissions } from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
-import { deleteProject, submitProject } from './projects';
+import { deleteProject, submitProject, updateProject } from './projects';
 
 const shippable = {
 	description: 'Cat facts bot',
@@ -43,7 +43,8 @@ describe('maker project rules', () => {
 				...shippable
 			}
 		]);
-		await expect(submitProject(maker, 'a')).rejects.toThrow(/attached to another/);
+		// Closed twice over now: rejection is final, and the tag is claimed by B.
+		await expect(submitProject(maker, 'a')).rejects.toThrow(/final|attached to another/);
 		const [a] = await db.select().from(projects).where(eq(projects.id, 'a'));
 		expect(a!.status).toBe('rejected');
 	});
@@ -68,5 +69,31 @@ describe('maker project rules', () => {
 		const other = await makeUser();
 		await db.insert(projects).values({ id: 'x', userId: owner.id, title: 'X', status: 'draft' });
 		await expect(deleteProject(other, 'x')).rejects.toThrow(/not found/);
+	});
+
+	it('treats a rejection as final', async () => {
+		const maker = await makeUser({ birthday: '2010-05-05' });
+		await db.insert(projects).values({
+			id: 'r',
+			userId: maker.id,
+			title: 'R',
+			status: 'rejected',
+			hackatimeProjects: ['bar'],
+			...shippable
+		});
+		await expect(submitProject(maker, 'r')).rejects.toThrow(/final/);
+		await expect(
+			updateProject(maker, 'r', {
+				title: 'R2',
+				description: '',
+				repoUrl: '',
+				demoUrl: '',
+				screenshotUrl: '',
+				aiDeclaration: '',
+				isPriorProject: false,
+				updateDescription: '',
+				hackatimeProjects: []
+			})
+		).rejects.toThrow(/final/);
 	});
 });

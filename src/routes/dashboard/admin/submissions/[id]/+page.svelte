@@ -330,10 +330,17 @@
 					<span class="tone wait">HCA status: {m.verificationStatus ?? 'unknown'}</span>
 					{#if m.hackatimeFlagged}
 						<span class="tone bad">Hackatime flagged</span>
+					{:else if m.hackatimeNeedsReconnect}
+						<span class="tone bad">Hackatime login revoked: must reconnect</span>
 					{:else if m.hackatimeConnected}
 						<span class="tone good">Hackatime ok ({m.hackatimeHours}h total)</span>
 					{:else}
 						<span class="tone wait">Hackatime not connected</span>
+					{/if}
+					{#if m.hackatimeSuspected && !m.hackatimeFlagged}
+						<span class="tone bad" title="Hackatime trust level yellow: suspected, not convicted">
+							Suspected on Hackatime: check the hours closely
+						</span>
 					{/if}
 				</div>
 			</section>
@@ -447,7 +454,16 @@
 							name="decision"
 							value="rejected"
 							style="color: #a33;"
+							title="Final: the maker can't resubmit this project. Use Request Changes for fixable work."
 							disabled={busy || data.isOwnProject || p.status === 'draft'}
+							onclick={(e) => {
+								if (
+									!confirm(
+										"Reject for good? The maker won't be able to resubmit this project. Use Request Changes if it can be fixed."
+									)
+								)
+									e.preventDefault();
+							}}
 						>
 							<svg
 								width="12"
