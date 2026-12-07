@@ -1,0 +1,325 @@
+<script lang="ts">
+	import { applyAction, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import Modal from '#lib/components/Modal.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	import { textOr } from '#lib/forms.ts';
+	type Item = (typeof data.items)[number];
+
+	const imgSrc = (src: string) =>
+		!src
+			? '/images/catears.jpg'
+			: /^(https?:)?\/\//.test(src) || src.startsWith('/')
+				? src
+				: `/${src}`;
+
+	let open = $state(false);
+	let editing = $state<Item | null>(null);
+	let busy = $state(false);
+	let message = $state<{ ok: boolean; text: string } | null>(null);
+	let pageMessage = $state<{ ok: boolean; text: string } | null>(null);
+
+	function openItem(item: Item | null) {
+		editing = item;
+		message = null;
+		open = true;
+	}
+
+	function handled(after: () => void) {
+		busy = true;
+		message = null;
+		pageMessage = null;
+		return async ({ result }: { result: Parameters<typeof applyAction>[0] }) => {
+			busy = false;
+			if (result.type === 'success') {
+				await invalidateAll();
+				after();
+			} else if (result.type === 'failure') {
+				const text = textOr(result.data?.message, 'Something went wrong.');
+				if (open) message = { ok: false, text };
+				else pageMessage = { ok: false, text };
+			} else {
+				await applyAction(result);
+			}
+		};
+	}
+
+	function confirmRemove({ cancel }: { cancel: () => void }) {
+		if (!confirm('Are you sure you want to remove this reward from the catalog?')) {
+			cancel();
+			return;
+		}
+		return handled(() => (pageMessage = { ok: true, text: 'Item removed from the shop.' }));
+	}
+</script>
+
+<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+	<div
+		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
+	>
+		<div>
+			<h2 class="pane-heading">Shop Items Management</h2>
+			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
+				Add, edit, or configure animal reward gear, paw prices, and inventory availability in the
+				Rewards Shop.
+			</p>
+		</div>
+		<button type="button" class="btn btn-primary" onclick={() => openItem(null)}>
+			+ Add New Item
+		</button>
+	</div>
+
+	{#if pageMessage}
+		<div class="form-message" class:bad={!pageMessage.ok} role="status">{pageMessage.text}</div>
+	{/if}
+
+	<div class="people-table-wrap">
+		<table class="people-table">
+			<thead>
+				<tr>
+					<th>Item</th>
+					<th>Price</th>
+					<th>Hours Req.</th>
+					<th>Variants</th>
+					<th>Status</th>
+					<th>Actions</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.items as item (item.id)}
+					{@const available = item.inStock && (item.stock === null || item.stock > 0)}
+					<tr>
+						<td>
+							<div style="display: flex; align-items: center; gap: 10px;">
+								<img src={imgSrc(item.image)} class="thumb" alt="" />
+								<div>
+									<div style="font-weight: 700; text-transform: capitalize;">{item.name}</div>
+									<div style="font-size: 11px; color: #7a6e66;">Item #{item.number}</div>
+								</div>
+							</div>
+						</td>
+						<td style="font-weight: 700; color: #ff8c37; white-space: nowrap;">
+							<img
+								src="/images/paw-print-icon.png"
+								class="paw-icon"
+								alt=""
+								style="width: 14px; height: 14px; vertical-align: -2px; margin-right: 2px;"
+							/>
+							{item.price} paws
+						</td>
+						<td>{item.hours}h</td>
+						<td style="font-size: 12px; color: #666; max-width: 180px;">
+							{item.variants.length ? item.variants.join(', ') : 'Default'}
+						</td>
+						<td>
+							<span class="status-pill {available ? 'approved' : 'rejected'}">
+								{available ? 'In Stock' : 'Sold Out'}
+							</span>
+							{#if item.stock !== null}
+								<div style="font-size: 11px; color: #7a6e66; margin-top: 3px;">
+									{item.stock} left
+								</div>
+							{/if}
+						</td>
+						<td>
+							<div style="display: flex; gap: 6px;">
+								<button
+									type="button"
+									class="btn btn-secondary small"
+									onclick={() => openItem(item)}
+									aria-label="Edit {item.name}"
+								>
+									Edit
+								</button>
+								<form method="POST" action="?/remove" use:enhance={confirmRemove}>
+									<input type="hidden" name="id" value={item.id} />
+									<button
+										type="submit"
+										class="btn btn-secondary small"
+										style="color: #a33;"
+										aria-label="Remove {item.name}"
+										title="Remove from shop"
+									>
+										<svg
+											width="12"
+											height="12"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="2.5"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											style="vertical-align: -1px;"
+											aria-hidden="true"
+										>
+											<path d="M18 6 6 18" /><path d="m6 6 12 12" />
+										</svg>
+									</button>
+								</form>
+							</div>
+						</td>
+					</tr>
+				{:else}
+					<tr>
+						<td colspan="6" style="text-align: center; color: #888; padding: 24px;">
+							No shop items in catalog.
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+</div>
+
+<Modal {open} onclose={() => (open = false)} title={editing ? 'Edit Shop Item' : 'Add Reward Item'}>
+	<form
+		id="shop-item-form"
+		method="POST"
+		action={editing ? '?/update' : '?/create'}
+		use:enhance={() =>
+			handled(() => {
+				open = false;
+				pageMessage = { ok: true, text: editing ? 'Item saved.' : 'Item added to the shop.' };
+			})}
+	>
+		{#if editing}<input type="hidden" name="id" value={editing.id} />{/if}
+		<fieldset disabled={busy} style="border: none; padding: 0; margin: 0;">
+			<div class="form-group">
+				<label for="si-name">Item Name</label>
+				<input
+					id="si-name"
+					name="name"
+					class="form-control"
+					placeholder="e.g. Cat Ears"
+					required
+					maxlength="100"
+					value={editing?.name ?? ''}
+				/>
+			</div>
+			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+				<div class="form-group">
+					<label for="si-price">Paws Price</label>
+					<input
+						id="si-price"
+						name="price"
+						type="number"
+						class="form-control"
+						min="1"
+						required
+						value={editing?.price ?? 2}
+					/>
+				</div>
+				<div class="form-group">
+					<label for="si-hours">Required Hours</label>
+					<input
+						id="si-hours"
+						name="hours"
+						type="number"
+						class="form-control"
+						min="0"
+						value={editing?.hours ?? 2}
+					/>
+				</div>
+			</div>
+			<div class="form-group">
+				<label for="si-image">Image URL or Local Path</label>
+				<input
+					id="si-image"
+					name="image"
+					class="form-control"
+					placeholder="/images/catears.jpg"
+					maxlength="2000"
+					value={editing ? editing.image : '/images/catears.jpg'}
+				/>
+			</div>
+			<div class="form-group">
+				<label for="si-variants">Variants (comma separated)</label>
+				<input
+					id="si-variants"
+					name="variants"
+					class="form-control"
+					placeholder="Pink &amp; Black, White &amp; Pink, All Black"
+					value={editing ? editing.variants.join(', ') : 'Default'}
+				/>
+			</div>
+			<div class="form-group">
+				<label for="si-desc">Description</label>
+				<textarea
+					id="si-desc"
+					name="description"
+					class="form-control"
+					rows="2"
+					maxlength="1000"
+					placeholder="Item description">{editing?.description ?? ''}</textarea
+				>
+			</div>
+			<div class="form-group">
+				<label for="si-stock">Stock count</label>
+				<input
+					id="si-stock"
+					name="stock"
+					type="number"
+					class="form-control"
+					min="0"
+					placeholder="Unlimited"
+					value={editing?.stock ?? ''}
+				/>
+				<div style="font-size: 11.5px; color: #7a6e66; margin-top: 3px;">
+					Leave blank for unlimited. Goes down with each order and back up when one is cancelled.
+				</div>
+			</div>
+			<div style="display: flex; align-items: center; gap: 8px;">
+				<input
+					type="checkbox"
+					id="si-instock"
+					name="inStock"
+					checked={editing?.inStock ?? true}
+					style="width: 18px; height: 18px;"
+				/>
+				<label for="si-instock" style="font-weight: 700; cursor: pointer;">
+					Available in Shop (In Stock)
+				</label>
+			</div>
+		</fieldset>
+		{#if message}
+			<div class="form-message" class:bad={!message.ok} role="alert">{message.text}</div>
+		{/if}
+	</form>
+	{#snippet footer()}
+		<button type="button" class="btn btn-secondary" onclick={() => (open = false)}>Cancel</button>
+		<button type="submit" form="shop-item-form" class="btn btn-primary" disabled={busy}>
+			{busy ? 'Saving…' : 'Save Item'}
+		</button>
+	{/snippet}
+</Modal>
+
+<style>
+	.thumb {
+		width: 36px;
+		height: 36px;
+		border-radius: 8px;
+		border: 1.5px solid #211d1b;
+		object-fit: contain;
+		background: #fff;
+		flex-shrink: 0;
+	}
+	.small {
+		font-size: 11px;
+		padding: 4px 8px;
+	}
+	.form-message {
+		margin-top: 8px;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: #1e592f;
+		background: #eaf8ee;
+		border-radius: 10px;
+		padding: 8px 10px;
+	}
+	.form-message.bad {
+		color: #a33;
+		background: #fff0f0;
+	}
+</style>
