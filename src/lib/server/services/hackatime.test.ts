@@ -73,6 +73,7 @@ describe('Hackatime', () => {
 	it('the sweep bans newly red accounts and clears ones Hackatime cleared', async () => {
 		const flagged = await makeUser({ hackatimeToken: encrypt('t1') });
 		const cleared = await makeUser({
+			hackatimeId: '2',
 			hackatimeToken: encrypt('t2'),
 			hackatimeBannedAt: new Date()
 		});
@@ -92,5 +93,30 @@ describe('Hackatime', () => {
 		const [b] = await db.select().from(users).where(eq(users.id, cleared.id));
 		expect(a!.hackatimeBannedAt).not.toBeNull();
 		expect(b!.hackatimeBannedAt).toBeNull();
+	});
+
+	it('keeps a ban when the person links a different, clean Hackatime account', async () => {
+		const user = await makeUser({ hackatimeId: '7', hackatimeBannedAt: new Date() });
+		hackatime({ id: 99, trust: 'green' });
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeBannedAt).not.toBeNull();
+		expect(after!.hackatimeId).toBe('7');
+	});
+
+	it('the sweep never lifts a ban for an account other than the flagged one', async () => {
+		const user = await makeUser({
+			hackatimeId: '7',
+			hackatimeToken: encrypt('t3'),
+			hackatimeBannedAt: new Date()
+		});
+		mockFetch((url) =>
+			url.pathname === '/api/v1/authenticated/me'
+				? Response.json({ id: 99, trust_factor: { trust_level: 'green' } })
+				: undefined
+		);
+		expect(await sweepHackatimeBans()).toMatchObject({ unbanned: 0 });
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeBannedAt).not.toBeNull();
 	});
 });

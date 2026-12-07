@@ -47,6 +47,11 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 		await ban(user.id, me.trustLevel);
 		return { ok: false, error: 'hackatime_banned' };
 	}
+	// A ban sticks to the person. Linking a different, clean Hackatime account must not lift it;
+	// only the sweep can, once Hackatime clears the account that was flagged.
+	if (user.hackatimeBannedAt && user.hackatimeId && user.hackatimeId !== me.id) {
+		return { ok: false, error: 'hackatime_banned' };
+	}
 
 	// One Hackatime account can back one Pawgrammed account, or two people could be paid for the same hours.
 	const [other] = await db
@@ -66,7 +71,6 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 			hackatimeTrustLevel: me.trustLevel,
 			hackatimeConnectedAt: new Date(),
 			hackatimeCheckedAt: new Date(),
-			hackatimeBannedAt: null,
 			hackatimeProjects: projectsList,
 			hackatimeSeconds: projectsList.reduce((sum, p) => sum + p.totalSeconds, 0)
 		})
@@ -138,7 +142,12 @@ export async function disconnectHackatime(userId: string) {
  */
 export async function sweepHackatimeBans() {
 	const connected = await db
-		.select({ id: users.id, token: users.hackatimeToken, bannedAt: users.hackatimeBannedAt })
+		.select({
+			id: users.id,
+			token: users.hackatimeToken,
+			hackatimeId: users.hackatimeId,
+			bannedAt: users.hackatimeBannedAt
+		})
 		.from(users)
 		.where(isNotNull(users.hackatimeToken));
 	const summary = { checked: 0, banned: 0, unbanned: 0, unreachable: 0 };
@@ -158,13 +167,15 @@ export async function sweepHackatimeBans() {
 				if (!next.bannedAt) summary.banned++;
 				await ban(next.id, me.trustLevel);
 			} else {
-				if (next.bannedAt) summary.unbanned++;
+				// Only lift a ban when Hackatime has cleared the same account that was flagged.
+				const lift = Boolean(next.bannedAt) && next.hackatimeId === me.id;
+				if (lift) summary.unbanned++;
 				await db
 					.update(users)
 					.set({
 						hackatimeTrustLevel: me.trustLevel,
 						hackatimeCheckedAt: new Date(),
-						hackatimeBannedAt: null
+						...(lift ? { hackatimeBannedAt: null } : {})
 					})
 					.where(eq(users.id, next.id));
 			}
