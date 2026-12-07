@@ -1,0 +1,751 @@
+<script lang="ts">
+	import '#lib/styles/landing.css';
+	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	const LOGIN_ERRORS: Record<string, string> = {
+		denied: 'Login was cancelled. Come back whenever you are ready!',
+		missing_code: 'Hack Club did not send back a login code. Please try logging in again.',
+		session_expired: 'That login took too long and expired. Please try logging in again.',
+		token_exchange_failed: 'We could not finish logging you in with Hack Club. Please try again.',
+		identity_unavailable: 'We could not read your Hack Club account details. Please try again.'
+	};
+	const loginError = $derived.by(() => {
+		const code = page.url.searchParams.get('error');
+		if (!code) return null;
+		return LOGIN_ERRORS[code] ?? 'Something went wrong logging you in. Please try again.';
+	});
+
+	const SLACK = 'https://hackclub.enterprise.slack.com/archives/C0C5HMQE9RD';
+
+	const faqs = [
+		{
+			q: 'Is this free?',
+			a: 'Yep! No entry fee, all we require is you and your questionable amount of free time.'
+		},
+		{
+			q: 'What can I ship?',
+			a: 'Anything related to animals! If your fellow animal lovers would mess with it, ship it!'
+		},
+		{ q: 'Am I eligible?', a: "If you're 13-18, you're in!" },
+		{
+			q: 'Do I need Hackatime?',
+			a: "Non-negotiable! It tracks the amount of time you spent on your project, without it we can't give you any prizes."
+		}
+	];
+	const openFaqs = new SvelteSet<number>();
+	const toggleFaq = (i: number) => (openFaqs.has(i) ? openFaqs.delete(i) : openFaqs.add(i));
+
+	const shopItems = [
+		{ img: '/images/catears.jpg', alt: 'Cat ears', name: 'cat ears', hours: 2 },
+		{ img: '/images/furrytail.jpg', alt: 'Animal tails', name: 'furtail', hours: 5 },
+		{ img: '/images/paws.jpg', alt: 'Animal paws', name: 'paws', hours: 5 },
+		{ img: '/images/plush.jpg', alt: 'Protobean plush', name: 'protobean plush', hours: 5 }
+	];
+
+	// ---------- intro: scroll (or tap) to zoom into the paw ----------
+	// Skipped when coming back from a failed login, so the message is seen straight away.
+	let introDone = $state(page.url.searchParams.has('error'));
+	let introOverlay = $state<HTMLDivElement>();
+	let introPaw = $state<HTMLImageElement>();
+	let introHint = $state<HTMLDivElement>();
+	let introFlash = $state<HTMLDivElement>();
+
+	function runIntro() {
+		const overlay = introOverlay;
+		const paw = introPaw;
+		const maybeHint = introHint;
+		const flash = introFlash;
+		if (!overlay || !paw || !maybeHint || !flash) return () => {};
+		const hint: HTMLDivElement = maybeHint;
+
+		document.body.classList.add('intro-active');
+		let canZoom = false;
+		let completed = false;
+		let currentProgress = 0;
+		let targetProgress = 0;
+		let direction = 1;
+		let frame = 0;
+		const timers: ReturnType<typeof setTimeout>[] = [];
+		const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
+
+		const wake = () => {
+			if (canZoom) return;
+			canZoom = true;
+			paw.classList.add('visible');
+			paw.style.transition = 'none';
+		};
+
+		const detach = () => {
+			window.removeEventListener('wheel', onWheel);
+			window.removeEventListener('touchstart', onTouchStart);
+			window.removeEventListener('touchmove', onTouchMove);
+			overlay.removeEventListener('click', onClick);
+		};
+
+		const completeIntro = () => {
+			if (completed) return;
+			completed = true;
+			detach();
+			flash.style.opacity = '1';
+			later(() => {
+				window.scrollTo(0, 0);
+				overlay.style.transition = 'opacity 0.65s ease-out';
+				overlay.style.opacity = '0';
+				later(() => {
+					document.body.classList.remove('intro-active');
+					introDone = true;
+				}, 650);
+			}, 220);
+		};
+
+		const tick = () => {
+			if (completed) return;
+			currentProgress += (targetProgress - currentProgress) * 0.14;
+			if (currentProgress < 0.0001) currentProgress = 0;
+			const scale = 1 + Math.pow(currentProgress, 2.2) * 50;
+			const shiftY = currentProgress * 16.4;
+			paw.style.transform = `translateY(-${shiftY}%) scale(${scale})`;
+			if (currentProgress >= 0.9) {
+				completeIntro();
+				return;
+			}
+			frame = requestAnimationFrame(tick);
+		};
+
+		function onWheel(e: WheelEvent) {
+			e.preventDefault();
+			if (completed) return;
+			wake();
+			if (targetProgress === 0 && e.deltaY < 0) direction = -1;
+			targetProgress += e.deltaY * direction * 0.0012;
+			targetProgress = Math.max(0, Math.min(1.05, targetProgress));
+			hint.style.opacity = targetProgress > 0.02 ? '0' : '0.6';
+		}
+
+		let touchStartY = 0;
+		function onTouchStart(e: TouchEvent) {
+			if (e.touches.length > 0) touchStartY = e.touches[0]!.clientY;
+		}
+		function onTouchMove(e: TouchEvent) {
+			if (completed || e.touches.length === 0) return;
+			wake();
+			const touchY = e.touches[0]!.clientY;
+			const deltaY = touchStartY - touchY;
+			touchStartY = touchY;
+			targetProgress += deltaY * 0.003;
+			targetProgress = Math.max(0, Math.min(1.05, targetProgress));
+			if (targetProgress > 0.02) hint.style.opacity = '0';
+		}
+		function onClick() {
+			if (completed) return;
+			wake();
+			targetProgress = 1.0;
+			hint.style.opacity = '0';
+		}
+
+		window.addEventListener('wheel', onWheel, { passive: false });
+		window.addEventListener('touchstart', onTouchStart, { passive: true });
+		window.addEventListener('touchmove', onTouchMove, { passive: true });
+		overlay.addEventListener('click', onClick);
+
+		later(() => {
+			if (completed) return;
+			paw.classList.add('visible');
+			later(() => {
+				if (completed) return;
+				paw.style.transition = 'none';
+				hint.classList.add('visible');
+				canZoom = true;
+			}, 800);
+		}, 500);
+		frame = requestAnimationFrame(tick);
+
+		return () => {
+			completed = true;
+			detach();
+			cancelAnimationFrame(frame);
+			timers.forEach(clearTimeout);
+			document.body.classList.remove('intro-active');
+		};
+	}
+
+	// ---------- login button tail: swishes once per hover ----------
+	let tailPath = $state<SVGPathElement>();
+	type Pt = { x: number; y: number };
+	const tailBase: Pt[] = [
+		{ x: 14, y: 0 },
+		{ x: 18, y: 18 },
+		{ x: 35, y: 35 },
+		{ x: 62, y: 45 },
+		{ x: 95, y: 37 },
+		{ x: 128, y: 29 },
+		{ x: 160, y: 33 },
+		{ x: 186, y: 40 }
+	];
+	function catmullRom(pts: Pt[]) {
+		let d = `M ${pts[0]!.x.toFixed(1)},${pts[0]!.y.toFixed(1)}`;
+		for (let i = 0; i < pts.length - 1; i++) {
+			const p0 = pts[Math.max(0, i - 1)]!;
+			const p1 = pts[i]!;
+			const p2 = pts[i + 1]!;
+			const p3 = pts[Math.min(pts.length - 1, i + 2)]!;
+			const cp1x = p1.x + (p2.x - p0.x) / 6;
+			const cp1y = p1.y + (p2.y - p0.y) / 6;
+			const cp2x = p2.x - (p3.x - p1.x) / 6;
+			const cp2y = p2.y - (p3.y - p1.y) / 6;
+			d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+		}
+		return d;
+	}
+	const tailRest = catmullRom(tailBase);
+	const SWISH_MS = 1100;
+	let swishing = false;
+	let swished = false;
+	let swishFrame = 0;
+	let swishTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function swish() {
+		if (swishing || swished || !tailPath) return;
+		const path = tailPath;
+		swished = true;
+		swishing = true;
+		let start = 0;
+		const n = tailBase.length;
+		const step = (now: number) => {
+			if (!start) start = now;
+			const p = Math.min(1, (now - start) / SWISH_MS);
+			const envelope = Math.sin(Math.PI * p);
+			const pts = tailBase.map((pt, i) => {
+				if (i === 0) return { x: pt.x, y: pt.y };
+				const s = i / (n - 1);
+				const wave1 = Math.sin(2.2 * Math.PI * p - 2.6 * s);
+				const wave2 = 0.25 * Math.sin(4.4 * Math.PI * p - 4.0 * s);
+				const dy = (wave1 + wave2) * 20 * Math.pow(s, 1.4) * envelope;
+				const dx = -Math.cos(2.2 * Math.PI * p - 2.6 * s) * 10 * Math.pow(s, 1.6) * envelope;
+				return { x: pt.x + dx, y: pt.y + dy };
+			});
+			path.setAttribute('d', catmullRom(pts));
+			if (p < 1) {
+				swishFrame = requestAnimationFrame(step);
+			} else {
+				path.setAttribute('d', tailRest);
+				swishing = false;
+			}
+		};
+		swishFrame = requestAnimationFrame(step);
+	}
+	function swishTouch() {
+		swish();
+		clearTimeout(swishTimer);
+		swishTimer = setTimeout(() => (swished = false), SWISH_MS + 200);
+	}
+
+	// ---------- "How does this work?" paw-print trail ----------
+	let pathwayWrap = $state<HTMLDivElement>();
+	let pathwayTrail = $state<SVGPathElement>();
+	let svgSize = $state({ w: 0, h: 0 });
+	let trailD = $state('');
+	let pawPrints = $state<{ x: number; y: number; angle: number }[]>([]);
+
+	function renderPath() {
+		const wrap = pathwayWrap;
+		const trail = pathwayTrail;
+		if (!wrap || !trail) return;
+		const wrapRect = wrap.getBoundingClientRect();
+		const svgW = wrapRect.width;
+		const svgH = wrapRect.height;
+		if (svgW === 0 || svgH === 0) return;
+		svgSize = { w: svgW, h: svgH };
+
+		const nodes: Pt[] = [];
+		wrap.querySelectorAll('.pathway-stop .node-circle').forEach((circle) => {
+			const r = circle.getBoundingClientRect();
+			nodes.push({
+				x: r.left + r.width / 2 - wrapRect.left,
+				y: r.top + r.height / 2 - wrapRect.top
+			});
+		});
+		if (nodes.length < 2) return;
+
+		const all = [{ x: svgW / 2, y: 15 }, ...nodes, { x: svgW / 2, y: nodes.at(-1)!.y + 55 }];
+		let d = `M ${all[0]!.x.toFixed(1)} ${all[0]!.y.toFixed(1)}`;
+		for (let i = 0; i < all.length - 1; i++) {
+			const prev = (i > 0 ? all[i - 1] : all[0])!;
+			const curr = all[i]!;
+			const next = all[i + 1]!;
+			const future = i + 2 < all.length ? all[i + 2]! : next;
+			const cp1x = curr.x + (next.x - prev.x) / 6;
+			const cp1y = curr.y + (next.y - prev.y) / 6;
+			const cp2x = next.x - (future.x - curr.x) / 6;
+			const cp2y = next.y - (future.y - curr.y) / 6;
+			d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${next.x.toFixed(1)} ${next.y.toFixed(1)}`;
+		}
+		// Measure on the element right away; the template copy updates on the next render.
+		trail.setAttribute('d', d);
+		trailD = d;
+
+		const totalLen = trail.getTotalLength();
+		if (!totalLen || Number.isNaN(totalLen)) return;
+
+		const prints: { x: number; y: number; angle: number }[] = [];
+		const stride = 38;
+		let count = 0;
+		for (let dist = 20; dist < totalLen - 16; dist += stride) {
+			const pt = trail.getPointAtLength(dist);
+			if (nodes.some((nd) => Math.hypot(pt.x - nd.x, pt.y - nd.y) < 30)) continue;
+			const ahead = trail.getPointAtLength(Math.min(totalLen, dist + 4));
+			const behind = trail.getPointAtLength(Math.max(0, dist - 4));
+			const angleRad = Math.atan2(ahead.y - behind.y, ahead.x - behind.x);
+			const angleDeg = (angleRad * 180) / Math.PI + 90;
+			const isLeft = count % 2 === 0;
+			const offset = isLeft ? -7 : 7;
+			const normal = angleRad + Math.PI / 2;
+			prints.push({
+				x: pt.x + Math.cos(normal) * offset,
+				y: pt.y + Math.sin(normal) * offset,
+				angle: angleDeg + (isLeft ? -6 : 6)
+			});
+			count++;
+		}
+		pawPrints = prints;
+	}
+
+	onMount(() => {
+		const stopIntro = introDone ? () => {} : runIntro();
+		tailPath?.setAttribute('d', tailRest);
+
+		renderPath();
+		const ro = new ResizeObserver(() => renderPath());
+		if (pathwayWrap) ro.observe(pathwayWrap);
+		let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+		const onResize = () => {
+			clearTimeout(resizeTimer);
+			resizeTimer = setTimeout(renderPath, 40);
+		};
+		window.addEventListener('resize', onResize);
+		window.addEventListener('load', renderPath);
+		void document.fonts?.ready.then(renderPath);
+
+		return () => {
+			stopIntro();
+			ro.disconnect();
+			clearTimeout(resizeTimer);
+			clearTimeout(swishTimer);
+			cancelAnimationFrame(swishFrame);
+			window.removeEventListener('resize', onResize);
+			window.removeEventListener('load', renderPath);
+		};
+	});
+</script>
+
+<svelte:head>
+	<title>PAWGRAMMED</title>
+	<meta
+		name="description"
+		content="Ship animal related projects. Get animal related prizes. A Hack Club You Ship, We Ship program."
+	/>
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+	<link
+		href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap"
+		rel="stylesheet"
+	/>
+</svelte:head>
+
+<div class="landing-root" class:is-logged-in={data.loggedIn}>
+	{#if !introDone}
+		<div class="intro-overlay" bind:this={introOverlay} role="presentation">
+			<div class="intro-paw-container">
+				<img
+					src="/images/paw-print-inverted.png"
+					alt="Paw print"
+					class="intro-paw"
+					bind:this={introPaw}
+				/>
+			</div>
+			<div class="intro-hint" bind:this={introHint}>scroll to enter</div>
+			<div class="intro-flash" bind:this={introFlash}></div>
+		</div>
+	{/if}
+
+	<header class="topbar" id="top">
+		<div class="hero-brand">
+			<a href="#top" class="pawgrammed">PAWGRAMMED</a>
+			<p class="hero-subtext">
+				Ship animal related projects.<br />
+				Get animal related prizes.
+			</p>
+			{#if loginError}
+				<p class="login-error" role="alert">{loginError}</p>
+			{/if}
+			{#if !data.loggedIn}
+				<form class="hero-auth-form" action="/login" method="GET" data-sveltekit-reload>
+					<input
+						type="email"
+						name="email"
+						class="hero-email-input"
+						placeholder="you@example.com"
+						autocomplete="email"
+						aria-label="Email address"
+						required
+					/>
+					<button type="submit" class="hero-start-btn">Start &rarr;</button>
+				</form>
+			{/if}
+			<div class="hero-dashboard-wrap">
+				<a
+					href={resolve('/dashboard')}
+					class="hero-start-btn hero-dashboard-btn"
+					data-sveltekit-reload
+				>
+					Dashboard &rarr;
+				</a>
+			</div>
+			<p class="hero-credits">
+				Made with <img src="/images/black-heart-icon.png" alt="heart" class="heart-icon" /> by
+				<strong>agm</strong>
+				and <strong>papasta</strong> for
+				<a href="https://hackclub.com" target="_blank" rel="noopener noreferrer">Hack Club</a>
+			</p>
+			<p class="hero-credits hero-sponsor">Sponsored by <strong>Barnav</strong></p>
+		</div>
+		{#if !data.loggedIn}
+			<a
+				href={resolve('/login')}
+				class="nav-login"
+				data-sveltekit-reload
+				onmouseenter={swish}
+				onmouseleave={() => (swished = false)}
+				ontouchstart={swishTouch}
+			>
+				<span class="nav-login-btn">Login with Hack Club</span>
+				<svg
+					class="nav-login-tail"
+					viewBox="0 -8 215 80"
+					fill="none"
+					xmlns="http://www.w3.org/2000/svg"
+					aria-hidden="true"
+				>
+					<path
+						bind:this={tailPath}
+						d={tailRest}
+						stroke="#211d1b"
+						stroke-width="26"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+					/>
+				</svg>
+			</a>
+		{/if}
+	</header>
+
+	<section class="how-it-works" id="howItWorks">
+		<div class="pathway-header">
+			<h2>How does this work?</h2>
+		</div>
+		<div class="pathway-wrap" bind:this={pathwayWrap}>
+			<svg
+				class="pathway-svg"
+				xmlns="http://www.w3.org/2000/svg"
+				viewBox={svgSize.w ? `0 0 ${svgSize.w} ${svgSize.h}` : undefined}
+				style:width={svgSize.w ? `${svgSize.w}px` : undefined}
+				style:height={svgSize.h ? `${svgSize.h}px` : undefined}
+				aria-hidden="true"
+			>
+				<defs>
+					<g id="pawPrintDef">
+						<image href="/images/paw-print-icon.png" width="22" height="22" x="-11" y="-11"></image>
+					</g>
+				</defs>
+				<path class="pathway-trail" bind:this={pathwayTrail} d={trailD} fill="none" />
+				<g class="pathway-paws">
+					{#each pawPrints as paw, i (i)}
+						<use
+							href="#pawPrintDef"
+							transform="translate({paw.x.toFixed(1)}, {paw.y.toFixed(
+								1
+							)}) rotate({paw.angle.toFixed(1)})"
+							opacity="0.85"
+						/>
+					{/each}
+				</g>
+			</svg>
+
+			<div class="pathway-steps">
+				<div class="pathway-stop stop-text-left" data-step="1">
+					<div class="stop-side stop-text-side">
+						<div class="stop-card">
+							<h3>Join the pack</h3>
+							<p>
+								Join us on <a href={SLACK} target="_blank" rel="noopener noreferrer">Slack</a> and meet
+								the others
+							</p>
+							<p class="stop-aside">come yap, lurk or sit in the corner!</p>
+						</div>
+					</div>
+					<div class="stop-node"><span class="node-circle">01</span></div>
+					<div class="stop-side stop-media-side">
+						<img src="/images/rex_main_front.png" alt="Rex mascot" class="rex-mascot rex-front" />
+					</div>
+				</div>
+
+				<div class="pathway-stop stop-text-right" data-step="2">
+					<div class="stop-side stop-media-side">
+						<img
+							src="/images/rex-studious.png"
+							alt="Rex studious"
+							class="rex-mascot rex-studious"
+						/>
+					</div>
+					<div class="stop-node"><span class="node-circle">02</span></div>
+					<div class="stop-side stop-text-side">
+						<div class="stop-card">
+							<h3>Make stuff</h3>
+							<p>Build a game, website, tool, or whatever your brain comes up with.</p>
+							<p class="stop-aside">gotta be animal-related.</p>
+						</div>
+					</div>
+				</div>
+
+				<div class="pathway-stop stop-text-left" data-step="3">
+					<div class="stop-side stop-text-side">
+						<div class="stop-card">
+							<h3>Track your hours</h3>
+							<p>Turn on Hackatime before you start coding.</p>
+							<p class="stop-aside">
+								staring at your code for 3 hours wondering why it's broken is unfortunately just
+								part of the experience.
+							</p>
+						</div>
+					</div>
+					<div class="stop-node"><span class="node-circle">03</span></div>
+					<div class="stop-side stop-media-side">
+						<img src="/images/clock.png" alt="Hackatime clock" class="step-clock-img" />
+					</div>
+				</div>
+
+				<div class="pathway-stop stop-text-right" data-step="4">
+					<div class="stop-side stop-media-side">
+						<img src="/images/rex-tired.png" alt="Rex tired" class="rex-mascot rex-tired" />
+					</div>
+					<div class="stop-node"><span class="node-circle">04</span></div>
+					<div class="stop-side stop-text-side">
+						<div class="stop-card">
+							<h3>Drop the build</h3>
+							<p>Show us what you've been cooking!</p>
+							<p class="stop-aside">we don't like gatekeepers!</p>
+						</div>
+					</div>
+				</div>
+
+				<div class="pathway-stop stop-text-left" data-step="5">
+					<div class="stop-side stop-text-side">
+						<div class="stop-card">
+							<h3>Claim the goods</h3>
+							<p>Trade your hard-earned hours for prizes.</p>
+							<p class="stop-aside">the costume is NOT gonna fund itself.</p>
+						</div>
+					</div>
+					<div class="stop-node"><span class="node-circle">05</span></div>
+					<div class="stop-side stop-media-side">
+						<img src="/images/prizes-thingy.png" alt="Prizes" class="prizes-img" />
+					</div>
+				</div>
+			</div>
+
+			<div class="pathway-footer">
+				<a
+					href={data.loggedIn ? resolve('/dashboard') : resolve('/login')}
+					class="pathway-submit-btn"
+					data-sveltekit-reload
+				>
+					Submit Project &rarr;
+				</a>
+			</div>
+		</div>
+	</section>
+
+	<section class="shop" id="shop">
+		<h2>Rewards</h2>
+		<p class="shop-subtitle">you made stuff, now get the goods.</p>
+		<div class="shop-items">
+			{#each shopItems as item, i (item.name)}
+				<div class="shop-item">
+					<span class="item-number">{String(i + 1).padStart(2, '0')}</span>
+					<div class="item-image"><img src={item.img} alt={item.alt} /></div>
+					<h3>{item.name}</h3>
+					<p>{item.hours} hours</p>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	<section class="faq-section">
+		<div class="faq">
+			<h2>FAQ</h2>
+			{#each faqs as faq, i (faq.q)}
+				<div class="faq-item" class:active={openFaqs.has(i)}>
+					<button
+						type="button"
+						class="faq-question"
+						aria-expanded={openFaqs.has(i)}
+						onclick={() => toggleFaq(i)}
+					>
+						<span>{faq.q}</span>
+						<span class="faq-arrow" aria-hidden="true">↓</span>
+					</button>
+					<div class="faq-answer">{faq.a}</div>
+				</div>
+			{/each}
+		</div>
+	</section>
+
+	<footer class="site-footer">
+		<div class="footer-inner">
+			<div class="footer-brand">
+				<a href="#top" class="footer-logo">PAWGRAMMED</a>
+				<p class="footer-desc">
+					Hack Club is a 501(c)(3) nonprofit and network of 100k+ technical high schoolers. We
+					believe you learn best by building, so we're creating community and providing grants so
+					you can make awesome projects. In the past few years, we've
+					<a
+						href="https://www.youtube.com/watch?v=ufMUJ9D1fi8"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						sent 30 teen hackers hiking the Pacific Crest Trail
+					</a>,
+					<a
+						href="https://www.youtube.com/watch?v=8iM1W8kXrQA"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						hosted a hackathon for the worst ideas
+					</a>, and
+					<a
+						href="https://www.youtube.com/watch?v=kaEFv7e49mo"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						ran the largest hardware hackathon at GitHub HQ
+					</a>.
+				</p>
+				<p class="footer-desc">
+					Read about Hack Club in
+					<a
+						href="https://www.wsj.com/articles/teen-hackers-try-to-convince-parents-they-are-up-to-good-11569922200"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						The Wall Street Journal
+					</a>,
+					<a
+						href="https://www.cbsnews.com/sanfrancisco/news/hack-club-hosts-teen-coders-san-francisco/"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						CBS News
+					</a>, and
+					<a
+						href="https://www.nasa.gov/learning-resources/space-out-this-summer-with-variety-of-nasa-stem-activities/"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						NASA.gov
+					</a>, or watch us
+					<a
+						href="https://www.youtube.com/live/UbfAhFxDomE?t=7033"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						on stage with AMD CEO Lisa Su at CES
+					</a>.
+				</p>
+			</div>
+			<div class="footer-col">
+				<h4 class="footer-col-title">PAWGRAMMED</h4>
+				<ul class="footer-col-list">
+					<li><a href="#howItWorks">How it works</a></li>
+					<li><a href="#shop">The shop</a></li>
+					<li><a href={SLACK} target="_blank" rel="noopener noreferrer">Explore projects</a></li>
+				</ul>
+			</div>
+			<div class="footer-col">
+				<h4 class="footer-col-title">HACK CLUB</h4>
+				<ul class="footer-col-list">
+					<li>
+						<a href="https://hackclub.com/philosophy/" target="_blank" rel="noopener noreferrer">
+							Philosophy
+						</a>
+					</li>
+					<li>
+						<a href="https://hackclub.com/team/" target="_blank" rel="noopener noreferrer">Team</a>
+					</li>
+					<li>
+						<a href="https://hackclub.com/donate/" target="_blank" rel="noopener noreferrer">
+							Donate
+						</a>
+					</li>
+					<li>
+						<a href="https://hackclub.com/brand/" target="_blank" rel="noopener noreferrer">
+							Branding
+						</a>
+					</li>
+				</ul>
+			</div>
+			<div class="footer-col">
+				<h4 class="footer-col-title">HELP</h4>
+				<ul class="footer-col-list">
+					<li>
+						<a href={SLACK} target="_blank" rel="noopener noreferrer">#pawgrammed on Slack</a>
+					</li>
+					<li>
+						<a href="https://forms.hackclub.com/bounty" target="_blank" rel="noopener noreferrer">
+							Fulfilment bounty
+						</a>
+					</li>
+					<li>
+						<a href="https://hackclub.com/conduct/" target="_blank" rel="noopener noreferrer">
+							Code of conduct
+						</a>
+					</li>
+					<li>
+						<a
+							href="https://hackclub.com/privacy-and-terms"
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							Privacy &amp; terms
+						</a>
+					</li>
+				</ul>
+			</div>
+		</div>
+	</footer>
+</div>
+
+<style>
+	.landing-root {
+		display: contents;
+	}
+	.login-error {
+		margin: 18px 0 0;
+		max-width: 340px;
+		width: 90%;
+		padding: 10px 14px;
+		background: #fff0f0;
+		border: 2px solid #211d1b;
+		border-radius: 14px;
+		color: #a33;
+		font-family: var(--font-body);
+		font-size: 15px;
+		font-weight: 600;
+		line-height: 1.35;
+	}
+</style>
