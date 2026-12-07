@@ -212,6 +212,8 @@ describe('buildPayload', () => {
 			'paw-bot (2026-12-15 to 2026-12-22)'
 		);
 		expect(payload.fields['Optional - Override Hours Spent']).toBe(2.5);
+		// HQ decides what goes to Unified; this app must never tick it.
+		expect(Object.keys(payload.fields).join()).not.toMatch(/unified/i);
 	});
 
 	it('flags shared repos without a written justification, and never invents one', () => {

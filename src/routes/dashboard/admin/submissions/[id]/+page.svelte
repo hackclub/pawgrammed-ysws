@@ -386,7 +386,7 @@
 					{#if dup.status === 'found'}
 						<div class="form-group dup-field">
 							<label for="reviewDupJustification">
-								Duplicate justification (required to send to Unified)
+								Duplicate justification (required before it goes to Airtable)
 							</label>
 							<textarea
 								id="reviewDupJustification"
