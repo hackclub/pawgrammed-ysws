@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import { users } from '../db/schema';
+import { notifications, users } from '../db/schema';
 import { decrypt, encrypt } from '../crypto';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
+import { eligibilityProblem } from './eligibility';
 import { connectHackatime, sweepHackatimeBans } from './hackatime';
 
 function hackatime(opts: { trust?: string; id?: number; projectsStatus?: number }) {
@@ -118,5 +119,34 @@ describe('Hackatime', () => {
 		expect(await sweepHackatimeBans()).toMatchObject({ unbanned: 0 });
 		const [after] = await db.select().from(users).where(eq(users.id, user.id));
 		expect(after!.hackatimeBannedAt).not.toBeNull();
+	});
+
+	it('makes makers who revoke their Hackatime login reconnect before shipping or ordering', async () => {
+		const user = await makeUser({ hackatimeId: '5', hackatimeToken: encrypt('gone') });
+		mockFetch((url) =>
+			url.pathname === '/api/v1/authenticated/me'
+				? new Response('nope', { status: 401 })
+				: undefined
+		);
+		expect(await sweepHackatimeBans()).toMatchObject({ revoked: 1, banned: 0 });
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeToken).toBeNull();
+		expect(after!.hackatimeBannedAt).toBeNull();
+		expect(eligibilityProblem(after!)).toMatch(/Reconnect Hackatime/);
+	});
+
+	it('tells admins about a new ban once, not on every sweep', async () => {
+		const admin = await makeUser({ email: 'admin@example.test', role: 'admin' });
+		await makeUser({ hackatimeId: '1', hackatimeToken: encrypt('t1') });
+		mockFetch((url) =>
+			url.pathname === '/api/v1/authenticated/me'
+				? Response.json({ id: 1, trust_factor: { trust_level: 'red' } })
+				: undefined
+		);
+		await sweepHackatimeBans();
+		await sweepHackatimeBans();
+		const alerts = await db.select().from(notifications).where(eq(notifications.userId, admin.id));
+		expect(alerts).toHaveLength(1);
+		expect(alerts[0]!.type).toBe('hackatime_ban');
 	});
 });

@@ -1,9 +1,12 @@
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
 import { db } from '../db';
 import { projects, users, type HackatimeProject, type User } from '../db/schema';
 import { decrypt, encrypt } from '../crypto';
 import { exchangeHackatimeCode, fetchMe, fetchProjects } from '../integrations/hackatime';
+import { sendDm } from '../integrations/slack';
 import { getEventConfig } from './config';
+import { notify } from './notifications';
+import { isAdminIdentity } from './users';
 
 export function secondsForTags(tags: string[], list: HackatimeProject[]) {
 	const wanted = new Set(tags.map((t) => t.toLowerCase()));
@@ -13,14 +16,31 @@ export function secondsForTags(tags: string[], list: HackatimeProject[]) {
 }
 
 async function ban(userId: string, trustLevel: string | null) {
+	const now = new Date();
 	await db
 		.update(users)
-		.set({
-			hackatimeBannedAt: new Date(),
-			hackatimeTrustLevel: trustLevel ?? 'red',
-			hackatimeCheckedAt: new Date()
-		})
-		.where(and(eq(users.id, userId)));
+		.set({ hackatimeTrustLevel: trustLevel ?? 'red', hackatimeCheckedAt: now })
+		.where(eq(users.id, userId));
+	// Only the first time, so admins hear about each ban once rather than every sweep.
+	const [banned] = await db
+		.update(users)
+		.set({ hackatimeBannedAt: now })
+		.where(and(eq(users.id, userId), isNull(users.hackatimeBannedAt)))
+		.returning();
+	if (banned) await alertAdminsOfBan(banned);
+}
+
+/** Tells every admin (in the app, and by Slack DM when a bot token is set) about a new ban. */
+async function alertAdminsOfBan(maker: User) {
+	const who = maker.name || maker.email || 'A maker';
+	const message = `${who} (${maker.email}) was flagged red by Hackatime and is now blocked from shipping and ordering.`;
+	const admins = (await db.select().from(users).where(eq(users.role, 'admin'))).filter((a) =>
+		isAdminIdentity(a)
+	);
+	for (const admin of admins) {
+		await notify(db, admin.id, { type: 'hackatime_ban', title: 'Hackatime ban', message });
+		void sendDm(admin.slackId, `:rotating_light: *Hackatime ban*\n${message}`);
+	}
 }
 
 export type ConnectResult =
@@ -110,8 +130,12 @@ export async function syncHackatime(user: User): Promise<SyncResult> {
 	const list = await fetchProjects(token, startDate);
 	if (list === 'restricted') {
 		const me = await fetchMe(token);
-		if (me !== null && (me === 'unauthorized' || me.trustLevel === 'red')) {
-			await ban(user.id, me === 'unauthorized' ? null : me.trustLevel);
+		if (me === 'unauthorized') {
+			await dropRevokedLogin(user.id);
+			return { ok: false, error: 'not_connected' };
+		}
+		if (me?.trustLevel === 'red') {
+			await ban(user.id, me.trustLevel);
 			return { ok: false, error: 'banned' };
 		}
 		return { ok: false, error: 'unavailable' };
@@ -127,6 +151,17 @@ export async function syncHackatime(user: User): Promise<SyncResult> {
 		.where(eq(users.id, user.id));
 	await refreshOpenProjects(user.id, list);
 	return { ok: true, projects: list };
+}
+
+/**
+ * Hackatime no longer accepts the saved login (the maker revoked it). Drop it, so the
+ * account shows as needing a reconnect, which blocks shipping and orders until then.
+ */
+async function dropRevokedLogin(userId: string) {
+	await db
+		.update(users)
+		.set({ hackatimeToken: null, hackatimeCheckedAt: new Date() })
+		.where(eq(users.id, userId));
 }
 
 export async function disconnectHackatime(userId: string) {
@@ -150,7 +185,7 @@ export async function sweepHackatimeBans() {
 		})
 		.from(users)
 		.where(isNotNull(users.hackatimeToken));
-	const summary = { checked: 0, banned: 0, unbanned: 0, unreachable: 0 };
+	const summary = { checked: 0, banned: 0, unbanned: 0, revoked: 0, unreachable: 0 };
 	const queue = [...connected];
 	const worker = async () => {
 		for (let next = queue.shift(); next; next = queue.shift()) {
@@ -158,9 +193,16 @@ export async function sweepHackatimeBans() {
 			if (!token) continue;
 			const me = await fetchMe(token);
 			summary.checked++;
-			if (me === null || me === 'unauthorized') {
-				// A revoked token is not proof of a ban; leave the account as it is.
+			if (me === null) {
+				// Hackatime is down or slow: try again next round.
 				summary.unreachable++;
+				continue;
+			}
+			if (me === 'unauthorized') {
+				// Revoked: not proof of a ban, but we can't watch the account any more, so the
+				// maker has to reconnect (and be checked again) before shipping or ordering.
+				summary.revoked++;
+				await dropRevokedLogin(next.id);
 				continue;
 			}
 			if (me.trustLevel === 'red') {

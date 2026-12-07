@@ -20,10 +20,22 @@ export function ageOn(birthday: string | null | undefined, on = new Date()) {
  * for people who are verified and 18 or under.
  */
 export function eligibilityProblem(
-	user: Pick<User, 'yswsEligible' | 'verificationStatus' | 'birthday' | 'hackatimeBannedAt'>
+	user: Pick<
+		User,
+		| 'yswsEligible'
+		| 'verificationStatus'
+		| 'birthday'
+		| 'hackatimeBannedAt'
+		| 'hackatimeId'
+		| 'hackatimeToken'
+	>
 ) {
 	if (user.hackatimeBannedAt)
 		return 'Your Hackatime account has been flagged, so you can not ship projects or order prizes.';
+	// Linked before but no working login now (revoked or disconnected): the ban check can't
+	// see the account, so reconnecting (which re-checks it) comes first.
+	if (user.hackatimeId && !user.hackatimeToken)
+		return 'Reconnect Hackatime (in Settings) to ship projects or order prizes.';
 	if (!user.yswsEligible) {
 		return user.verificationStatus === 'verified_but_over_18'
 			? 'Pawgrammed is only open to people aged 18 or under.'

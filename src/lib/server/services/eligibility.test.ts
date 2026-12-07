@@ -5,7 +5,9 @@ const base = {
 	yswsEligible: true,
 	verificationStatus: 'verified',
 	birthday: null,
-	hackatimeBannedAt: null
+	hackatimeBannedAt: null,
+	hackatimeId: null,
+	hackatimeToken: null
 };
 
 describe('ageOn', () => {
