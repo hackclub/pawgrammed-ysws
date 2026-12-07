@@ -48,44 +48,38 @@
 		{ img: '/images/plush.jpg', alt: 'Protobean plush', name: 'protobean plush', hours: 5 }
 	];
 
-	// ---------- intro: scroll (or tap) to zoom into the paw ----------
-	// Skipped when coming back from a failed login, so the message is seen straight away.
+	// ---------- intro: the paw appears, then zooms in on its own ----------
+	// Scrolling, tapping or a key press skips ahead. Skipped entirely when coming back from a
+	// failed login (so the message is seen straight away) and for reduced-motion users.
 	let introDone = $state(page.url.searchParams.has('error'));
 	let introOverlay = $state<HTMLDivElement>();
 	let introPaw = $state<HTMLImageElement>();
-	let introHint = $state<HTMLDivElement>();
 	let introFlash = $state<HTMLDivElement>();
 
 	function runIntro() {
 		const overlay = introOverlay;
 		const paw = introPaw;
-		const maybeHint = introHint;
 		const flash = introFlash;
-		if (!overlay || !paw || !maybeHint || !flash) return () => {};
-		const hint: HTMLDivElement = maybeHint;
+		if (!overlay || !paw || !flash) return () => {};
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			introDone = true;
+			return () => {};
+		}
 
 		document.body.classList.add('intro-active');
-		let canZoom = false;
 		let completed = false;
+		let zooming = false;
 		let currentProgress = 0;
 		let targetProgress = 0;
-		let direction = 1;
 		let frame = 0;
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
 
-		const wake = () => {
-			if (canZoom) return;
-			canZoom = true;
-			paw.classList.add('visible');
-			paw.style.transition = 'none';
-		};
-
 		const detach = () => {
-			window.removeEventListener('wheel', onWheel);
-			window.removeEventListener('touchstart', onTouchStart);
-			window.removeEventListener('touchmove', onTouchMove);
-			overlay.removeEventListener('click', onClick);
+			window.removeEventListener('wheel', skip);
+			window.removeEventListener('touchstart', skip);
+			window.removeEventListener('keydown', skip);
+			overlay.removeEventListener('click', skip);
 		};
 
 		const completeIntro = () => {
@@ -104,10 +98,17 @@
 			}, 220);
 		};
 
+		const startZoom = () => {
+			if (zooming || completed) return;
+			zooming = true;
+			paw.classList.add('visible');
+			paw.style.transition = 'none';
+		};
+
 		const tick = () => {
 			if (completed) return;
+			if (zooming) targetProgress = Math.min(1.05, targetProgress + 0.011);
 			currentProgress += (targetProgress - currentProgress) * 0.14;
-			if (currentProgress < 0.0001) currentProgress = 0;
 			const scale = 1 + Math.pow(currentProgress, 2.2) * 50;
 			const shiftY = currentProgress * 16.4;
 			paw.style.transform = `translateY(-${shiftY}%) scale(${scale})`;
@@ -118,52 +119,20 @@
 			frame = requestAnimationFrame(tick);
 		};
 
-		function onWheel(e: WheelEvent) {
-			e.preventDefault();
-			if (completed) return;
-			wake();
-			if (targetProgress === 0 && e.deltaY < 0) direction = -1;
-			targetProgress += e.deltaY * direction * 0.0012;
-			targetProgress = Math.max(0, Math.min(1.05, targetProgress));
-			hint.style.opacity = targetProgress > 0.02 ? '0' : '0.6';
+		function skip(e: Event) {
+			if (e.type === 'wheel') e.preventDefault();
+			startZoom();
+			targetProgress = 1.05;
 		}
 
-		let touchStartY = 0;
-		function onTouchStart(e: TouchEvent) {
-			if (e.touches.length > 0) touchStartY = e.touches[0]!.clientY;
-		}
-		function onTouchMove(e: TouchEvent) {
-			if (completed || e.touches.length === 0) return;
-			wake();
-			const touchY = e.touches[0]!.clientY;
-			const deltaY = touchStartY - touchY;
-			touchStartY = touchY;
-			targetProgress += deltaY * 0.003;
-			targetProgress = Math.max(0, Math.min(1.05, targetProgress));
-			if (targetProgress > 0.02) hint.style.opacity = '0';
-		}
-		function onClick() {
-			if (completed) return;
-			wake();
-			targetProgress = 1.0;
-			hint.style.opacity = '0';
-		}
+		window.addEventListener('wheel', skip, { passive: false });
+		window.addEventListener('touchstart', skip, { passive: true });
+		window.addEventListener('keydown', skip);
+		overlay.addEventListener('click', skip);
 
-		window.addEventListener('wheel', onWheel, { passive: false });
-		window.addEventListener('touchstart', onTouchStart, { passive: true });
-		window.addEventListener('touchmove', onTouchMove, { passive: true });
-		overlay.addEventListener('click', onClick);
-
-		later(() => {
-			if (completed) return;
-			paw.classList.add('visible');
-			later(() => {
-				if (completed) return;
-				paw.style.transition = 'none';
-				hint.classList.add('visible');
-				canZoom = true;
-			}, 800);
-		}, 500);
+		// Fade the paw in, hold for a beat, then zoom.
+		later(() => paw.classList.add('visible'), 300);
+		later(startZoom, 1500);
 		frame = requestAnimationFrame(tick);
 
 		return () => {
@@ -369,7 +338,6 @@
 					bind:this={introPaw}
 				/>
 			</div>
-			<div class="intro-hint" bind:this={introHint}>scroll to enter</div>
 			<div class="intro-flash" bind:this={introFlash}></div>
 		</div>
 	{/if}
