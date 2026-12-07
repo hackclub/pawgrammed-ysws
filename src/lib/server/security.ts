@@ -83,5 +83,8 @@ export function isCrossSiteWrite(event: RequestEvent) {
 	if (fetchSite) return fetchSite !== 'same-origin' && fetchSite !== 'none';
 	const origin = event.request.headers.get('origin');
 	if (origin) return origin !== event.url.origin;
-	return false;
+	// Every current browser sends one of these on a write. With neither, we can't tell where the
+	// request came from, so refuse it rather than trust it. (Kit's own origin check would also
+	// stop form posts in production, but this one shouldn't lean on it.)
+	return true;
 }
