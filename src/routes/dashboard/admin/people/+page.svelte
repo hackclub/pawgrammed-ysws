@@ -1,0 +1,174 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	let query = $state('');
+	let refreshing = $state(false);
+
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		if (!q) return data.people;
+		return data.people.filter((p) =>
+			[p.name, p.email, p.slackHandle].some((v) => v.toLowerCase().includes(q))
+		);
+	});
+
+	function status(p: (typeof data.people)[number]) {
+		if (p.hackatimeFlagged) return { label: 'Hackatime flagged', tone: 'bad' };
+		if (p.yswsEligible) return { label: 'Eligible', tone: 'good' };
+		if (p.verificationStatus === 'verified_but_over_18' || p.verificationStatus === 'verified')
+			return { label: 'Over 18', tone: 'bad' };
+		if (p.verificationStatus === 'pending') return { label: 'Pending', tone: 'wait' };
+		return {
+			label: p.verificationStatus ? p.verificationStatus.replace(/_/g, ' ') : 'Unverified',
+			tone: 'bad'
+		};
+	}
+
+	const day = (iso: string | null) =>
+		iso
+			? new Date(iso).toLocaleDateString(undefined, {
+					month: 'short',
+					day: 'numeric',
+					year: 'numeric'
+				})
+			: 'Never';
+
+	async function refresh() {
+		refreshing = true;
+		await invalidateAll();
+		refreshing = false;
+	}
+</script>
+
+<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+	<div
+		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
+	>
+		<div>
+			<h2 class="pane-heading">People &amp; Makers</h2>
+			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
+				Users signed into Pawgrammed via Hack Club Auth (Admin Only). {data.people.length} total.
+			</p>
+		</div>
+		<div style="display: flex; gap: 8px; align-items: center;">
+			<label for="peopleSearch" class="visually-hidden">Search people</label>
+			<input
+				id="peopleSearch"
+				type="search"
+				class="form-control"
+				placeholder="Search name, email, Slack"
+				style="font-size: 12px; padding: 5px 10px; width: 200px;"
+				bind:value={query}
+			/>
+			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
+				Refresh
+			</button>
+		</div>
+	</div>
+	<div class="people-table-wrap">
+		<table class="people-table">
+			<thead>
+				<tr>
+					<th>Maker</th>
+					<th>Email</th>
+					<th>Role</th>
+					<th>Paws</th>
+					<th>Hours</th>
+					<th>Status</th>
+					<th>Joined / Last login</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each shown as p (p.id)}
+					{@const st = status(p)}
+					<tr>
+						<td>
+							<div style="display: flex; align-items: center; gap: 8px;">
+								<img src={p.avatarUrl || '/images/rex_main_front.png'} class="avatar" alt="" />
+								<div>
+									<div style="font-weight: 600;">{p.name}</div>
+									{#if p.slackHandle}
+										<div style="font-size: 10.5px; color: #7a6e66;">
+											@{p.slackHandle.replace(/^@/, '')}
+										</div>
+									{/if}
+								</div>
+							</div>
+						</td>
+						<td>{p.email || '—'}</td>
+						<td>
+							<span class="role-badge {p.isAdmin ? 'admin' : 'maker'}">
+								{p.isAdmin ? 'Admin' : 'Maker'}
+							</span>
+						</td>
+						<td style="font-weight: 700; white-space: nowrap;">
+							<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
+							{p.paws}
+						</td>
+						<td>
+							{#if p.hackatimeConnected}{p.hackatimeHours.toFixed(1)}h{:else}<span
+									style="color: #9a8e86;"
+								>
+									not connected
+								</span>{/if}
+						</td>
+						<td><span class="tone {st.tone}">{st.label}</span></td>
+						<td style="font-size: 11.5px; color: #6a5e56;">
+							{day(p.createdAt)}
+							<div style="font-size: 10.5px; color: #9a8e86;">last: {day(p.lastLoginAt)}</div>
+						</td>
+					</tr>
+				{:else}
+					<tr>
+						<td colspan="7" style="text-align: center; color: #888; padding: 20px;">
+							{query ? 'Nobody matches that search.' : 'No registered makers yet.'}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+</div>
+
+<style>
+	.avatar {
+		width: 26px;
+		height: 26px;
+		border-radius: 50%;
+		border: 1.5px solid #211d1b;
+		object-fit: contain;
+		background: #fff8f0;
+		flex-shrink: 0;
+	}
+	.tone {
+		font-size: 11px;
+		padding: 2px 8px;
+		border-radius: 8px;
+		font-weight: 600;
+		text-transform: capitalize;
+		white-space: nowrap;
+	}
+	.tone.good {
+		background: #eaf8ee;
+		color: #1e592f;
+	}
+	.tone.wait {
+		background: #fff4ea;
+		color: #8c5200;
+	}
+	.tone.bad {
+		background: #fff0f0;
+		color: #a33;
+	}
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+</style>
