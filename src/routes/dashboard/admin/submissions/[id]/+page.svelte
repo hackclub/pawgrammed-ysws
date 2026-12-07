@@ -1,0 +1,757 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import { applyAction, enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import type { ProjectView } from '#lib/types.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	const p = $derived(data.project);
+	const m = $derived(data.maker);
+	const dup = $derived(data.duplicates);
+
+	const STATUS_LABEL: Record<ProjectView['status'], string> = {
+		draft: 'Draft',
+		submitted: 'Pending Review',
+		approved: 'Approved',
+		changes_requested: 'Changes Requested',
+		rejected: 'Rejected'
+	};
+	const DECISION_DONE: Record<string, string> = {
+		approved:
+			'Approved and paws awarded. The Unified page shows whether it reached the Pawgrammed Airtable.',
+		changes_requested: 'Changes requested. The maker has been notified.',
+		rejected: 'Rejected. The maker has been notified.'
+	};
+	const EVENT_LABEL: Record<string, string> = {
+		created: 'Created',
+		edited: 'Edited',
+		submitted: 'Shipped for review',
+		approved: 'Approved',
+		changes_requested: 'Changes requested',
+		rejected: 'Rejected',
+		note: 'Internal note'
+	};
+
+	// Prefill with approved hours if already decided, otherwise the logged hours.
+	let hours = $state('');
+	let noteToMaker = $state('');
+	let internalNote = $state('');
+	let lastId = '';
+	$effect.pre(() => {
+		if (p.id !== lastId) {
+			lastId = p.id;
+			hours = String(p.status === 'approved' && p.hoursApproved ? p.hoursApproved : p.hoursLogged);
+			noteToMaker = p.noteToMaker;
+		}
+	});
+
+	const pawsPreview = $derived.by(() => {
+		const h = Math.min(1000, Math.max(0.5, Number(hours) || 0));
+		const paws = Math.max(0, Math.round(h * data.rates.multiplier));
+		return data.rates.cap > 0 ? Math.min(paws, data.rates.cap) : paws;
+	});
+
+	const verification = $derived.by(() => {
+		if (m.hackatimeFlagged) return { label: 'Flagged on Hackatime', tone: 'bad' };
+		if (m.yswsEligible) return { label: 'YSWS-eligible', tone: 'good' };
+		if (m.verificationStatus === 'verified_but_over_18' || m.verificationStatus === 'verified')
+			return { label: 'Not eligible (over 18)', tone: 'bad' };
+		if (m.verificationStatus === 'pending') return { label: 'Verification pending', tone: 'wait' };
+		return { label: 'Not verified', tone: 'bad' };
+	});
+
+	let busy = $state(false);
+	let message = $state<{ ok: boolean; text: string } | null>(null);
+
+	const fmt = (iso: string | null) =>
+		iso
+			? new Date(iso).toLocaleString(undefined, {
+					month: 'short',
+					day: 'numeric',
+					year: 'numeric',
+					hour: '2-digit',
+					minute: '2-digit'
+				})
+			: '—';
+
+	function onReview({ submitter, cancel }: { submitter: HTMLElement | null; cancel: () => void }) {
+		const decision = (submitter as HTMLButtonElement | null)?.value;
+		if (decision !== 'approved' && !noteToMaker.trim()) {
+			message = { ok: false, text: 'Tell the maker what to change or why it was not approved.' };
+			cancel();
+			return;
+		}
+		busy = true;
+		message = null;
+		return async ({ result }: { result: Parameters<typeof applyAction>[0] }) => {
+			busy = false;
+			if (result.type === 'success') {
+				internalNote = '';
+				await invalidateAll();
+				message = {
+					ok: true,
+					text: DECISION_DONE[String(result.data?.reviewed)] ?? 'Review saved.'
+				};
+			} else if (result.type === 'failure') {
+				message = {
+					ok: false,
+					text: String((result.data?.message as string | undefined) ?? 'Could not save the review.')
+				};
+			} else {
+				await applyAction(result);
+			}
+		};
+	}
+</script>
+
+<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+	<div>
+		<a href={resolve('/dashboard/admin/submissions')} class="back">&larr; All submissions</a>
+	</div>
+	<div
+		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
+	>
+		<div style="min-width: 0;">
+			<h2 class="pane-heading">{p.title || 'Untitled'}</h2>
+			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
+				Shipped {fmt(p.submittedAt)}{#if p.decidedAt}
+					&middot; decided {fmt(p.decidedAt)}{/if}
+			</p>
+		</div>
+		<span class="status-pill {p.status}" style="font-size: 13px;">
+			{p.status === 'approved'
+				? `Approved (${p.hoursApproved}h, ${p.paws} paws)`
+				: STATUS_LABEL[p.status]}
+		</span>
+	</div>
+
+	{#if dup.status === 'found'}
+		<div class="dup-banner" role="alert">
+			<div style="font-family: 'Fredoka', sans-serif; font-size: 16px; font-weight: 700;">
+				Already in Unified YSWS: {dup.matches.length}
+				{dup.matches.length === 1 ? 'match' : 'matches'}
+			</div>
+			<p style="margin: 4px 0 8px; font-size: 12.5px;">
+				This project's links were already paid out by another program. Only time after that grant
+				can count, and approving needs a duplicate justification.
+			</p>
+			<ul class="dup-list">
+				{#each dup.matches as match (match.recordId)}
+					<li>
+						<strong>{match.program}</strong>
+						&middot; {match.hours !== null ? `${match.hours}h` : 'hours unknown'}
+						{#if match.approvedAt}&middot; approved {match.approvedAt}{/if}
+						&middot; matched on
+						{match.matchedOn.map((x) => (x === 'code' ? 'code link' : 'playable link')).join(' + ')}
+						<div style="font-size: 11.5px; word-break: break-all;">
+							{#if match.codeUrl}<a
+									href={match.codeUrl}
+									target="_blank"
+									rel="external noopener noreferrer"
+								>
+									{match.codeUrl}
+								</a>{/if}
+							{#if match.codeUrl && match.playableUrl}
+								&middot;
+							{/if}
+							{#if match.playableUrl}<a
+									href={match.playableUrl}
+									target="_blank"
+									rel="external noopener noreferrer"
+								>
+									{match.playableUrl}
+								</a>{/if}
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+
+	<div class="review-grid">
+		<div class="col">
+			<section class="card">
+				{#if p.screenshotUrl}
+					<img src={p.screenshotUrl} class="shot" alt="Screenshot of {p.title}" />
+				{:else}
+					<div class="shot empty">No screenshot</div>
+				{/if}
+				<p style="font-size: 13px; color: #3b342f; margin: 4px 0; white-space: pre-wrap;">
+					{p.description || 'No description.'}
+				</p>
+				{#if p.aiDeclaration}
+					<div class="callout ai"><strong>AI Declaration:</strong> {p.aiDeclaration}</div>
+				{:else}
+					<div class="callout ai"><strong>AI Declaration:</strong> none given</div>
+				{/if}
+				{#if p.isPriorProject}
+					<div class="callout prior">
+						<strong>Builds on an earlier project. What was added:</strong>
+						{p.updateDescription || 'Not described.'}
+					</div>
+				{/if}
+				<div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: #5a4e46;">
+					<span class="chip"><strong>{p.hoursLogged.toFixed(1)}h</strong>&nbsp;logged</span>
+					{#each p.hackatimeProjects as tag (tag)}<span class="chip">{tag}</span>{:else}<span
+							class="chip"
+						>
+							No Hackatime projects
+						</span>{/each}
+				</div>
+				<div style="display: flex; gap: 14px; font-size: 12.5px; flex-wrap: wrap;">
+					{#if p.repoUrl}<a
+							href={p.repoUrl}
+							target="_blank"
+							rel="external noopener noreferrer"
+							class="tlink"
+						>
+							Code &rarr;
+						</a>{:else}<span style="color: #a33;">No code link</span>{/if}
+					{#if p.demoUrl}<a
+							href={p.demoUrl}
+							target="_blank"
+							rel="external noopener noreferrer"
+							class="tlink"
+						>
+							Playable &rarr;
+						</a>{:else}<span style="color: #a33;">No playable link</span>{/if}
+				</div>
+			</section>
+
+			<section class="card">
+				<h3 class="card-title">Unified YSWS duplicate check</h3>
+				{#if dup.status === 'found'}
+					<div class="check bad">
+						Found {dup.matches.length} earlier {dup.matches.length === 1 ? 'grant' : 'grants'} for these
+						links (see the banner above).
+					</div>
+				{:else if dup.status === 'clear' && dup.hasLinks}
+					<div class="check good">No matches for the code or playable link in Unified YSWS.</div>
+				{:else if dup.status === 'clear'}
+					<div class="check wait">
+						Not checked: the project has no code or playable link to search for.
+					</div>
+				{:else if dup.status === 'unconfigured'}
+					<div class="check wait">
+						Not configured: no Unified YSWS token is set, so this project was <strong>not</strong>
+						checked. Search Unified YSWS for the links by hand before approving.
+					</div>
+				{:else}
+					<div class="check wait">
+						Could not check: Unified YSWS did not answer. This project was <strong>not</strong> checked;
+						reload to try again or search by hand.
+					</div>
+				{/if}
+			</section>
+
+			<section class="card">
+				<h3 class="card-title">Airtable payload preview</h3>
+				{#if !data.payload}
+					<div class="check wait">No payload could be built.</div>
+				{:else}
+					{#if data.payload.validation.valid}
+						<div class="check good">
+							Complete: this would be accepted if the project is approved.
+						</div>
+					{:else}
+						<div class="check bad">
+							<strong>Would be blocked from Airtable:</strong>
+							<ul style="margin: 4px 0 0; padding-left: 18px;">
+								{#each data.payload.validation.errors as err (err)}<li>{err}</li>{/each}
+							</ul>
+						</div>
+					{/if}
+					<p style="font-size: 11.5px; color: #7a6e66; margin: 6px 0 0;">
+						Built from the current data; approved hours use the saved value until you approve.
+					</p>
+					<details>
+						<summary>Show fields</summary>
+						<pre class="payload">{JSON.stringify(data.payload.fields, null, 2)}</pre>
+					</details>
+				{/if}
+			</section>
+
+			<section class="card">
+				<h3 class="card-title">Timeline</h3>
+				{#if data.timeline.length}
+					<ol class="timeline">
+						{#each data.timeline as ev (ev.id)}
+							<li class:internal={ev.internal}>
+								<div
+									style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;"
+								>
+									<span style="font-weight: 700;">
+										{EVENT_LABEL[ev.type] ?? ev.type}
+										{#if ev.internal}<span class="internal-tag">Internal</span>{/if}
+									</span>
+									<span style="color: #7a6e66; font-size: 11px;">
+										{ev.actorName || 'System'} &middot; {fmt(ev.createdAt)}
+									</span>
+								</div>
+								{#if typeof ev.data.hours === 'number'}
+									<div style="font-size: 11.5px; color: #6a5e56;">
+										{Math.round(ev.data.hours * 100) / 100}h{#if typeof ev.data.paws === 'number'}
+											&middot; {ev.data.paws} paws{/if}
+									</div>
+								{/if}
+								{#if ev.message}
+									<div style="white-space: pre-wrap; font-size: 12px;">{ev.message}</div>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				{:else}
+					<p style="font-size: 12px; color: #888;">No events yet.</p>
+				{/if}
+			</section>
+		</div>
+
+		<div class="col">
+			<section class="card">
+				<h3 class="card-title">Maker</h3>
+				<div style="display: flex; align-items: center; gap: 10px;">
+					<img src={m.avatarUrl || '/images/rex_main_front.png'} class="avatar" alt="" />
+					<div style="min-width: 0;">
+						<div style="font-weight: 700; font-size: 14px;">{m.name}</div>
+						<div style="font-size: 12px; color: #666; word-break: break-all;">{m.email}</div>
+						{#if m.slackHandle}
+							<div style="font-size: 11.5px; color: #5a4e46;">
+								@{m.slackHandle.replace(/^@/, '')}
+							</div>
+						{/if}
+					</div>
+				</div>
+				<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px;">
+					<span class="tone {verification.tone}">{verification.label}</span>
+					<span class="tone {m.yswsEligible ? 'good' : 'bad'}">
+						yswsEligible: {m.yswsEligible ? 'yes' : 'no'}
+					</span>
+					<span class="tone wait">HCA status: {m.verificationStatus ?? 'unknown'}</span>
+					{#if m.hackatimeFlagged}
+						<span class="tone bad">Hackatime flagged</span>
+					{:else if m.hackatimeConnected}
+						<span class="tone good">Hackatime ok ({m.hackatimeHours}h total)</span>
+					{:else}
+						<span class="tone wait">Hackatime not connected</span>
+					{/if}
+				</div>
+			</section>
+
+			<section class="card">
+				<h3 class="card-title">Your review</h3>
+				{#if data.isOwnProject}
+					<div class="check bad">
+						This is your own project. You can not review your own project; ask another organizer.
+					</div>
+				{:else if p.status === 'draft'}
+					<div class="check wait">
+						This project has not been shipped yet, so it can't be reviewed.
+					</div>
+				{/if}
+				{#if p.status === 'approved' || p.status === 'rejected' || p.status === 'changes_requested'}
+					<div class="check wait">
+						Already decided ({STATUS_LABEL[p.status]}). Submitting again replaces the decision and
+						adjusts paws to match.
+					</div>
+				{/if}
+				<form method="POST" action="?/review" use:enhance={onReview}>
+					<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+						<div class="form-group">
+							<label for="reviewApprovedHours">Approved Hours</label>
+							<input
+								type="number"
+								id="reviewApprovedHours"
+								name="approvedHours"
+								class="form-control"
+								step="0.1"
+								min="0.5"
+								max="1000"
+								bind:value={hours}
+							/>
+						</div>
+						<div class="form-group">
+							<span class="label">Paws to Award</span>
+							<div class="paws-box">
+								<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
+								{pawsPreview} paws
+							</div>
+						</div>
+					</div>
+					<p style="font-size: 11px; color: #7a6e66; margin: -4px 0 6px;">
+						{p.hoursLogged}h logged &times; {data.rates.multiplier} multiplier, capped at {data
+							.rates.cap} per project. Only used when approving.
+					</p>
+
+					{#if dup.status === 'found'}
+						<div class="form-group dup-field">
+							<label for="reviewDupJustification">
+								Duplicate justification (required before it goes to Airtable)
+							</label>
+							<textarea
+								id="reviewDupJustification"
+								name="duplicateJustification"
+								class="form-control"
+								rows="3"
+								placeholder="What was built after the earlier grant, and why these hours are new"
+								value={data.duplicateJustification}></textarea>
+						</div>
+					{/if}
+
+					<div class="form-group">
+						<label for="reviewNoteToMaker">Feedback / Note to Maker</label>
+						<textarea
+							id="reviewNoteToMaker"
+							name="noteToMaker"
+							class="form-control"
+							rows="3"
+							placeholder="Praise great code, highlight cool features, or detail needed changes..."
+							bind:value={noteToMaker}></textarea>
+						<span style="font-size: 11px; color: #7a6e66;">
+							Required when requesting changes or rejecting. The maker sees this.
+						</span>
+					</div>
+
+					<div class="form-group">
+						<label for="reviewInternalNote">Internal note (admins only)</label>
+						<textarea
+							id="reviewInternalNote"
+							name="internalNote"
+							class="form-control"
+							rows="2"
+							placeholder="Anything other reviewers should know. Never shown to the maker."
+							bind:value={internalNote}></textarea>
+					</div>
+
+					{#if dup.status !== 'found'}
+						<details style="margin-bottom: 8px;">
+							<summary style="font-size: 12px;">Duplicate justification</summary>
+							<textarea
+								name="duplicateJustification"
+								class="form-control"
+								rows="2"
+								aria-label="Duplicate justification"
+								placeholder="Only needed if this project was paid out by another program"
+								value={data.duplicateJustification}></textarea>
+						</details>
+					{/if}
+
+					{#if message}
+						<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
+					{/if}
+
+					<div class="actions">
+						<button
+							class="btn btn-secondary"
+							type="submit"
+							name="decision"
+							value="rejected"
+							style="color: #a33;"
+							disabled={busy || data.isOwnProject || p.status === 'draft'}
+						>
+							<svg
+								width="12"
+								height="12"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.5"
+								aria-hidden="true"
+							>
+								<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+							</svg>
+							Reject
+						</button>
+						<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+							<button
+								class="btn btn-secondary"
+								type="submit"
+								name="decision"
+								value="changes_requested"
+								disabled={busy || data.isOwnProject || p.status === 'draft'}
+							>
+								<svg
+									width="12"
+									height="12"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2"
+									aria-hidden="true"
+								>
+									<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+								</svg>
+								Request Changes
+							</button>
+							<button
+								class="btn btn-primary"
+								type="submit"
+								name="decision"
+								value="approved"
+								style="background-color: #2f8546; color: white;"
+								disabled={busy || data.isOwnProject || p.status === 'draft'}
+							>
+								<svg
+									width="12"
+									height="12"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="2.5"
+									aria-hidden="true"
+								>
+									<polyline points="20 6 9 17 4 12" />
+								</svg>
+								Approve &amp; Award Paws
+							</button>
+						</div>
+					</div>
+				</form>
+			</section>
+		</div>
+	</div>
+</div>
+
+<style>
+	.back {
+		font-size: 12.5px;
+		font-weight: 700;
+		color: #211d1b;
+		text-decoration: underline;
+	}
+	.review-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+		gap: 12px;
+		align-items: start;
+	}
+	.col {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		min-width: 0;
+	}
+	.card {
+		background: #fffaf2;
+		border: 2px dashed #cca98b;
+		border-radius: 14px;
+		padding: 12px 14px;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.card-title {
+		font-family: 'Fredoka', sans-serif;
+		font-size: 13px;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.6px;
+		margin: 0;
+		color: #211d1b;
+	}
+	.shot {
+		max-height: 280px;
+		width: 100%;
+		object-fit: contain;
+		border-radius: 8px;
+		border: 1.5px solid #211d1b;
+		background: #fff8f0;
+	}
+	.shot.empty {
+		height: 120px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		color: #a33;
+		font-size: 12px;
+	}
+	.callout {
+		font-size: 12px;
+		padding: 6px 8px;
+		border-radius: 4px;
+		white-space: pre-wrap;
+	}
+	.callout.ai {
+		background: #f0f4ff;
+		border-left: 3px solid #4a6fa5;
+		color: #1e3a8a;
+	}
+	.callout.prior {
+		background: #fff5e6;
+		border-left: 3px solid #d97706;
+		color: #92400e;
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		background: #f0e6dc;
+		border-radius: 8px;
+		padding: 2px 8px;
+	}
+	.tlink {
+		color: #211d1b;
+		text-decoration: underline;
+		font-weight: 600;
+	}
+	.avatar {
+		width: 44px;
+		height: 44px;
+		border-radius: 50%;
+		border: 2px solid #211d1b;
+		object-fit: cover;
+		background: #fff8f0;
+		flex-shrink: 0;
+	}
+	.tone {
+		font-size: 11px;
+		padding: 2px 8px;
+		border-radius: 8px;
+		font-weight: 600;
+	}
+	.tone.good,
+	.check.good {
+		background: #eaf8ee;
+		color: #1e592f;
+	}
+	.tone.wait,
+	.check.wait {
+		background: #fff4ea;
+		color: #8c5200;
+	}
+	.tone.bad,
+	.check.bad {
+		background: #fff0f0;
+		color: #a33;
+	}
+	.check {
+		font-size: 12.5px;
+		font-weight: 600;
+		border-radius: 10px;
+		padding: 8px 10px;
+		margin-bottom: 4px;
+	}
+	.dup-banner {
+		background: #c53030;
+		color: #fff;
+		border: 2px solid #211d1b;
+		border-radius: 14px;
+		padding: 12px 14px;
+	}
+	.dup-banner a {
+		color: #fff;
+		text-decoration: underline;
+	}
+	.dup-list {
+		margin: 0;
+		padding-left: 18px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 12.5px;
+	}
+	.dup-field label {
+		color: #a33;
+	}
+	.dup-field textarea {
+		border-color: #c53030;
+		background: #fff6f6;
+	}
+	details summary {
+		cursor: pointer;
+		font-weight: 700;
+		font-size: 12px;
+		margin: 4px 0;
+	}
+	.payload {
+		background: #211d1b;
+		color: #fae3cb;
+		font-size: 11px;
+		padding: 10px;
+		border-radius: 8px;
+		max-height: 320px;
+		overflow: auto;
+		white-space: pre-wrap;
+		word-break: break-word;
+	}
+	.timeline {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		font-size: 12.5px;
+	}
+	.timeline li {
+		border-left: 3px solid #cca98b;
+		padding: 2px 0 2px 10px;
+	}
+	.timeline li.internal {
+		border-left-color: #4c3575;
+		background: #f3f0fa;
+		border-radius: 0 8px 8px 0;
+		padding: 6px 8px 6px 10px;
+	}
+	.internal-tag {
+		margin-left: 6px;
+		font-size: 9.5px;
+		text-transform: uppercase;
+		background: #4c3575;
+		color: #fff;
+		border-radius: 6px;
+		padding: 1px 6px;
+		letter-spacing: 0.5px;
+	}
+	.label {
+		font-size: 12px;
+		font-weight: 700;
+		color: #4f4742;
+	}
+	.paws-box {
+		font-family: 'Fredoka', sans-serif;
+		font-weight: 700;
+		font-size: 18px;
+		color: #ff8c37;
+		padding: 4px 12px;
+		background: #fffaf2;
+		border: 2px solid #211d1b;
+		border-radius: 10px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.actions {
+		display: flex;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
+		margin-top: 8px;
+	}
+	.actions .btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+	}
+	.actions .btn:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+	.form-message {
+		margin-top: 8px;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: #1e592f;
+		background: #eaf8ee;
+		border-radius: 10px;
+		padding: 8px 10px;
+	}
+	.form-message.bad {
+		color: #a33;
+		background: #fff0f0;
+	}
+	@media (max-width: 900px) {
+		.review-grid {
+			grid-template-columns: 1fr;
+		}
+	}
+</style>

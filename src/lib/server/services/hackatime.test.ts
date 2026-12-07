@@ -1,0 +1,96 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { db } from '../db';
+import { users } from '../db/schema';
+import { decrypt, encrypt } from '../crypto';
+import { makeUser, resetDatabase } from '../testing/db';
+import { mockFetch } from '../testing/fetch';
+import { connectHackatime, sweepHackatimeBans } from './hackatime';
+
+function hackatime(opts: { trust?: string; id?: number; projectsStatus?: number }) {
+	return mockFetch((url) => {
+		if (url.hostname !== 'hackatime.hackclub.com') return undefined;
+		if (url.pathname === '/oauth/token') return Response.json({ access_token: 'ht-token' });
+		if (url.pathname === '/api/v1/authenticated/me') {
+			return Response.json({
+				id: opts.id ?? 42,
+				slack_id: 'U1',
+				github_username: 'kid',
+				trust_factor: { trust_level: opts.trust ?? 'blue' }
+			});
+		}
+		if (url.pathname === '/api/v1/authenticated/projects') {
+			if (opts.projectsStatus) return new Response('restricted', { status: opts.projectsStatus });
+			return Response.json({
+				projects: [{ name: 'paw-bot', total_seconds: 7200, languages: ['TS'] }]
+			});
+		}
+		return undefined;
+	});
+}
+
+describe('Hackatime', () => {
+	beforeEach(resetDatabase);
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('connects, stores the token encrypted and counts from the event start', async () => {
+		const user = await makeUser();
+		const calls = hackatime({});
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: true });
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeToken).not.toBe('ht-token');
+		expect(decrypt(after!.hackatimeToken)).toBe('ht-token');
+		expect(after!.hackatimeSeconds).toBe(7200);
+		const projectsCall = calls.find((c) => c.url.pathname === '/api/v1/authenticated/projects')!;
+		expect(projectsCall.url.searchParams.get('start_date')).toBe('2026-12-15');
+	});
+
+	it('refuses and marks red (convicted) accounts', async () => {
+		const user = await makeUser();
+		hackatime({ trust: 'red' });
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeBannedAt).not.toBeNull();
+		expect(after!.hackatimeToken).toBeNull();
+	});
+
+	it('treats a refused projects call as a ban', async () => {
+		const user = await makeUser();
+		hackatime({ projectsStatus: 401 });
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
+	});
+
+	it('allows one Pawgrammed account per Hackatime account', async () => {
+		await makeUser({ hackatimeId: '42' });
+		const user = await makeUser();
+		hackatime({ id: 42 });
+		expect(await connectHackatime(user, 'code')).toEqual({
+			ok: false,
+			error: 'account_already_linked'
+		});
+	});
+
+	it('the sweep bans newly red accounts and clears ones Hackatime cleared', async () => {
+		const flagged = await makeUser({ hackatimeToken: encrypt('t1') });
+		const cleared = await makeUser({
+			hackatimeToken: encrypt('t2'),
+			hackatimeBannedAt: new Date()
+		});
+		mockFetch((url, init) => {
+			const token = new Headers(init?.headers).get('authorization');
+			if (url.pathname === '/api/v1/authenticated/me') {
+				return Response.json({
+					id: token === 'Bearer t1' ? 1 : 2,
+					trust_factor: { trust_level: token === 'Bearer t1' ? 'red' : 'green' }
+				});
+			}
+			return undefined;
+		});
+		const summary = await sweepHackatimeBans();
+		expect(summary).toMatchObject({ checked: 2, banned: 1, unbanned: 1 });
+		const [a] = await db.select().from(users).where(eq(users.id, flagged.id));
+		const [b] = await db.select().from(users).where(eq(users.id, cleared.id));
+		expect(a!.hackatimeBannedAt).not.toBeNull();
+		expect(b!.hackatimeBannedAt).toBeNull();
+	});
+});

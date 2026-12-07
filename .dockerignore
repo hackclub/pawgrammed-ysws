@@ -1,8 +1,13 @@
 node_modules
+build
+.svelte-kit
 .git
 .env
+.env.*
+!.env.example
+legacy
 data
-*.log
-uploads
 data-backups
+uploads
 compose.override.yaml
+*.log

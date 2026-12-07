@@ -1,0 +1,89 @@
+import { eq } from 'drizzle-orm';
+import { CDN_TOKEN, PUBLIC_URL } from '$app/env/private';
+import { db } from '../db';
+import { uploads } from '../db/schema';
+import { makeId } from '../crypto';
+import { fetchWithTimeout, readJson } from '../http';
+
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+const MIME: Record<string, string> = {
+	png: 'image/png',
+	jpg: 'image/jpeg',
+	gif: 'image/gif',
+	webp: 'image/webp'
+};
+
+/** What the bytes really are. The browser's claimed type and filename are ignored. */
+export function sniffImage(bytes: Uint8Array): keyof typeof MIME | null {
+	const b = Buffer.from(bytes.subarray(0, 12));
+	if (
+		b.length >= 8 &&
+		b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+	)
+		return 'png';
+	if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+	if (b.length >= 6 && /^GIF8[79]a$/.test(b.subarray(0, 6).toString('latin1'))) return 'gif';
+	if (
+		b.length >= 12 &&
+		b.subarray(0, 4).toString('latin1') === 'RIFF' &&
+		b.subarray(8, 12).toString('latin1') === 'WEBP'
+	)
+		return 'webp';
+	return null;
+}
+
+export type UploadResult = { ok: true; url: string } | { ok: false; error: string };
+
+/**
+ * Stores a screenshot. With CDN_TOKEN set it goes to the Hack Club CDN (permanent public
+ * URL); otherwise it's kept in Postgres and served from /uploads/screenshots/<name>.
+ */
+export async function storeScreenshot(file: File, userId: string): Promise<UploadResult> {
+	if (file.size === 0) return { ok: false, error: 'That file is empty.' };
+	if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: 'Screenshots can be at most 5 MB.' };
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	const ext = sniffImage(bytes);
+	if (!ext) return { ok: false, error: 'Screenshots must be PNG, JPG, GIF or WebP images.' };
+	const name = `${makeId('screenshot')}.${ext}`;
+
+	if (CDN_TOKEN) {
+		const form = new FormData();
+		form.append('file', new Blob([bytes], { type: MIME[ext] }), name);
+		try {
+			const res = await fetchWithTimeout(
+				'https://cdn.hackclub.com/api/v4/upload',
+				{ method: 'POST', headers: { Authorization: `Bearer ${CDN_TOKEN}` }, body: form },
+				30_000
+			);
+			const data = await readJson<{ url?: string; code?: string }>(res);
+			if (res.ok && data?.url?.startsWith('https://')) return { ok: true, url: data.url };
+			console.error('CDN upload failed:', res.status, data?.code);
+		} catch (err) {
+			console.error('CDN upload failed:', (err as Error).message);
+		}
+		return { ok: false, error: 'The upload failed. Please try again.' };
+	}
+
+	await db.insert(uploads).values({ name, mime: MIME[ext]!, data: Buffer.from(bytes), userId });
+	return { ok: true, url: `${PUBLIC_URL}/uploads/screenshots/${name}` };
+}
+
+export async function getUpload(name: string) {
+	if (!/^[\w.-]+$/.test(name)) return null;
+	const [row] = await db.select().from(uploads).where(eq(uploads.name, name));
+	return row ?? null;
+}
+
+/** Screenshot links must be our own uploads or on the Hack Club CDN. */
+export function isAllowedScreenshotUrl(url: string) {
+	if (!url) return true;
+	try {
+		const u = new URL(url, PUBLIC_URL);
+		if (u.origin === PUBLIC_URL && /^\/uploads\/screenshots\/[\w.-]+$/.test(u.pathname))
+			return true;
+		return u.protocol === 'https:' && u.hostname === 'cdn.hackclub.com';
+	} catch {
+		return false;
+	}
+}

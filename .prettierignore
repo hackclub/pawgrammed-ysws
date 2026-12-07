@@ -1,0 +1,6 @@
+package-lock.json
+/drizzle/
+/legacy/
+/static/
+/build/
+/.svelte-kit/

@@ -1,0 +1,90 @@
+import {
+	sequence,
+	type Handle,
+	type HandleServerError,
+	type ServerInit
+} from '@sveltejs/kit/hooks';
+import { DISABLE_JOBS } from '$app/env/private';
+import { migrateDatabase } from '#lib/server/migrate.ts';
+import { startJobs } from '#lib/server/jobs/index.ts';
+import { clientIp, isCrossSiteWrite, rateLimit } from '#lib/server/security.ts';
+import { cookieName, userForSession } from '#lib/server/services/sessions.ts';
+import { isAdminIdentity } from '#lib/server/services/users.ts';
+
+export const init: ServerInit = async () => {
+	await migrateDatabase();
+	if (!DISABLE_JOBS) startJobs();
+};
+
+const securityHeaders: Handle = async ({ event, resolve }) => {
+	const response = await resolve(event);
+	response.headers.set('X-Frame-Options', 'DENY');
+	response.headers.set('X-Content-Type-Options', 'nosniff');
+	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+	if (event.url.protocol === 'https:')
+		response.headers.set('Strict-Transport-Security', 'max-age=15552000');
+	return response;
+};
+
+const limits: Handle = async ({ event, resolve }) => {
+	const path = event.url.pathname;
+	const ip = clientIp(event);
+	const write = event.request.method !== 'GET' && event.request.method !== 'HEAD';
+	const checks: [string, number, number][] = [];
+	if (path.startsWith('/login') || path.startsWith('/auth')) checks.push(['auth', 30, 60_000]);
+	if (write) checks.push(['write', 60, 60_000]);
+	if (write && (path.includes('/shop') || path.includes('upload')))
+		checks.push(['heavy', 15, 60_000]);
+	for (const [name, limit, windowMs] of checks) {
+		const wait = rateLimit(`${name}:${ip}`, limit, windowMs);
+		if (wait) {
+			return new Response('Slow down a little and try again in a minute.', {
+				status: 429,
+				headers: { 'Retry-After': String(wait), 'Content-Type': 'text/plain; charset=utf-8' }
+			});
+		}
+	}
+	if (isCrossSiteWrite(event)) {
+		return new Response('This request has to come from the Pawgrammed site itself.', {
+			status: 403
+		});
+	}
+	return resolve(event);
+};
+
+const session: Handle = async ({ event, resolve }) => {
+	const secure = event.url.protocol === 'https:';
+	const token = event.cookies.get(cookieName(secure, 'paw_session'));
+	const user = token ? await userForSession(token) : null;
+	event.locals.user = user;
+	// Admin rights need both the stored role and the config list, so removing someone
+	// from ADMIN_EMAILS takes effect on their next request.
+	event.locals.isAdmin = Boolean(user && user.role === 'admin' && isAdminIdentity(user));
+	return resolve(event);
+};
+
+const under = (path: string, prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
+
+// Form actions and +server routes don't run layout loads, so the login and admin
+// checks are repeated here as a backstop. Pages and actions still check for themselves.
+const guard: Handle = ({ event, resolve }) => {
+	const path = event.url.pathname;
+	if (under(path, '/dashboard/admin') && !event.locals.isAdmin) {
+		return new Response('Not found', { status: 404 });
+	}
+	const write = event.request.method !== 'GET' && event.request.method !== 'HEAD';
+	if (write && under(path, '/dashboard') && !event.locals.user) {
+		return new Response('Log in again.', { status: 401 });
+	}
+	return resolve(event);
+};
+
+export const handle = sequence(securityHeaders, limits, session, guard);
+
+export const handleError: HandleServerError = (caught) => {
+	if (caught.kind !== 'unknown') return;
+	// Unknown errors are bugs or outages: log them, but never show the details to visitors.
+	console.error('Request error:', caught.error);
+	return { message: 'Something went wrong on our side.' };
+};

@@ -1,0 +1,112 @@
+// Shapes sent from the server to pages. Never put tokens or other secrets in these.
+
+export type Address = {
+	name: string;
+	line1: string;
+	line2: string;
+	city: string;
+	state: string;
+	postalCode: string;
+	country: string;
+};
+
+export type ViewerHackatimeProject = { name: string; hours: number; seconds: number };
+
+export type Viewer = {
+	id: string;
+	name: string;
+	firstName: string;
+	nickname: string;
+	email: string;
+	avatarUrl: string;
+	slackHandle: string;
+	isAdmin: boolean;
+	paws: number;
+	verificationStatus: string | null;
+	yswsEligible: boolean;
+	/** Why this person can't ship right now, or null. */
+	eligibilityProblem: string | null;
+	address: Address | null;
+	shippingAddress: string;
+	hackatime: {
+		connected: boolean;
+		banned: boolean;
+		hours: number;
+		projects: ViewerHackatimeProject[];
+	};
+	unreadNotifications: number;
+};
+
+export type ProjectStatus = 'draft' | 'submitted' | 'changes_requested' | 'approved' | 'rejected';
+
+export type ProjectView = {
+	id: string;
+	title: string;
+	description: string;
+	repoUrl: string;
+	demoUrl: string;
+	screenshotUrl: string;
+	aiDeclaration: string;
+	isPriorProject: boolean;
+	updateDescription: string;
+	hackatimeProjects: string[];
+	hoursLogged: number;
+	secondsLogged: number;
+	status: ProjectStatus;
+	hoursApproved: number;
+	paws: number;
+	noteToMaker: string;
+	createdAt: string;
+	submittedAt: string | null;
+	decidedAt: string | null;
+};
+
+export type EventConfigView = {
+	eventName: string;
+	submissionsOpen: boolean;
+	resubmissionsOpen: boolean;
+	startDate: string;
+	endDate: string;
+	multiplier: number;
+	maxPawsCap: number;
+	announcement: string;
+};
+
+export type ShopItemView = {
+	id: string;
+	number: string;
+	name: string;
+	description: string;
+	image: string;
+	price: number;
+	hours: number;
+	variants: string[];
+	inStock: boolean;
+	stock: number | null;
+};
+
+export type OrderView = {
+	id: string;
+	itemId: string;
+	itemName: string;
+	itemImage: string;
+	variant: string;
+	quantity: number;
+	unitPrice: number;
+	totalPaws: number;
+	address: string;
+	notes: string;
+	status: 'pending' | 'shipped' | 'cancelled';
+	trackingNumber: string;
+	createdAt: string;
+	cancelledBy: 'maker' | 'admin' | null;
+};
+
+export type NotificationView = {
+	id: string;
+	type: string;
+	title: string;
+	message: string;
+	createdAt: string;
+	read: boolean;
+};

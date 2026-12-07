@@ -1,0 +1,346 @@
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { db } from '../db';
+import { orders, shopItems, users, type Order, type ShopItem, type User } from '../db/schema';
+import { makeId } from '../crypto';
+import { checkbox, text } from '../validation';
+import type { OrderView, ShopItemView } from '#lib/types.ts';
+import { addEntry, balanceOf, lockUser } from './paws';
+import { eligibilityProblem } from './eligibility';
+import { notify } from './notifications';
+import { formatAddress } from './users';
+import { sendDm } from '../integrations/slack';
+
+export class ShopError extends Error {
+	constructor(
+		message: string,
+		readonly status = 400,
+		readonly details: Record<string, unknown> = {}
+	) {
+		super(message);
+	}
+}
+
+export function toItemView(item: ShopItem, index: number): ShopItemView {
+	return {
+		id: item.id,
+		number: String(index + 1).padStart(2, '0'),
+		name: item.name,
+		description: item.description,
+		image: item.image,
+		price: item.price,
+		hours: item.hours,
+		variants: item.variants.length ? item.variants : ['Default'],
+		inStock: item.inStock && (item.stock === null || item.stock > 0),
+		stock: item.stock
+	};
+}
+
+export function toOrderView(o: Order): OrderView {
+	return {
+		id: o.id,
+		itemId: o.itemId,
+		itemName: o.itemName,
+		itemImage: o.itemImage,
+		variant: o.variant,
+		quantity: o.quantity,
+		unitPrice: o.unitPrice,
+		totalPaws: o.totalPaws,
+		address: o.address,
+		notes: o.notes,
+		status: o.status,
+		trackingNumber: o.trackingNumber,
+		createdAt: o.createdAt.toISOString(),
+		cancelledBy: o.cancelledBy
+	};
+}
+
+export async function listItems() {
+	const rows = await db
+		.select()
+		.from(shopItems)
+		.where(isNull(shopItems.archivedAt))
+		.orderBy(asc(shopItems.position), asc(shopItems.createdAt));
+	return rows.map(toItemView);
+}
+
+export const orderInput = z.object({
+	itemId: z.string().min(1).max(100),
+	variant: text(60),
+	quantity: z.coerce.number().int().min(1).max(10).default(1),
+	address: text(300),
+	notes: text(500)
+});
+
+/**
+ * Places an order. The buyer's row and the item's row are locked for the whole
+ * transaction, so the balance check and the spend can't be split by a parallel request.
+ */
+export async function placeOrder(user: User, input: z.infer<typeof orderInput>) {
+	const problem = eligibilityProblem(user);
+	if (problem) throw new ShopError(problem, 403);
+
+	const order = await db.transaction(async (tx) => {
+		await lockUser(tx, user.id);
+		const [item] = await tx
+			.select()
+			.from(shopItems)
+			.where(and(eq(shopItems.id, input.itemId), isNull(shopItems.archivedAt)))
+			.for('update');
+		if (!item) throw new ShopError('That prize no longer exists.', 404);
+		if (!item.inStock || (item.stock !== null && item.stock < input.quantity)) {
+			throw new ShopError('This prize is out of stock.');
+		}
+		const variants = item.variants.length ? item.variants : ['Default'];
+		const variant = input.variant || variants[0]!;
+		if (!variants.includes(variant)) throw new ShopError('Pick one of the listed variants.');
+
+		const [buyer] = await tx.select().from(users).where(eq(users.id, user.id));
+		const address = input.address || formatAddress(buyer?.address);
+		if (!address) throw new ShopError('Add a shipping address before ordering.');
+
+		const total = item.price * input.quantity;
+		const balance = await balanceOf(tx, user.id);
+		if (balance < total) {
+			throw new ShopError(`You need ${total - balance} more paws for this.`, 400, {
+				required: total,
+				current: balance
+			});
+		}
+
+		const [created] = await tx
+			.insert(orders)
+			.values({
+				id: makeId('ord'),
+				userId: user.id,
+				itemId: item.id,
+				itemName: item.name,
+				itemImage: item.image,
+				variant,
+				quantity: input.quantity,
+				unitPrice: item.price,
+				totalPaws: total,
+				address,
+				notes: input.notes
+			})
+			.returning();
+		if (item.stock !== null) {
+			await tx
+				.update(shopItems)
+				.set({ stock: sql`${shopItems.stock} - ${input.quantity}` })
+				.where(eq(shopItems.id, item.id));
+		}
+		await addEntry(tx, {
+			userId: user.id,
+			delta: -total,
+			reason: 'shop_order',
+			note: `Ordered ${input.quantity}× ${item.name} (${variant})`,
+			orderId: created!.id,
+			actorId: user.id
+		});
+		return created!;
+	});
+	return { order: toOrderView(order), balance: await balanceOf(db, user.id) };
+}
+
+export async function listUserOrders(userId: string) {
+	const rows = await db
+		.select()
+		.from(orders)
+		.where(eq(orders.userId, userId))
+		.orderBy(desc(orders.createdAt));
+	return rows.map(toOrderView);
+}
+
+/** Cancels a pending order and refunds it, in one transaction. */
+async function cancel(orderId: string, by: 'maker' | 'admin', actor: User, ownerId?: string) {
+	return db.transaction(async (tx) => {
+		const [order] = await tx
+			.select()
+			.from(orders)
+			.where(
+				ownerId ? and(eq(orders.id, orderId), eq(orders.userId, ownerId)) : eq(orders.id, orderId)
+			)
+			.for('update');
+		if (!order) throw new ShopError('Order not found.', 404);
+		if (order.status !== 'pending') throw new ShopError('Only pending orders can be cancelled.');
+		await lockUser(tx, order.userId);
+		const [updated] = await tx
+			.update(orders)
+			.set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: by })
+			.where(eq(orders.id, order.id))
+			.returning();
+		const [item] = await tx
+			.select()
+			.from(shopItems)
+			.where(eq(shopItems.id, order.itemId))
+			.for('update');
+		if (item && item.stock !== null) {
+			await tx
+				.update(shopItems)
+				.set({ stock: sql`${shopItems.stock} + ${order.quantity}` })
+				.where(eq(shopItems.id, item.id));
+		}
+		await addEntry(tx, {
+			userId: order.userId,
+			delta: order.totalPaws,
+			reason: 'order_refund',
+			note: `${by === 'admin' ? 'Admin cancelled' : 'Cancelled'} order #${order.id.slice(-8)} for ${order.quantity}× ${order.itemName} (refunded)`,
+			orderId: order.id,
+			actorId: actor.id
+		});
+		if (by === 'admin') {
+			await notify(tx, order.userId, {
+				type: 'order_cancelled',
+				title: 'Order cancelled',
+				message: `Your order for ${order.quantity}× ${order.itemName} was cancelled by an organizer. ${order.totalPaws} paws were refunded.`
+			});
+		}
+		return updated!;
+	});
+}
+
+export const cancelOwnOrder = (user: User, orderId: string) =>
+	cancel(orderId, 'maker', user, user.id);
+
+export const adminOrderInput = z.object({
+	status: z.enum(['pending', 'shipped', 'cancelled']).optional(),
+	trackingNumber: text(200)
+});
+
+export async function updateOrderAsAdmin(
+	admin: User,
+	orderId: string,
+	input: z.infer<typeof adminOrderInput>
+) {
+	if (input.status === 'cancelled') return cancel(orderId, 'admin', admin);
+	const [order] = await db.select().from(orders).where(eq(orders.id, orderId));
+	if (!order) throw new ShopError('Order not found.', 404);
+	if (order.status === 'cancelled')
+		throw new ShopError('Cancelled orders were already refunded and can not be reopened.');
+	const becameShipped = input.status === 'shipped' && order.status !== 'shipped';
+	const [updated] = await db
+		.update(orders)
+		.set({
+			...(input.status ? { status: input.status } : {}),
+			trackingNumber: input.trackingNumber,
+			...(becameShipped ? { shippedAt: new Date() } : {})
+		})
+		.where(eq(orders.id, orderId))
+		.returning();
+	if (becameShipped) {
+		const [maker] = await db.select().from(users).where(eq(users.id, order.userId));
+		const tracking = input.trackingNumber ? `\nTracking number: \`${input.trackingNumber}\`` : '';
+		void sendDm(
+			maker?.slackId,
+			`📦 *Your Pawgrammed order has shipped!*\nHey ${maker?.firstName || 'there'}, your *${order.quantity}× ${order.itemName}* is on its way!${tracking}`
+		);
+	}
+	return updated!;
+}
+
+export async function listAllOrders() {
+	return db
+		.select({
+			order: orders,
+			makerName: users.name,
+			makerEmail: users.email,
+			makerAvatar: users.avatarUrl
+		})
+		.from(orders)
+		.innerJoin(users, eq(users.id, orders.userId))
+		.orderBy(desc(orders.createdAt));
+}
+
+/** CSV cell that spreadsheet apps won't run as a formula. */
+export function csvCell(value: string | number | null | undefined) {
+	let s = value === null || value === undefined ? '' : String(value);
+	if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+	return `"${s.replace(/"/g, '""')}"`;
+}
+
+export async function ordersCsv() {
+	const rows = await listAllOrders();
+	const header = [
+		'Order ID',
+		'Date',
+		'Maker',
+		'Email',
+		'Item',
+		'Variant',
+		'Qty',
+		'Paws',
+		'Status',
+		'Tracking',
+		'Address',
+		'Notes'
+	];
+	const lines = rows.map(({ order: o, makerName, makerEmail }) =>
+		[
+			o.id,
+			o.createdAt.toISOString(),
+			makerName,
+			makerEmail,
+			o.itemName,
+			o.variant,
+			o.quantity,
+			o.totalPaws,
+			o.status,
+			o.trackingNumber,
+			o.address,
+			o.notes
+		]
+			.map(csvCell)
+			.join(',')
+	);
+	return [header.map(csvCell).join(','), ...lines].join('\n');
+}
+
+export const itemInput = z.object({
+	name: text(100).refine((v) => v.length > 0, 'Give the prize a name.'),
+	description: text(1000),
+	image: text(2000),
+	price: z.coerce.number().int().min(1).max(1_000_000),
+	hours: z.coerce.number().int().min(0).max(10_000).default(0),
+	variants: z
+		.union([z.string(), z.array(z.string())])
+		.optional()
+		.transform((v) =>
+			(Array.isArray(v) ? v : (v ?? '').split(','))
+				.map((x) => x.trim().slice(0, 60))
+				.filter(Boolean)
+				.slice(0, 20)
+		),
+	inStock: checkbox,
+	stock: z
+		.union([z.literal(''), z.coerce.number().int().min(0).max(1_000_000)])
+		.optional()
+		.transform((v) => (v === '' || v === undefined ? null : v))
+});
+
+export async function createItem(input: z.infer<typeof itemInput>) {
+	const [{ max }] = (await db
+		.select({ max: sql<number>`coalesce(max(${shopItems.position}), 0)::int` })
+		.from(shopItems)) as [{ max: number }];
+	const [item] = await db
+		.insert(shopItems)
+		.values({ id: makeId('item'), position: max + 1, ...input })
+		.returning();
+	return item!;
+}
+
+export async function updateItem(id: string, input: z.infer<typeof itemInput>) {
+	const [item] = await db.update(shopItems).set(input).where(eq(shopItems.id, id)).returning();
+	if (!item) throw new ShopError('Prize not found.', 404);
+	return item;
+}
+
+/** Items with orders are archived, not deleted, so order history keeps working. */
+export async function removeItem(id: string) {
+	const [item] = await db
+		.update(shopItems)
+		.set({ archivedAt: new Date() })
+		.where(eq(shopItems.id, id))
+		.returning();
+	if (!item) throw new ShopError('Prize not found.', 404);
+}

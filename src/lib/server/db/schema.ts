@@ -1,0 +1,368 @@
+import { sql } from 'drizzle-orm';
+import {
+	bigserial,
+	boolean,
+	check,
+	customType,
+	date,
+	doublePrecision,
+	index,
+	integer,
+	jsonb,
+	pgEnum,
+	pgTable,
+	smallint,
+	text,
+	timestamp,
+	uuid
+} from 'drizzle-orm/pg-core';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+	dataType: () => 'bytea'
+});
+
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+	timestamp('updated_at', { withTimezone: true })
+		.notNull()
+		.defaultNow()
+		.$onUpdate(() => new Date());
+
+export type Address = {
+	name: string;
+	line1: string;
+	line2: string;
+	city: string;
+	state: string;
+	postalCode: string;
+	country: string;
+};
+
+export type HackatimeProject = {
+	name: string;
+	totalSeconds: number;
+	languages: string[];
+	mostRecentHeartbeat: string | null;
+};
+
+export const roleEnum = pgEnum('role', ['maker', 'admin']);
+
+export const users = pgTable(
+	'users',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		hcaId: text('hca_id').notNull().unique(),
+		email: text('email').notNull(),
+		firstName: text('first_name').notNull().default(''),
+		lastName: text('last_name').notNull().default(''),
+		name: text('name').notNull().default(''),
+		nickname: text('nickname').notNull().default(''),
+		slackId: text('slack_id'),
+		slackHandle: text('slack_handle').notNull().default(''),
+		avatarUrl: text('avatar_url'),
+		role: roleEnum('role').notNull().default('maker'),
+		verificationStatus: text('verification_status'),
+		yswsEligible: boolean('ysws_eligible').notNull().default(false),
+		eligibilityCheckedAt: timestamp('eligibility_checked_at', { withTimezone: true }),
+		birthday: date('birthday'),
+		phone: text('phone'),
+		address: jsonb('address').$type<Address>(),
+		// OAuth tokens are encrypted (see lib/server/crypto.ts) before they reach this table.
+		hcaAccessToken: text('hca_access_token'),
+		hcaRefreshToken: text('hca_refresh_token'),
+		hackatimeId: text('hackatime_id').unique(),
+		hackatimeToken: text('hackatime_token'),
+		hackatimeSlackId: text('hackatime_slack_id'),
+		hackatimeGithub: text('hackatime_github'),
+		hackatimeConnectedAt: timestamp('hackatime_connected_at', { withTimezone: true }),
+		hackatimeTrustLevel: text('hackatime_trust_level'),
+		hackatimeCheckedAt: timestamp('hackatime_checked_at', { withTimezone: true }),
+		hackatimeBannedAt: timestamp('hackatime_banned_at', { withTimezone: true }),
+		hackatimeSeconds: integer('hackatime_seconds').notNull().default(0),
+		hackatimeProjects: jsonb('hackatime_projects')
+			.$type<HackatimeProject[]>()
+			.notNull()
+			.default([]),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		lastLoginAt: timestamp('last_login_at', { withTimezone: true })
+	},
+	(t) => [
+		index('users_email_idx').on(sql`lower(${t.email})`),
+		index('users_slack_id_idx').on(t.slackId)
+	]
+);
+
+export const sessions = pgTable(
+	'sessions',
+	{
+		// SHA-256 of the cookie value. The raw token never reaches the database.
+		tokenHash: text('token_hash').primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		createdAt: createdAt(),
+		expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
+	},
+	(t) => [index('sessions_user_idx').on(t.userId), index('sessions_expires_idx').on(t.expiresAt)]
+);
+
+export const projectStatusEnum = pgEnum('project_status', [
+	'draft',
+	'submitted',
+	'changes_requested',
+	'approved',
+	'rejected'
+]);
+
+export const projects = pgTable(
+	'projects',
+	{
+		id: text('id').primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		title: text('title').notNull(),
+		description: text('description').notNull().default(''),
+		repoUrl: text('repo_url').notNull().default(''),
+		demoUrl: text('demo_url').notNull().default(''),
+		screenshotUrl: text('screenshot_url').notNull().default(''),
+		aiDeclaration: text('ai_declaration').notNull().default(''),
+		isPriorProject: boolean('is_prior_project').notNull().default(false),
+		updateDescription: text('update_description').notNull().default(''),
+		hackatimeProjects: text('hackatime_projects')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		secondsLogged: integer('seconds_logged').notNull().default(0),
+		status: projectStatusEnum('status').notNull().default('draft'),
+		approvedMinutes: integer('approved_minutes').notNull().default(0),
+		noteToMaker: text('note_to_maker').notNull().default(''),
+		duplicateJustification: text('duplicate_justification').notNull().default(''),
+		reviewerId: uuid('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		submittedAt: timestamp('submitted_at', { withTimezone: true }),
+		decidedAt: timestamp('decided_at', { withTimezone: true })
+	},
+	(t) => [
+		index('projects_user_idx').on(t.userId),
+		index('projects_status_idx').on(t.status),
+		check('projects_approved_minutes_check', sql`${t.approvedMinutes} >= 0`)
+	]
+);
+
+export const projectEvents = pgTable(
+	'project_events',
+	{
+		id: bigserial('id', { mode: 'number' }).primaryKey(),
+		projectId: text('project_id')
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+		type: text('type').notNull(),
+		message: text('message').notNull().default(''),
+		// Internal events (review notes, fraud flags) are only shown to admins.
+		internal: boolean('internal').notNull().default(false),
+		data: jsonb('data').$type<Record<string, unknown>>().notNull().default({}),
+		createdAt: createdAt()
+	},
+	(t) => [index('project_events_project_idx').on(t.projectId, t.createdAt)]
+);
+
+export const pawsReasonEnum = pgEnum('paws_reason', [
+	'project_approval',
+	'project_adjustment',
+	'project_revoked',
+	'shop_order',
+	'order_refund',
+	'manual_grant',
+	'manual_deduct',
+	'legacy_import'
+]);
+
+// The paws ledger is append-only. A balance is always SUM(delta) for a user.
+export const pawsLedger = pgTable(
+	'paws_ledger',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		delta: integer('delta').notNull(),
+		reason: pawsReasonEnum('reason').notNull(),
+		projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+		orderId: text('order_id').references(() => orders.id, { onDelete: 'set null' }),
+		actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+		note: text('note').notNull().default(''),
+		createdAt: createdAt()
+	},
+	(t) => [
+		index('paws_ledger_user_idx').on(t.userId, t.createdAt),
+		index('paws_ledger_project_idx').on(t.projectId),
+		check('paws_ledger_delta_check', sql`${t.delta} <> 0`)
+	]
+);
+
+export const shopItems = pgTable(
+	'shop_items',
+	{
+		id: text('id').primaryKey(),
+		position: integer('position').notNull().default(0),
+		name: text('name').notNull(),
+		description: text('description').notNull().default(''),
+		image: text('image').notNull().default(''),
+		price: integer('price').notNull(),
+		hours: integer('hours').notNull().default(0),
+		variants: text('variants')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
+		inStock: boolean('in_stock').notNull().default(true),
+		// null means unlimited.
+		stock: integer('stock'),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		archivedAt: timestamp('archived_at', { withTimezone: true })
+	},
+	(t) => [
+		check('shop_items_price_check', sql`${t.price} > 0`),
+		check('shop_items_stock_check', sql`${t.stock} IS NULL OR ${t.stock} >= 0`)
+	]
+);
+
+export const orderStatusEnum = pgEnum('order_status', ['pending', 'shipped', 'cancelled']);
+export const cancelledByEnum = pgEnum('cancelled_by', ['maker', 'admin']);
+
+export const orders = pgTable(
+	'orders',
+	{
+		id: text('id').primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		itemId: text('item_id')
+			.notNull()
+			.references(() => shopItems.id, { onDelete: 'restrict' }),
+		// Copied from the item when ordered, so later edits to the item don't rewrite history.
+		itemName: text('item_name').notNull(),
+		itemImage: text('item_image').notNull().default(''),
+		variant: text('variant').notNull(),
+		quantity: smallint('quantity').notNull(),
+		unitPrice: integer('unit_price').notNull(),
+		totalPaws: integer('total_paws').notNull(),
+		address: text('address').notNull(),
+		notes: text('notes').notNull().default(''),
+		status: orderStatusEnum('status').notNull().default('pending'),
+		trackingNumber: text('tracking_number').notNull().default(''),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		shippedAt: timestamp('shipped_at', { withTimezone: true }),
+		cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+		cancelledBy: cancelledByEnum('cancelled_by')
+	},
+	(t) => [
+		index('orders_user_idx').on(t.userId, t.createdAt),
+		index('orders_status_idx').on(t.status),
+		check('orders_quantity_check', sql`${t.quantity} BETWEEN 1 AND 10`),
+		check('orders_total_check', sql`${t.totalPaws} = ${t.unitPrice} * ${t.quantity}`)
+	]
+);
+
+export const notifications = pgTable(
+	'notifications',
+	{
+		id: uuid('id').primaryKey().defaultRandom(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		type: text('type').notNull(),
+		title: text('title').notNull(),
+		message: text('message').notNull(),
+		createdAt: createdAt(),
+		readAt: timestamp('read_at', { withTimezone: true })
+	},
+	(t) => [index('notifications_user_idx').on(t.userId, t.createdAt)]
+);
+
+export const eventConfig = pgTable(
+	'event_config',
+	{
+		id: smallint('id').primaryKey().default(1),
+		eventName: text('event_name').notNull(),
+		submissionsOpen: boolean('submissions_open').notNull().default(true),
+		resubmissionsOpen: boolean('resubmissions_open').notNull().default(true),
+		startDate: date('start_date').notNull(),
+		endDate: date('end_date').notNull(),
+		multiplier: doublePrecision('multiplier').notNull().default(1),
+		maxPawsCap: integer('max_paws_cap').notNull().default(25),
+		announcement: text('announcement').notNull().default(''),
+		updatedAt: updatedAt()
+	},
+	(t) => [
+		check('event_config_singleton', sql`${t.id} = 1`),
+		check('event_config_multiplier_check', sql`${t.multiplier} > 0`),
+		check('event_config_cap_check', sql`${t.maxPawsCap} > 0`)
+	]
+);
+
+export const submissionStateEnum = pgEnum('submission_state', [
+	'queued',
+	'blocked',
+	'sent',
+	'unified_synced',
+	'error',
+	'needs_manual_fix',
+	'revoked'
+]);
+
+// One row per approved project: what was (or will be) sent to the program's Airtable.
+export const yswsSubmissions = pgTable(
+	'ysws_submissions',
+	{
+		id: text('id').primaryKey(),
+		projectId: text('project_id')
+			.notNull()
+			.unique()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		state: submissionStateEnum('state').notNull().default('queued'),
+		recordId: text('record_id'),
+		airtableTable: text('airtable_table'),
+		pushedMinutes: integer('pushed_minutes'),
+		yswsRecordId: text('ysws_record_id'),
+		unifiedSubmitting: boolean('unified_submitting'),
+		error: text('error'),
+		attempts: integer('attempts').notNull().default(0),
+		payload: jsonb('payload').$type<Record<string, unknown>>(),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+		lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+		sentAt: timestamp('sent_at', { withTimezone: true }),
+		firstSubmittedAt: timestamp('first_submitted_at', { withTimezone: true }),
+		revokedAt: timestamp('revoked_at', { withTimezone: true })
+	},
+	(t) => [index('ysws_submissions_state_idx').on(t.state)]
+);
+
+// Fallback screenshot storage, used only when the Hack Club CDN is not configured.
+export const uploads = pgTable('uploads', {
+	name: text('name').primaryKey(),
+	mime: text('mime').notNull(),
+	data: bytea('data').notNull(),
+	userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+	createdAt: createdAt()
+});
+
+export const legacyImports = pgTable('legacy_imports', {
+	id: text('id').primaryKey(),
+	importedAt: createdAt(),
+	summary: jsonb('summary').$type<Record<string, number>>().notNull()
+});
+
+export type User = typeof users.$inferSelect;
+export type Project = typeof projects.$inferSelect;
+export type ShopItem = typeof shopItems.$inferSelect;
+export type Order = typeof orders.$inferSelect;
+export type EventConfig = typeof eventConfig.$inferSelect;
+export type YswsSubmission = typeof yswsSubmissions.$inferSelect;
+export type ProjectEvent = typeof projectEvents.$inferSelect;

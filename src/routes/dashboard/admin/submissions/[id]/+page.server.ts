@@ -1,0 +1,85 @@
+import { error, fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { projects, users } from '#lib/server/db/schema.ts';
+import { findUnifiedDuplicates, type DuplicateCheck } from '#lib/server/integrations/unified.ts';
+import { toAdminMaker } from '#lib/server/services/admin-queries.ts';
+import { getEventConfig } from '#lib/server/services/config.ts';
+import { projectPaws } from '#lib/server/services/paws.ts';
+import {
+	ProjectError,
+	projectTimeline,
+	reviewInput,
+	reviewProject,
+	toProjectView
+} from '#lib/server/services/projects.ts';
+import { previewPayload } from '#lib/server/services/submissions.ts';
+import { firstIssue, formToObject } from '#lib/server/validation.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+/** A link the duplicate check can actually search for (it ignores bare hosts). */
+const checkable = (url: string) => url.replace(/^[a-z]+:\/\//i, '').includes('/');
+
+export const load: PageServerLoad = async ({ locals, params }) => {
+	if (!locals.isAdmin) error(404, 'Not found');
+	const [row] = await db
+		.select({ project: projects, maker: users })
+		.from(projects)
+		.innerJoin(users, eq(users.id, projects.userId))
+		.where(eq(projects.id, params.id));
+	if (!row) error(404, 'Project not found');
+	const { project, maker } = row;
+
+	const hasLinks = checkable(project.repoUrl) || checkable(project.demoUrl);
+	const [duplicates, payload, timeline, config, paws] = await Promise.all([
+		findUnifiedDuplicates({ codeUrl: project.repoUrl, playableUrl: project.demoUrl }).catch(
+			(err): DuplicateCheck => {
+				console.error('Duplicate check failed:', err);
+				return { status: 'inconclusive', matches: [] };
+			}
+		),
+		previewPayload(project.id),
+		projectTimeline(project.id, true),
+		getEventConfig(),
+		projectPaws(db, project.id)
+	]);
+
+	return {
+		project: toProjectView(project, paws),
+		duplicateJustification: project.duplicateJustification,
+		maker: {
+			...toAdminMaker(maker),
+			hackatimeHours: Math.round((maker.hackatimeSeconds / 3600) * 10) / 10
+		},
+		isOwnProject: project.userId === locals.user!.id,
+		duplicates: { ...duplicates, hasLinks },
+		payload,
+		timeline: timeline.map(({ event, actorName }) => ({
+			id: event.id,
+			type: event.type,
+			message: event.message,
+			internal: event.internal,
+			data: event.data,
+			actorName: actorName ?? '',
+			createdAt: event.createdAt.toISOString()
+		})),
+		rates: { multiplier: config.multiplier, cap: config.maxPawsCap }
+	};
+};
+
+export const actions: Actions = {
+	review: async ({ request, locals, params }) => {
+		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
+		const form = formToObject(await request.formData());
+		if (form.approvedHours === '') delete form.approvedHours;
+		const parsed = reviewInput.safeParse(form);
+		if (!parsed.success) return fail(400, { message: firstIssue(parsed.error) });
+		try {
+			await reviewProject(locals.user, params.id, parsed.data);
+			return { reviewed: parsed.data.decision };
+		} catch (err) {
+			if (err instanceof ProjectError) return fail(err.status, { message: err.message });
+			throw err;
+		}
+	}
+};
