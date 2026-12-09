@@ -251,9 +251,10 @@
 					class="nav-item"
 					class:active={isActive(item.href)}
 					href={item.href}
+					data-label={item.label}
 					aria-current={isActive(item.href) ? 'page' : undefined}
 				>
-					{@render icon(item.icon)}<span>{item.label}</span>
+					{@render icon(item.icon)}<span class="nav-label">{item.label}</span>
 				</a>
 			{/each}
 			{#if viewer.isAdmin}
@@ -264,9 +265,10 @@
 							class="nav-item"
 							class:active={isActive(item.href)}
 							href={item.href}
+							data-label={item.label}
 							aria-current={isActive(item.href) ? 'page' : undefined}
 						>
-							{@render icon(item.icon)}<span>{item.label}</span>
+							{@render icon(item.icon)}<span class="nav-label">{item.label}</span>
 						</a>
 					{/each}
 				</div>
@@ -295,6 +297,7 @@
 
 	<div class="dashboard-stage">
 		<img src="/images/final-final-dash.png" class="dashboard-frame" alt="" aria-hidden="true" />
+		<div class="dashboard-arms" aria-hidden="true"></div>
 		<div class="dash-heading-card">
 			<img
 				src="/images/dash-heading-card.png"
