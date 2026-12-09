@@ -43,7 +43,6 @@ describe('shop', () => {
 			itemId: item.id,
 			variant: 'Pink',
 			quantity: 2,
-			address: '',
 			notes: ''
 		});
 		expect(order.totalPaws).toBe(10);
@@ -55,7 +54,7 @@ describe('shop', () => {
 		const { maker, item } = await setup(5);
 		const attempts = await Promise.allSettled(
 			Array.from({ length: 6 }, () =>
-				placeOrder(maker, { itemId: item.id, variant: 'Pink', quantity: 1, address: '', notes: '' })
+				placeOrder(maker, { itemId: item.id, variant: 'Pink', quantity: 1, notes: '' })
 			)
 		);
 		expect(attempts.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
@@ -69,9 +68,7 @@ describe('shop', () => {
 		for (const b of buyers)
 			await adjustPaws({ userId: b.id, delta: 50, note: 'seed', actorId: admin.id });
 		const attempts = await Promise.allSettled(
-			buyers.map((b) =>
-				placeOrder(b, { itemId: item.id, variant: 'Pink', quantity: 1, address: '', notes: '' })
-			)
+			buyers.map((b) => placeOrder(b, { itemId: item.id, variant: 'Pink', quantity: 1, notes: '' }))
 		);
 		expect(attempts.filter((a) => a.status === 'fulfilled')).toHaveLength(2);
 		const [after] = await db.select().from(shopItems).where(eq(shopItems.id, item.id));
@@ -81,14 +78,14 @@ describe('shop', () => {
 	it('refuses orders it can not afford, with the shortfall', async () => {
 		const { maker, item } = await setup(3);
 		await expect(
-			placeOrder(maker, { itemId: item.id, variant: 'Pink', quantity: 1, address: '', notes: '' })
+			placeOrder(maker, { itemId: item.id, variant: 'Pink', quantity: 1, notes: '' })
 		).rejects.toThrow(/2 more paws/);
 	});
 
 	it('refuses unlisted variants and ineligible makers', async () => {
 		const { maker, item } = await setup(20);
 		await expect(
-			placeOrder(maker, { itemId: item.id, variant: 'Gold', quantity: 1, address: '', notes: '' })
+			placeOrder(maker, { itemId: item.id, variant: 'Gold', quantity: 1, notes: '' })
 		).rejects.toBeInstanceOf(ShopError);
 		const adult = await makeUser({
 			address,
@@ -96,7 +93,7 @@ describe('shop', () => {
 			verificationStatus: 'verified_but_over_18'
 		});
 		await expect(
-			placeOrder(adult, { itemId: item.id, variant: 'Pink', quantity: 1, address: '', notes: '' })
+			placeOrder(adult, { itemId: item.id, variant: 'Pink', quantity: 1, notes: '' })
 		).rejects.toThrow(/18 or under/);
 	});
 
@@ -106,7 +103,6 @@ describe('shop', () => {
 			itemId: item.id,
 			variant: 'Pink',
 			quantity: 1,
-			address: '',
 			notes: ''
 		});
 		const results = await Promise.allSettled([
@@ -127,7 +123,6 @@ describe('shop', () => {
 			itemId: item.id,
 			variant: 'Pink',
 			quantity: 1,
-			address: '',
 			notes: ''
 		});
 		await expect(cancelOwnOrder(other, order.id)).rejects.toThrow(/not found/);
@@ -139,7 +134,6 @@ describe('shop', () => {
 			itemId: item.id,
 			variant: 'Pink',
 			quantity: 1,
-			address: '',
 			notes: ''
 		});
 		await Promise.allSettled([

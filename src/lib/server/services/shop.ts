@@ -68,7 +68,6 @@ export const orderInput = z.object({
 	itemId: z.string().min(1).max(100),
 	variant: text(60),
 	quantity: z.coerce.number().int().min(1).max(10).default(1),
-	address: text(300),
 	notes: text(500)
 });
 
@@ -96,8 +95,12 @@ export async function placeOrder(user: User, input: z.infer<typeof orderInput>) 
 		if (!variants.includes(variant)) throw new ShopError('Pick one of the listed variants.');
 
 		const [buyer] = await tx.select().from(users).where(eq(users.id, user.id));
-		const address = input.address || formatAddress(buyer?.address);
-		if (!address) throw new ShopError('Add a shipping address before ordering.');
+		// Always the address from Hack Club Auth; makers change it there, not here.
+		const address = formatAddress(buyer?.address);
+		if (!address)
+			throw new ShopError(
+				'Add a shipping address to your Hack Club account (auth.hackclub.com), then log in again.'
+			);
 
 		const total = item.price * input.quantity;
 		const balance = await balanceOf(tx, user.id);

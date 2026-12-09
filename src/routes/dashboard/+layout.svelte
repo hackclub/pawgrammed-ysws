@@ -6,7 +6,6 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
-	import { textOr } from '#lib/forms.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -94,8 +93,6 @@
 			void goto(url, { replace: true, shallow: true });
 		}
 	}
-
-	let settingsMessage = $state<{ ok: boolean; text: string } | null>(null);
 
 	const HACKATIME_MESSAGES: Record<string, string> = {
 		connected: 'Hackatime is connected.',
@@ -427,78 +424,26 @@
 		</div>
 	</div>
 
-	<form
-		class="form-group"
-		style="margin-top: 4px;"
-		method="POST"
-		action="/dashboard/settings?/address"
-		use:enhance={() =>
-			async ({ result, update }) => {
-				settingsMessage =
-					result.type === 'success'
-						? { ok: true, text: 'Address saved.' }
-						: {
-								ok: false,
-								text:
-									result.type === 'failure'
-										? textOr(result.data?.message, 'Could not save.')
-										: 'Could not save.'
-							};
-				await update({ reset: false });
-			}}
-	>
+	<div class="form-group">
+		<span class="form-label">Shipping address</span>
 		<div
-			style="background: #fff4ea; border: 2px solid #211d1b; border-radius: 16px; padding: 14px 16px;"
+			style="white-space: pre-line; background: #f7f0e7; border: 2px solid #d8c6b5; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: #5a4e46; line-height: 1.4;"
 		>
-			<div
-				style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 11.5px; letter-spacing: 0.8px; text-transform: uppercase; color: #211d1b; margin-bottom: 3px;"
-			>
-				Where grants go
-			</div>
-			<div style="font-size: 12px; color: #7a6e66; line-height: 1.35; margin-bottom: 12px;">
-				Fill this in once and checkout is one click. Only organizers packing your grant can see it.
-			</div>
-			<div style="display: flex; flex-direction: column; gap: 10px;">
-				{#each [['name', 'Name for the parcel', 'Full name'], ['line1', 'Address', 'street and number'], ['line2', 'Address line 2', 'flat, building, optional']] as [field, label, placeholder] (field)}
-					<div>
-						<label for="addr-{field}" class="mini-label">{label}</label>
-						<input
-							id="addr-{field}"
-							name={field}
-							class="form-control"
-							{placeholder}
-							value={viewer.address?.[field as 'name'] ?? ''}
-							autocomplete="off"
-						/>
-					</div>
-				{/each}
-				<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
-					{#each [['city', 'City'], ['state', 'State or province'], ['postalCode', 'Postcode'], ['country', 'Country']] as [field, label] (field)}
-						<div>
-							<label for="addr-{field}" class="mini-label">{label}</label>
-							<input
-								id="addr-{field}"
-								name={field}
-								class="form-control"
-								value={viewer.address?.[field as 'city'] ?? ''}
-								autocomplete="off"
-							/>
-						</div>
-					{/each}
-				</div>
-				<div style="margin-top: 4px; display: flex; align-items: center; gap: 10px;">
-					<button type="submit" class="btn btn-primary">Save Address</button>
-					{#if settingsMessage}<span
-							role="status"
-							style:color={settingsMessage.ok ? '#1e592f' : '#a33'}
-							style="font-size: 12px; font-weight: 600;"
-						>
-							{settingsMessage.text}
-						</span>{/if}
-				</div>
-			</div>
+			{viewer.shippingAddress || 'No address on your Hack Club account yet.'}
 		</div>
-	</form>
+		<div style="font-size: 11.5px; color: #7a6e66; line-height: 1.4; margin-top: 3px;">
+			This comes from your Hack Club account, and prizes ship here. To use a different address,
+			update it in Hack Club Auth, then log in to Pawgrammed again.
+			<a
+				href="https://auth.hackclub.com/"
+				target="_blank"
+				rel="noopener"
+				style="color: #ec3750; font-weight: 700; text-decoration: underline;"
+			>
+				open Hack Club account
+			</a>
+		</div>
+	</div>
 
 	<div class="form-group">
 		<span class="form-label">Hackatime</span>
@@ -590,15 +535,6 @@
 		border: none;
 		font: inherit;
 		text-align: left;
-	}
-	.mini-label {
-		font-size: 11px;
-		font-weight: 700;
-		letter-spacing: 0.5px;
-		text-transform: uppercase;
-		color: #4f4742;
-		display: block;
-		margin-bottom: 4px;
 	}
 	.form-label {
 		display: block;

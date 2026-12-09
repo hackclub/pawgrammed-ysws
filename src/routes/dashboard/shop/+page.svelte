@@ -23,7 +23,6 @@
 	let item = $state<ShopItemView | null>(null);
 	let variant = $state('');
 	let quantity = $state(1);
-	let address = $state('');
 	let notes = $state('');
 	let busy = $state(false);
 	let message = $state<{ ok: boolean; text: string } | null>(null);
@@ -41,7 +40,6 @@
 		item = it;
 		variant = it.variants[0] ?? 'Default';
 		quantity = 1;
-		address = viewer.shippingAddress;
 		notes = '';
 		message = null;
 		open = true;
@@ -53,10 +51,10 @@
 	}
 
 	function submitOrder({ cancel }: { cancel: () => void }) {
-		if (!address.trim()) {
+		if (!viewer.shippingAddress) {
 			message = {
 				ok: false,
-				text: 'Please add a shipping address so our fulfilment team can send your gear!'
+				text: 'Add a shipping address to your Hack Club account (auth.hackclub.com), then log in again.'
 			};
 			cancel();
 			return;
@@ -262,7 +260,7 @@
 					</div>
 
 					<div class="shop-option-row">
-						<label class="shop-option-label" for="shop-address">
+						<span class="shop-option-label" id="shop-address-label">
 							<svg
 								class="shop-field-icon"
 								viewBox="0 0 24 24"
@@ -281,23 +279,16 @@
 								<circle cx="12" cy="10" r="3" />
 							</svg>
 							Shipping Address
-						</label>
-						<textarea
-							id="shop-address"
-							name="address"
-							class="shop-option-textarea"
-							maxlength="300"
-							placeholder="Full street address, city, state/province, postal code, country"
-							bind:value={address}></textarea>
-						<a
-							href={resolve('/dashboard/shop?settings=1')}
-							onclick={() => (open = false)}
-							style="font-size: 11px; color: #8c6b4e; text-decoration: underline; margin-top: 2px;"
-						>
-							{viewer.shippingAddress
-								? 'Change your saved address'
-								: 'Save an address to your account'}
-						</a>
+						</span>
+						<div id="shop-address" class="shop-option-textarea shop-address-readonly">
+							{viewer.shippingAddress || 'No address on your Hack Club account yet.'}
+						</div>
+						<p class="shop-address-help">
+							From your Hack Club account. To ship somewhere else, update your address in
+							<a href="https://auth.hackclub.com/" target="_blank" rel="noopener">
+								Hack Club Auth
+							</a>, then log in to Pawgrammed again.
+						</p>
 					</div>
 
 					<div class="shop-option-row" style="border-bottom: none;">

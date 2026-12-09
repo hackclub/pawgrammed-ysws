@@ -1224,6 +1224,30 @@ svg.nav-icon {
 	min-height: 52px;
 }
 
+/* The shipping address comes from Hack Club Auth, so the shop shows it rather than asking. */
+.shop-address-readonly {
+	resize: none;
+	min-height: 0;
+	white-space: pre-line;
+	line-height: 1.4;
+	background-color: #f7f0e7;
+	border-color: #d8c6b5;
+	color: #5a4e46;
+}
+
+.shop-address-help {
+	margin: 3px 0 0;
+	font-size: 11px;
+	line-height: 1.4;
+	color: #8c6b4e;
+}
+
+.shop-address-help a {
+	color: inherit;
+	font-weight: 700;
+	text-decoration: underline;
+}
+
 .shop-option-select:focus,
 .shop-option-textarea:focus {
 	background-color: #ffffff;
