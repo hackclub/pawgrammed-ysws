@@ -67,6 +67,18 @@
 		[...makerNav, ...adminNav].filter((n) => isActive(n.href)).at(-1)?.heading ?? 'Home'
 	);
 
+	// Labels for the icon-only sidebar (same query as the rail rules in dashboard.css). Drawn
+	// outside the sidebar so it can scroll on short windows without clipping them.
+	const RAIL_QUERY = '(min-width: 821px) and (max-aspect-ratio: 17 / 10)';
+	let railTip = $state<{ label: string; x: number; y: number } | null>(null);
+	function showRailTip(e: Event) {
+		if (!matchMedia(RAIL_QUERY).matches) return;
+		const a = e.currentTarget as HTMLElement;
+		const r = a.getBoundingClientRect();
+		railTip = { label: a.dataset.label ?? '', x: r.right + 14, y: r.top + r.height / 2 };
+	}
+	const hideRailTip = () => (railTip = null);
+
 	// Settings popup: opened from the profile pill, or with ?settings=1 (old links used #settings).
 	let settingsOpen = $state(false);
 	$effect(() => {
@@ -245,13 +257,18 @@
 
 <div class="dashboard-viewport">
 	<aside class="dashboard-sidebar">
-		<nav class="sidebar-nav" aria-label="Dashboard">
+		<nav class="sidebar-nav" aria-label="Dashboard" onscroll={hideRailTip}>
 			{#each makerNav as item (item.href)}
 				<a
 					class="nav-item"
 					class:active={isActive(item.href)}
 					href={item.href}
 					data-label={item.label}
+					onmouseenter={showRailTip}
+					onmouseleave={hideRailTip}
+					onfocus={showRailTip}
+					onblur={hideRailTip}
+					onclick={hideRailTip}
 					aria-current={isActive(item.href) ? 'page' : undefined}
 				>
 					{@render icon(item.icon)}<span class="nav-label">{item.label}</span>
@@ -266,6 +283,11 @@
 							class:active={isActive(item.href)}
 							href={item.href}
 							data-label={item.label}
+							onmouseenter={showRailTip}
+							onmouseleave={hideRailTip}
+							onfocus={showRailTip}
+							onblur={hideRailTip}
+							onclick={hideRailTip}
 							aria-current={isActive(item.href) ? 'page' : undefined}
 						>
 							{@render icon(item.icon)}<span class="nav-label">{item.label}</span>
@@ -330,6 +352,12 @@
 		</main>
 	</div>
 </div>
+
+{#if railTip}
+	<div class="rail-tip" role="tooltip" style:left="{railTip.x}px" style:top="{railTip.y}px">
+		{railTip.label}
+	</div>
+{/if}
 
 <Modal open={settingsOpen} onclose={closeSettings} title="Account & Settings">
 	<div
