@@ -142,6 +142,12 @@ export async function toViewer(user: User): Promise<Viewer> {
 		verificationStatus: user.verificationStatus,
 		yswsEligible: user.yswsEligible,
 		eligibilityProblem: eligibilityProblem(user),
+		// Hack Club Auth only shares these with the birthdate/address scopes, so people who last
+		// logged in before those were added need to log in again. Airtable records wait for both.
+		missingHcaDetails: [
+			...(user.birthday ? [] : (['birthday'] as const)),
+			...(user.address ? [] : (['address'] as const))
+		],
 		address: user.address,
 		shippingAddress: formatAddress(user.address),
 		hackatime: {

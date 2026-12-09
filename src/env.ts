@@ -58,8 +58,9 @@ export const variables = defineEnvVars({
 	},
 	HCA_SCOPE: {
 		description:
-			'Space-separated Hack Club Auth scopes. birthdate/address need an HQ Official app.',
-		schema: (value) => optional(value) ?? 'openid profile email slack_id verification_status'
+			'Space-separated Hack Club Auth scopes. birthdate/address need an HQ Official app (Pawgrammed has one).',
+		schema: (value) =>
+			optional(value) ?? 'openid profile email slack_id verification_status birthdate address'
 	},
 	HACKATIME_CLIENT_ID: { description: 'Hackatime OAuth client id.', schema: optional },
 	HACKATIME_CLIENT_SECRET: { description: 'Hackatime OAuth client secret.', schema: optional },

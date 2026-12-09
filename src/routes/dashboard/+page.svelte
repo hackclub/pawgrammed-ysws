@@ -5,6 +5,10 @@
 
 	let { data }: PageProps = $props();
 	const viewer = $derived(data.viewer);
+	const missing = $derived(viewer.missingHcaDetails);
+	const them = $derived(missing.length > 1 ? 'them' : 'it');
+	// A fresh login asks Hack Club Auth for the new birthdate/address scopes.
+	const relogin = `${resolve('/login')}?force=1&return_to=/dashboard`;
 	const progress = $derived(data.progress);
 
 	type Step = {
@@ -135,6 +139,18 @@
 						<p class="step-subtext eligibility-note">
 							Heads up: {viewer.eligibilityProblem} You can keep building, but you can't ship until this
 							is sorted.
+						</p>
+					{/if}
+					{#if missing.length}
+						<p class="step-subtext eligibility-note">
+							Heads up: we still need your {missing.join(' and ')} from Hack Club Auth before your shipped
+							projects can be counted.
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- relogin is built with resolve() above -->
+							<a href={relogin}>Log in again</a> to share {them}. If
+							{missing.length > 1 ? "they're" : "it's"} still missing after that, add {them} at
+							<a href="https://auth.hackclub.com" target="_blank" rel="noopener">
+								auth.hackclub.com
+							</a>.
 						</p>
 					{/if}
 				{/if}
@@ -305,5 +321,11 @@
 		font-weight: 600;
 		font-size: 0.85em;
 		margin-top: 4px;
+	}
+
+	.eligibility-note a {
+		color: inherit;
+		text-decoration: underline;
+		font-weight: 700;
 	}
 </style>

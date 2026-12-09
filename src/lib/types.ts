@@ -28,6 +28,8 @@ export type Viewer = {
 	eligibilityProblem: string | null;
 	address: Address | null;
 	shippingAddress: string;
+	/** Details Hack Club Auth hasn't shared yet (needs a fresh login since the scopes were added). */
+	missingHcaDetails: ('birthday' | 'address')[];
 	hackatime: {
 		connected: boolean;
 		banned: boolean;
