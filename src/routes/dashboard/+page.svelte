@@ -3,6 +3,8 @@
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 
+	const HELP = 'https://hackclub.enterprise.slack.com/archives/C0C95C9D52B';
+
 	let { data }: PageProps = $props();
 	const viewer = $derived(data.viewer);
 	const missing = $derived(viewer.missingHcaDetails);
@@ -263,15 +265,12 @@
 				<span>Need any help?</span>
 			</div>
 			<div class="info-card-body">
-				Ask away at <strong>#pawgrammed</strong> on Slack! The costume isn't gonna fund itself.
+				Ask away at <strong>
+					<a href={HELP} target="_blank" rel="noopener">#pawgrammed-help</a>
+				</strong> on Slack! The costume isn't gonna fund itself.
 			</div>
 			<div style="margin-top: 4px;">
-				<a
-					href="https://hackclub.slack.com/"
-					target="_blank"
-					rel="noopener"
-					class="btn btn-secondary"
-				>
+				<a href={HELP} target="_blank" rel="noopener" class="btn btn-secondary">
 					Open Slack &rarr;
 				</a>
 			</div>
