@@ -1441,16 +1441,6 @@ svg.nav-icon {
 	flex-direction: column;
 	justify-content: space-between;
 	gap: 10px;
-	transition:
-		background-color 0.15s ease,
-		border-color 0.15s ease,
-		box-shadow 0.15s ease;
-}
-
-.project-card:hover {
-	background-color: #f3e6d3;
-	border-color: #bfa184;
-	box-shadow: 0 4px 12px rgba(33, 29, 27, 0.08);
 }
 
 .status-pill {
