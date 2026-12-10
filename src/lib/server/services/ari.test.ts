@@ -12,9 +12,9 @@ import {
 	signDelivery,
 	verifyDelivery
 } from '../integrations/ari';
-import { handleAriDelivery } from './ari';
+import { applyHeldApproval, handleAriDelivery } from './ari';
 import { balanceOf } from './paws';
-import { deleteProject, reviewProject, submitProject } from './projects';
+import { deleteProject, reviewProject, sendToAri, submitProject } from './projects';
 
 vi.mock('$app/env/private', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
@@ -193,7 +193,7 @@ describe('Ari reviews', () => {
 			}
 		).fields;
 		expect(fields['Justification - Deflation Justification']).toBe(
-			'Logged 3h on Hackatime; approved 2.5h in Ari.\nCut from 3h to 2.5h: idle time.'
+			'Cut from 3h to 2.5h: idle time.'
 		);
 		expect(fields['Justification - Specific Technical Features']).toBe('Slack bot with caching');
 		const notes = await db.select().from(projectEvents).where(eq(projectEvents.type, 'note'));
@@ -251,24 +251,86 @@ describe('Ari reviews', () => {
 		expect(row).toMatchObject({ deliveryId: 'd1', projectId: null, outcome: 'unknown_project' });
 	});
 
-	it('withdraws from Ari when an admin decides or the maker deletes', async () => {
+	it("refuses admin decisions while Ari reviews, and withdraws a deleted maker's ship", async () => {
 		const { admin, maker } = await seed();
 		const calls = services((path) =>
 			path.endsWith('/withdraw') ? Response.json({ status: 'withdrawn' }) : new Response(null)
 		);
-		await reviewProject(admin, 'p1', {
-			decision: 'changes_requested',
-			noteToMaker: 'Add a README',
-			internalNote: '',
-			duplicateJustification: ''
-		});
-		expect(calls.filter((c) => c.url.pathname === '/api/ingest/paw/withdraw')).toHaveLength(1);
+		await expect(
+			reviewProject(admin, 'p1', {
+				decision: 'approved',
+				approvedHours: 3,
+				noteToMaker: '',
+				internalNote: '',
+				duplicateJustification: ''
+			})
+		).rejects.toThrow(/reviewed in Ari/);
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row!.status).toBe('submitted');
 
-		await db
-			.update(projects)
-			.set({ status: 'submitted', ariShipId: 'ship_2' })
-			.where(eq(projects.id, 'p1'));
 		await deleteProject(maker, 'p1');
-		expect(calls.filter((c) => c.url.pathname === '/api/ingest/paw/withdraw')).toHaveLength(2);
+		expect(calls.filter((c) => c.url.pathname === '/api/ingest/paw/withdraw')).toHaveLength(1);
+	});
+
+	it('skips a retried delivery that Ari has since replaced', async () => {
+		const { maker } = await seed();
+		services((path) =>
+			path.endsWith('/status')
+				? Response.json({
+						id: 'ship_1',
+						external_id: 'p1',
+						phase: 'reviewed',
+						decision: 'rejected'
+					})
+				: new Response(null)
+		);
+		expect(await deliver('d1', approved())).toBe('stale');
+		expect(await deliver('d2', { event: 'review.requeued', external_id: 'p1' })).toBe('stale');
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row!.status).toBe('submitted');
+		expect(await balanceOf(db, maker.id)).toBe(0);
+	});
+
+	it('lets Ari retry a delivery that failed halfway', async () => {
+		await seed();
+		services();
+		await db.execute(`alter table project_events add constraint boom check (type <> 'approved')`);
+		await expect(deliver('d1', approved())).rejects.toThrow();
+		await db.execute(`alter table project_events drop constraint boom`);
+		expect(await deliver('d1', approved())).toBe('applied');
+	});
+
+	it('applies a held approval once the maker is eligible', async () => {
+		const { admin, maker } = await seed();
+		let verdict = 'verified_but_over_18';
+		mockFetch((url, init) => {
+			if (url.hostname === 'auth.hackclub.com') return Response.json({ result: verdict });
+			if (url.hostname === 'api.airtable.com' && init?.method === 'POST')
+				return Response.json({ id: 'recAAAAAAAAAAAAAA' });
+			if (url.hostname === 'ari.test') return new Response(null);
+			return undefined;
+		});
+		expect(await deliver('d1', approved())).toBe('held_ineligible');
+		await expect(applyHeldApproval(admin.id, 'p1')).rejects.toThrow(/still not eligible/);
+		verdict = 'verified_eligible';
+		expect(await applyHeldApproval(admin.id, 'p1')).toBe('applied');
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row).toMatchObject({ status: 'approved', approvedMinutes: 150 });
+		expect(await balanceOf(db, maker.id)).toBeGreaterThan(0);
+		await expect(applyHeldApproval(admin.id, 'p1')).rejects.toThrow(/no held/);
+	});
+
+	it('lets an admin resend a ship that never reached Ari', async () => {
+		const { admin, maker } = await seed();
+		await db.update(projects).set({ ariShipId: null }).where(eq(projects.id, 'p1'));
+		const calls = services(() => Response.json({ id: 'ship_5' }, { status: 202 }));
+		const [project] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		const [me] = await db.select().from(users).where(eq(users.id, maker.id));
+		const sent = await sendToAri(project!, me!, 'draft', admin.id);
+		expect(sent).toMatchObject({ ok: true, project: { ariShipId: 'ship_5' } });
+		expect(calls.find((c) => c.url.hostname === 'ari.test')!.body).toMatchObject({
+			external_id: 'p1',
+			evidence: ['commits', 'elapsed', 'devlog']
+		});
 	});
 });

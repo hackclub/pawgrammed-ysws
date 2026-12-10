@@ -50,6 +50,7 @@ export type AriShip = {
 	thumbnail_url: string;
 	hackatime_projects: string[];
 	track: 'software';
+	evidence: string[];
 	meta?: Record<string, string>;
 	is_update?: boolean;
 	update_message?: string;
@@ -114,6 +115,33 @@ export async function withdrawShip(cfg: AriConfig, externalId: string): Promise<
 		console.error('[ari] withdraw request failed:', err);
 	}
 	return 'unavailable';
+}
+
+export type AriStatus = { phase: string | null; decision: string | null };
+
+/** Where Ari has the latest ship for a project. Null when Ari can't be asked right now. */
+export async function fetchShipStatus(
+	cfg: AriConfig,
+	externalId: string
+): Promise<AriStatus | null> {
+	try {
+		const url = new URL(`${cfg.baseUrl}/api/ingest/${encodeURIComponent(cfg.programId)}/status`);
+		url.searchParams.set('external_id', externalId);
+		const res = await fetchWithTimeout(
+			url,
+			{ headers: { Authorization: `Bearer ${cfg.ingestSecret}` } },
+			5_000
+		);
+		if (!res.ok) return null;
+		const body = await readJson<{ phase?: unknown; decision?: unknown }>(res);
+		if (!body) return null;
+		return {
+			phase: typeof body.phase === 'string' ? body.phase : null,
+			decision: typeof body.decision === 'string' ? body.decision : null
+		};
+	} catch {
+		return null;
+	}
 }
 
 export const DELIVERY_TOLERANCE_SECONDS = 300;

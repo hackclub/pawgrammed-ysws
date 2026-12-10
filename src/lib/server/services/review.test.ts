@@ -260,7 +260,7 @@ describe('buildPayload', () => {
 	it('explains a cut in the Deflation Justification, with the reviewer reason', () => {
 		const plain = buildPayload(project, maker, { startDate: '2026-12-15', otherProjects: [] });
 		expect(plain.fields['Justification - Deflation Justification']).toBe(
-			'Logged 3h on Hackatime; approved 2.5h in Pawgrammed.'
+			'Deflated from 3 hours to 2.5 hours.'
 		);
 		const reasoned = buildPayload(
 			{
@@ -271,13 +271,20 @@ describe('buildPayload', () => {
 			{ startDate: '2026-12-15', otherProjects: [] }
 		);
 		expect(reasoned.fields['Justification - Deflation Justification']).toBe(
-			'Logged 3h on Hackatime; approved 2.5h in Pawgrammed.\nHalf an hour was setup.'
+			'Deflated from 3 hours to 2.5 hours. Half an hour was setup.'
 		);
 		const full = buildPayload({ ...project, approvedMinutes: 180 }, maker, {
 			startDate: '2026-12-15',
 			otherProjects: []
 		});
 		expect(full.fields).not.toHaveProperty('Justification - Deflation Justification');
+		// Ari counts over its own window, so a gap with no reviewer reason is not called a cut.
+		const ariNoCut = buildPayload(
+			{ ...project, reviewJustification: { source: 'ari', technicalFeatures: 'Bot' } },
+			maker,
+			{ startDate: '2026-12-15', otherProjects: [] }
+		);
+		expect(ariNoCut.fields).not.toHaveProperty('Justification - Deflation Justification');
 	});
 
 	it("uses Ari's justification for the hours fields", () => {
@@ -300,8 +307,7 @@ describe('buildPayload', () => {
 			'Justification - Hackatime Project Name(s) + Date Range(s)': 'paw-bot 12/15/2026-12/22/2026',
 			'Justification - Lapse Links, comma-separated': 'https://lapse.hackclub.com/t/1',
 			'Justification - Specific Technical Features': 'Slack bot with a cat-facts cache',
-			'Justification - Deflation Justification':
-				'Logged 3h on Hackatime; approved 2.5h in Ari.\nCut from 3h to 2.5h: idle time.',
+			'Justification - Deflation Justification': 'Cut from 3h to 2.5h: idle time.',
 			'Justification - Additional Justification': 'Approved in Ari for 2.5h.'
 		});
 	});

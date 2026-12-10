@@ -86,6 +86,26 @@
 				})
 			: '—';
 
+	// The Ari actions (send to Ari, apply a held approval): same busy/message handling as reviews.
+	function onAction() {
+		busy = true;
+		message = null;
+		return async ({ result }: { result: Parameters<typeof applyAction>[0] }) => {
+			busy = false;
+			if (result.type === 'success') {
+				await invalidateAll();
+				message = { ok: true, text: String((result.data?.done as string | undefined) ?? 'Done.') };
+			} else if (result.type === 'failure') {
+				message = {
+					ok: false,
+					text: String((result.data?.message as string | undefined) ?? 'That did not work.')
+				};
+			} else {
+				await applyAction(result);
+			}
+		};
+	}
+
 	function onReview({ submitter, cancel }: { submitter: HTMLElement | null; cancel: () => void }) {
 		const decision = (submitter as HTMLButtonElement | null)?.value;
 		if (decision !== 'approved' && !noteToMaker.trim()) {
@@ -363,210 +383,202 @@
 			</section>
 
 			<section class="card">
-				<h3 class="card-title">Your review</h3>
-				{#if data.isOwnProject}
-					<div class="check bad">
-						This is your own project. You can not review your own project; ask another organizer.
-					</div>
-				{:else if p.status === 'draft'}
+				{#if data.ari.enabled}
+					<h3 class="card-title">Review (in Ari)</h3>
 					<div class="check wait">
-						This project has not been shipped yet, so it can't be reviewed.
+						Projects are reviewed in Ari. This page shows the result; decisions can't be made here.
 					</div>
-				{/if}
-				{#if data.ari.inQueue}
-					<div class="check wait">
-						Waiting in Ari's review queue. Deciding here takes it out of Ari, and this decision is
-						the one that counts.
-					</div>
-				{:else if data.ari.enabled && p.status === 'submitted'}
-					<div class="check wait">
-						Reviews happen in Ari, but this ship isn't in Ari's queue. Review it here.
-					</div>
-				{/if}
-				{#if data.justification}
-					<div class="check wait justification">
-						<strong>
-							{data.justification.source === 'ari' ? "Ari reviewer's write-up" : 'Hours write-up'}
-						</strong>
-						{#if data.justification.technicalFeatures}
-							<p><b>Technical features:</b> {data.justification.technicalFeatures}</p>
+					<div
+						class="check"
+						class:good={p.status === 'approved'}
+						class:bad={p.status === 'rejected'}
+					>
+						<strong>{STATUS_LABEL[p.status]}</strong>
+						{#if p.status === 'submitted'}
+							{#if data.ari.inQueue}
+								· in Ari{data.ari.phase ? `: ${data.ari.phase.replace(/_/g, ' ')}` : ''}
+							{:else}
+								· not in Ari's queue
+							{/if}
 						{/if}
-						{#if data.justification.deflationReason}
-							<p><b>Why hours were cut:</b> {data.justification.deflationReason}</p>
+						{#if p.status === 'approved'}
+							· {p.hoursApproved}h approved ({p.hoursLogged}h logged) · {p.paws} paws
 						{/if}
-						{#if data.justification.hackatimeProjects}
-							<p><b>Hackatime:</b> {data.justification.hackatimeProjects}</p>
-						{/if}
-						{#if data.justification.lapseLinks}
-							<p><b>Timelapses:</b> {data.justification.lapseLinks}</p>
-						{/if}
+						{#if data.reviewerName}<br />Reviewer: {data.reviewerName}{/if}
+						{#if p.noteToMaker}<br />Note to maker: {p.noteToMaker}{/if}
 					</div>
-				{/if}
-				{#if p.status === 'approved' || p.status === 'rejected' || p.status === 'changes_requested'}
-					<div class="check wait">
-						Already decided ({STATUS_LABEL[p.status]}). Submitting again replaces the decision and
-						adjusts paws to match.
-					</div>
-				{/if}
-				<form method="POST" action="?/review" use:enhance={onReview}>
-					<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-						<div class="form-group">
-							<label for="reviewApprovedHours">Approved Hours</label>
-							<input
-								type="number"
-								id="reviewApprovedHours"
-								name="approvedHours"
-								class="form-control"
-								step="0.1"
-								min="0.5"
-								max="1000"
-								bind:value={hours}
-							/>
-						</div>
-						<div class="form-group">
-							<span class="label">Paws to Award</span>
-							<div class="paws-box">
-								<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
-								{pawsPreview} paws
-							</div>
-						</div>
-					</div>
-					<p style="font-size: 11px; color: #7a6e66; margin: -4px 0 6px;">
-						{p.hoursLogged}h logged &times; {data.rates.multiplier} multiplier, capped at {data
-							.rates.cap} per project. Only used when approving.
-					</p>
-
-					{#if deflating}
-						<div class="form-group dup-field">
-							<label for="reviewDeflation">
-								Why fewer hours than logged? (required to approve; goes to Airtable)
-							</label>
-							<textarea
-								id="reviewDeflation"
-								name="deflationReason"
-								class="form-control"
-								rows="2"
-								placeholder="e.g. 2h of the logged time was on an unrelated project"
-								bind:value={deflationReason}></textarea>
+					{#if data.justification}
+						<div class="check wait justification">
+							<strong>
+								{data.justification.source === 'ari' ? "Ari reviewer's write-up" : 'Hours write-up'}
+							</strong>
+							{#if data.justification.technicalFeatures}
+								<p><b>Technical features:</b> {data.justification.technicalFeatures}</p>
+							{/if}
+							{#if data.justification.deflationReason}
+								<p><b>Why hours were cut:</b> {data.justification.deflationReason}</p>
+							{/if}
+							{#if data.justification.hackatimeProjects}
+								<p><b>Hackatime:</b> {data.justification.hackatimeProjects}</p>
+							{/if}
+							{#if data.justification.lapseLinks}
+								<p><b>Timelapses:</b> {data.justification.lapseLinks}</p>
+							{/if}
 						</div>
 					{/if}
-
-					{#if dup.status === 'found'}
-						<div class="form-group dup-field">
-							<label for="reviewDupJustification">
-								Duplicate justification (required before it goes to Airtable)
-							</label>
-							<textarea
-								id="reviewDupJustification"
-								name="duplicateJustification"
-								class="form-control"
-								rows="3"
-								placeholder="What was built after the earlier grant, and why these hours are new"
-								value={data.duplicateJustification}></textarea>
-						</div>
+					{#if data.ari.held}
+						<form method="POST" action="?/applyHeld" use:enhance={onAction}>
+							<p class="hint">
+								Ari approved this, but the maker wasn't eligible then. Once that's fixed, apply it.
+							</p>
+							<button class="btn btn-primary" type="submit" disabled={busy}>
+								Apply Ari's approval
+							</button>
+						</form>
 					{/if}
-
-					<div class="form-group">
-						<label for="reviewNoteToMaker">Feedback / Note to Maker</label>
-						<textarea
-							id="reviewNoteToMaker"
-							name="noteToMaker"
-							class="form-control"
-							rows="3"
-							placeholder="Praise great code, highlight cool features, or detail needed changes..."
-							bind:value={noteToMaker}></textarea>
-						<span style="font-size: 11px; color: #7a6e66;">
-							Required when requesting changes or rejecting. The maker sees this.
-						</span>
-					</div>
-
-					<div class="form-group">
-						<label for="reviewInternalNote">Internal note (admins only)</label>
-						<textarea
-							id="reviewInternalNote"
-							name="internalNote"
-							class="form-control"
-							rows="2"
-							placeholder="Anything other reviewers should know. Never shown to the maker."
-							bind:value={internalNote}></textarea>
-					</div>
-
-					{#if dup.status !== 'found'}
-						<details style="margin-bottom: 8px;">
-							<summary style="font-size: 12px;">Duplicate justification</summary>
-							<textarea
-								name="duplicateJustification"
-								class="form-control"
-								rows="2"
-								aria-label="Duplicate justification"
-								placeholder="Only needed if this project was paid out by another program"
-								value={data.duplicateJustification}></textarea>
-						</details>
+					{#if p.status === 'submitted' && !data.ari.inQueue}
+						<form method="POST" action="?/sendToAri" use:enhance={onAction}>
+							<p class="hint">This ship never reached Ari (Ari was down or not set up yet).</p>
+							<button class="btn btn-primary" type="submit" disabled={busy}>Send to Ari</button>
+						</form>
 					{/if}
-
 					{#if message}
 						<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
 					{/if}
+				{:else}
+					<h3 class="card-title">Your review</h3>
+					{#if data.isOwnProject}
+						<div class="check bad">
+							This is your own project. You can not review your own project; ask another organizer.
+						</div>
+					{:else if p.status === 'draft'}
+						<div class="check wait">
+							This project has not been shipped yet, so it can't be reviewed.
+						</div>
+					{/if}
+					{#if p.status === 'approved' || p.status === 'rejected' || p.status === 'changes_requested'}
+						<div class="check wait">
+							Already decided ({STATUS_LABEL[p.status]}). Submitting again replaces the decision and
+							adjusts paws to match.
+						</div>
+					{/if}
+					<form method="POST" action="?/review" use:enhance={onReview}>
+						<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+							<div class="form-group">
+								<label for="reviewApprovedHours">Approved Hours</label>
+								<input
+									type="number"
+									id="reviewApprovedHours"
+									name="approvedHours"
+									class="form-control"
+									step="0.1"
+									min="0.5"
+									max="1000"
+									bind:value={hours}
+								/>
+							</div>
+							<div class="form-group">
+								<span class="label">Paws to Award</span>
+								<div class="paws-box">
+									<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
+									{pawsPreview} paws
+								</div>
+							</div>
+						</div>
+						<p style="font-size: 11px; color: #7a6e66; margin: -4px 0 6px;">
+							{p.hoursLogged}h logged &times; {data.rates.multiplier} multiplier, capped at {data
+								.rates.cap} per project. Only used when approving.
+						</p>
 
-					<div class="actions">
-						<button
-							class="btn btn-secondary"
-							type="submit"
-							name="decision"
-							value="rejected"
-							style="color: #a33;"
-							title="Final: the maker can't resubmit this project. Use Request Changes for fixable work."
-							disabled={busy || data.isOwnProject || p.status === 'draft'}
-							onclick={(e) => {
-								if (
-									!confirm(
-										"Reject for good? The maker won't be able to resubmit this project. Use Request Changes if it can be fixed."
-									)
-								)
-									e.preventDefault();
-							}}
-						>
-							<svg
-								width="12"
-								height="12"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.5"
-								aria-hidden="true"
-							>
-								<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-							</svg>
-							Reject
-						</button>
-						<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+						{#if deflating}
+							<div class="form-group dup-field">
+								<label for="reviewDeflation">
+									Why fewer hours than logged? (required to approve; goes to Airtable)
+								</label>
+								<textarea
+									id="reviewDeflation"
+									name="deflationReason"
+									class="form-control"
+									rows="2"
+									placeholder="e.g. 2h of the logged time was on an unrelated project"
+									bind:value={deflationReason}></textarea>
+							</div>
+						{/if}
+
+						{#if dup.status === 'found'}
+							<div class="form-group dup-field">
+								<label for="reviewDupJustification">
+									Duplicate justification (required before it goes to Airtable)
+								</label>
+								<textarea
+									id="reviewDupJustification"
+									name="duplicateJustification"
+									class="form-control"
+									rows="3"
+									placeholder="What was built after the earlier grant, and why these hours are new"
+									value={data.duplicateJustification}></textarea>
+							</div>
+						{/if}
+
+						<div class="form-group">
+							<label for="reviewNoteToMaker">Feedback / Note to Maker</label>
+							<textarea
+								id="reviewNoteToMaker"
+								name="noteToMaker"
+								class="form-control"
+								rows="3"
+								placeholder="Praise great code, highlight cool features, or detail needed changes..."
+								bind:value={noteToMaker}></textarea>
+							<span style="font-size: 11px; color: #7a6e66;">
+								Required when requesting changes or rejecting. The maker sees this.
+							</span>
+						</div>
+
+						<div class="form-group">
+							<label for="reviewInternalNote">Internal note (admins only)</label>
+							<textarea
+								id="reviewInternalNote"
+								name="internalNote"
+								class="form-control"
+								rows="2"
+								placeholder="Anything other reviewers should know. Never shown to the maker."
+								bind:value={internalNote}></textarea>
+						</div>
+
+						{#if dup.status !== 'found'}
+							<details style="margin-bottom: 8px;">
+								<summary style="font-size: 12px;">Duplicate justification</summary>
+								<textarea
+									name="duplicateJustification"
+									class="form-control"
+									rows="2"
+									aria-label="Duplicate justification"
+									placeholder="Only needed if this project was paid out by another program"
+									value={data.duplicateJustification}></textarea>
+							</details>
+						{/if}
+
+						{#if message}
+							<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
+						{/if}
+
+						<div class="actions">
 							<button
 								class="btn btn-secondary"
 								type="submit"
 								name="decision"
-								value="changes_requested"
+								value="rejected"
+								style="color: #a33;"
+								title="Final: the maker can't resubmit this project. Use Request Changes for fixable work."
 								disabled={busy || data.isOwnProject || p.status === 'draft'}
-							>
-								<svg
-									width="12"
-									height="12"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									aria-hidden="true"
-								>
-									<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-								</svg>
-								Request Changes
-							</button>
-							<button
-								class="btn btn-primary"
-								type="submit"
-								name="decision"
-								value="approved"
-								style="background-color: #2f8546; color: white;"
-								disabled={busy || data.isOwnProject || p.status === 'draft'}
+								onclick={(e) => {
+									if (
+										!confirm(
+											"Reject for good? The maker won't be able to resubmit this project. Use Request Changes if it can be fixed."
+										)
+									)
+										e.preventDefault();
+								}}
 							>
 								<svg
 									width="12"
@@ -577,13 +589,56 @@
 									stroke-width="2.5"
 									aria-hidden="true"
 								>
-									<polyline points="20 6 9 17 4 12" />
+									<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
 								</svg>
-								Approve &amp; Award Paws
+								Reject
 							</button>
+							<div style="display: flex; gap: 8px; flex-wrap: wrap;">
+								<button
+									class="btn btn-secondary"
+									type="submit"
+									name="decision"
+									value="changes_requested"
+									disabled={busy || data.isOwnProject || p.status === 'draft'}
+								>
+									<svg
+										width="12"
+										height="12"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										aria-hidden="true"
+									>
+										<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+									</svg>
+									Request Changes
+								</button>
+								<button
+									class="btn btn-primary"
+									type="submit"
+									name="decision"
+									value="approved"
+									style="background-color: #2f8546; color: white;"
+									disabled={busy || data.isOwnProject || p.status === 'draft'}
+								>
+									<svg
+										width="12"
+										height="12"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2.5"
+										aria-hidden="true"
+									>
+										<polyline points="20 6 9 17 4 12" />
+									</svg>
+									Approve &amp; Award Paws
+								</button>
+							</div>
 						</div>
-					</div>
-				</form>
+					</form>
+				{/if}
 			</section>
 		</div>
 	</div>
@@ -691,6 +746,11 @@
 		color: #1e592f;
 	}
 	.tone.wait,
+	.hint {
+		font-size: 12px;
+		color: #7a6e66;
+		margin: 10px 0 6px;
+	}
 	.justification p {
 		margin: 4px 0 0;
 		white-space: pre-line;

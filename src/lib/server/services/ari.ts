@@ -1,9 +1,15 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { ariDeliveries, projects, users } from '../db/schema';
-import { approvedMinutesFrom, justificationFrom, type AriDelivery } from '../integrations/ari';
+import {
+	approvedMinutesFrom,
+	ariConfig,
+	fetchShipStatus,
+	justificationFrom,
+	type AriDelivery
+} from '../integrations/ari';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
-import { applyDecision, logEvent, reopenForReview, type Decision } from './projects';
+import { applyDecision, logEvent, ProjectError, reopenForReview, type Decision } from './projects';
 
 const DECISIONS: Record<string, Decision> = {
 	'review.approved': 'approved',
@@ -23,6 +29,7 @@ export type DeliveryOutcome =
 	| 'applied'
 	| 'reopened'
 	| 'held_ineligible'
+	| 'stale'
 	| 'ignored'
 	| 'logged';
 
@@ -48,7 +55,14 @@ export async function handleAriDelivery(
 		.returning({ deliveryId: ariDeliveries.deliveryId });
 	if (!fresh) return 'duplicate';
 
-	const outcome = project ? await apply(event, delivery, project) : 'unknown_project';
+	let outcome: DeliveryOutcome;
+	try {
+		outcome = project ? await apply(event, delivery, project) : 'unknown_project';
+	} catch (err) {
+		// Forget the delivery so Ari's retry is applied instead of skipped as a duplicate.
+		await db.delete(ariDeliveries).where(eq(ariDeliveries.deliveryId, deliveryId));
+		throw err;
+	}
 	if (outcome === 'unknown_project')
 		console.error(`[ari] delivery ${deliveryId} (${event}) names unknown project ${externalId}`);
 	await db.update(ariDeliveries).set({ outcome }).where(eq(ariDeliveries.deliveryId, deliveryId));
@@ -66,6 +80,7 @@ async function apply(
 	const decision = DECISIONS[event];
 	if (decision) {
 		if (project.status === 'draft') return 'ignored';
+		if (await isStale(project.id, decision)) return 'stale';
 		const reviewer = await reviewerFor(delivery);
 		const audit = delivery.review?.audit_note?.trim();
 		const note = delivery.review?.note_to_maker?.trim() || DEFAULT_NOTES[decision];
@@ -75,12 +90,12 @@ async function apply(
 			current = await refreshEligibility(maker);
 			const problem = eligibilityProblem(current);
 			if (problem) {
-				// Paws and the Airtable record wait for an admin, who can approve once it's sorted.
+				// Paws and the Airtable record wait until an admin applies it once this is sorted.
 				await logEvent(db, {
 					projectId: project.id,
 					actorId: reviewer,
 					type: 'ari_held',
-					message: `Ari approved this for ${approvedMinutesFrom(delivery) / 60}h, but the maker is not eligible yet: "${problem}". Approve it in Pawgrammed once that is fixed.`,
+					message: `Ari approved this for ${approvedMinutesFrom(delivery) / 60}h, but the maker is not eligible yet: "${problem}". Apply the held approval on this page once that is fixed.`,
 					internal: true
 				});
 				return 'held_ineligible';
@@ -104,6 +119,7 @@ async function apply(
 
 	if (event === 'review.reverted' || event === 'review.requeued') {
 		if (project.status === 'draft') return 'ignored';
+		if (await isStale(project.id, null)) return 'stale';
 		await reopenForReview(
 			project,
 			maker,
@@ -141,4 +157,76 @@ async function reviewerFor(delivery: AriDelivery) {
 		.where(sql`lower(${users.email}) = ${email}`)
 		.limit(1);
 	return row?.id ?? null;
+}
+
+const ARI_DECISION: Record<Decision, string> = {
+	approved: 'approved',
+	changes_requested: 'changes',
+	rejected: 'rejected'
+};
+
+/**
+ * Ari retries a delivery for hours, so an old one can arrive after a newer decision. Ask Ari what
+ * the ship's current state is and skip a delivery that no longer matches it. If Ari can't be
+ * asked, the delivery is applied, since it is signed and most likely current.
+ */
+async function isStale(projectId: string, decision: Decision | null) {
+	const cfg = ariConfig();
+	if (!cfg) return false;
+	const status = await fetchShipStatus(cfg, projectId);
+	if (!status) return false;
+	if (decision) return status.decision !== null && status.decision !== ARI_DECISION[decision];
+	// A rollback is out of date once the ship has been decided again.
+	return status.phase === 'reviewed' && status.decision !== null;
+}
+
+/**
+ * Applies an Ari approval that was held because the maker was not eligible at the time, once
+ * an admin has checked it is sorted. Only the latest Ari decision for the project counts.
+ */
+export async function applyHeldApproval(adminId: string, projectId: string) {
+	const latest = await latestDecisionDelivery(projectId);
+	if (!latest || latest.outcome !== 'held_ineligible')
+		throw new ProjectError('There is no held Ari approval for this project.');
+	const [project] = await db.select().from(projects).where(eq(projects.id, projectId));
+	if (!project) throw new ProjectError('Project not found.', 404);
+	const outcome = await apply(latest.event, latest.payload, project);
+	if (outcome === 'held_ineligible')
+		throw new ProjectError('The maker is still not eligible, so the approval stays on hold.');
+	await db
+		.update(ariDeliveries)
+		.set({ outcome: `${outcome}_after_hold` })
+		.where(eq(ariDeliveries.deliveryId, latest.deliveryId));
+	await logEvent(db, {
+		projectId,
+		actorId: adminId,
+		type: 'note',
+		message: `Applied the held Ari approval (${outcome}).`,
+		internal: true
+	});
+	return outcome;
+}
+
+/** The newest Ari delivery that decided or reopened this project. */
+async function latestDecisionDelivery(projectId: string) {
+	const [latest] = await db
+		.select()
+		.from(ariDeliveries)
+		.where(
+			and(
+				eq(ariDeliveries.projectId, projectId),
+				inArray(ariDeliveries.event, [
+					...Object.keys(DECISIONS),
+					'review.reverted',
+					'review.requeued'
+				])
+			)
+		)
+		.orderBy(desc(ariDeliveries.receivedAt))
+		.limit(1);
+	return latest ?? null;
+}
+
+export async function hasHeldApproval(projectId: string) {
+	return (await latestDecisionDelivery(projectId))?.outcome === 'held_ineligible';
 }

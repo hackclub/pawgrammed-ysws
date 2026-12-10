@@ -364,38 +364,55 @@ export async function submitProject(user: User, projectId: string) {
 	if (!ari) return shipped;
 
 	// Reviews happen in Ari: hand the ship over, or undo the ship if Ari can't take it.
-	const result = await sendShip(
-		ari,
-		ariShipFor(shipped, current, previous.status, config.startDate)
-	);
+	const sent = await sendToAri(shipped, current, previous.status, user.id);
+	if (sent.ok) return sent.project;
+	await db
+		.update(projects)
+		.set({ status: previous.status, submittedAt: previous.submittedAt })
+		.where(and(eq(projects.id, projectId), eq(projects.status, 'submitted')));
+	throw new ProjectError(sent.message, sent.status);
+}
+
+/**
+ * Sends a shipped project to Ari's queue and records the outcome on the project's timeline.
+ * Also used by admins to resend a ship that never reached Ari.
+ */
+export async function sendToAri(
+	project: Project,
+	maker: User,
+	previousStatus: Project['status'],
+	actorId: string
+): Promise<{ ok: true; project: Project } | { ok: false; message: string; status: number }> {
+	const ari = ariConfig();
+	if (!ari) return { ok: false, message: 'Ari is not set up.', status: 400 };
+	if (!maker.slackId)
+		return { ok: false, message: 'The maker has no Slack account linked.', status: 400 };
+	const { startDate } = await getEventConfig();
+	const result = await sendShip(ari, ariShipFor(project, maker, previousStatus, startDate));
 	if (result.status === 'queued' || result.status === 'already_queued') {
 		const ariShipId = result.status === 'queued' ? (result.id ?? project.id) : project.id;
 		const [row] = await db
 			.update(projects)
 			.set({ ariShipId })
-			.where(eq(projects.id, projectId))
+			.where(eq(projects.id, project.id))
 			.returning();
 		await logEvent(db, {
-			projectId,
-			actorId: user.id,
+			projectId: project.id,
+			actorId,
 			type: 'sent_to_ari',
 			message: result.status === 'queued' ? 'Sent to Ari for review.' : "Already in Ari's queue.",
 			internal: true
 		});
-		return row ?? shipped;
+		return { ok: true, project: row ?? project };
 	}
-	await db
-		.update(projects)
-		.set({ status: previous.status, submittedAt: previous.submittedAt })
-		.where(and(eq(projects.id, projectId), eq(projects.status, 'submitted')));
 	await logEvent(db, {
-		projectId,
-		actorId: user.id,
+		projectId: project.id,
+		actorId,
 		type: 'ship_failed',
 		message: result.message,
 		internal: true
 	});
-	throw new ProjectError(result.message, result.status === 'rejected' ? 400 : 503);
+	return { ok: false, message: result.message, status: result.status === 'rejected' ? 400 : 503 };
 }
 
 /** What Ari's reviewers see for a ship. */
@@ -421,6 +438,7 @@ export function ariShipFor(
 		thumbnail_url: absoluteUrl(project.screenshotUrl),
 		hackatime_projects: project.hackatimeProjects.slice(0, 50),
 		track: 'software',
+		evidence: ['commits', 'elapsed', 'devlog'],
 		meta: {
 			'Pawgrammed admin page': `${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`,
 			'Hackatime hours logged since the event started': String(
@@ -459,6 +477,8 @@ const loggedMinutes = (p: Pick<Project, 'secondsLogged'>) => Math.round(p.second
 
 /** An admin's decision on a project, made in Pawgrammed. Paws follow it through the ledger. */
 export async function reviewProject(admin: User, projectId: string, input: ReviewInput) {
+	if (ariConfig())
+		throw new ProjectError('Projects are reviewed in Ari, so decisions can not be made here.', 409);
 	const [existing] = await db.select().from(projects).where(eq(projects.id, projectId));
 	if (!existing) throw new ProjectError('Project not found.', 404);
 	if (existing.userId === admin.id)
@@ -493,9 +513,6 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			'You approved fewer hours than were logged. Say why in the deflation reason: it goes to Airtable as the Deflation Justification.'
 		);
 	}
-
-	// A decision here replaces Ari's review, so take the ship off Ari's queue first.
-	await withdrawFromAri(existing, admin.id);
 
 	return applyDecision({
 		project: existing,
@@ -643,25 +660,6 @@ export async function reopenForReview(project: Project, maker: User, reason: str
 	});
 	await revokeSubmission(project.id).catch((err) => console.error('Airtable revoke failed:', err));
 	return updated;
-}
-
-/** Takes a project off Ari's queue, if it is there. Never throws. */
-export async function withdrawFromAri(project: Project, actorId: string | null) {
-	const cfg = ariConfig();
-	if (!cfg || project.status !== 'submitted' || !project.ariShipId) return;
-	const result = await withdrawShip(cfg, project.id);
-	await logEvent(db, {
-		projectId: project.id,
-		actorId,
-		type: 'ari_withdrawn',
-		message:
-			result === 'unavailable'
-				? 'Could not reach Ari to withdraw this ship. Withdraw it in Ari by hand.'
-				: result === 'withdrawn'
-					? 'Withdrawn from the Ari queue.'
-					: 'Ari had no open ship for this project.',
-		internal: true
-	}).catch(() => {});
 }
 
 function decisionNotification(

@@ -133,18 +133,17 @@ export function buildPayload(
 	const logged = hoursOf(Math.round(project.secondsLogged / 60));
 	const hackatimeRanges = review?.hackatimeProjects || (tags ? `${tags} (${dateRange})` : '');
 	const features = review?.technicalFeatures || project.description;
-	// Fewer hours approved than logged: say so, with the reviewer's reason. Ari sends a reason
-	// whenever its reviewer cut hours, and admins have to give one (approvals before this have none).
+	// Ari counts time over its own window, so only its reviewer knows whether hours were cut: use
+	// its deflation reason as written (as 3am does). An admin review here compares with the
+	// logged time and must give a reason for a cut (as tty does).
 	const deflated =
 		project.approvedMinutes < Math.round(project.secondsLogged / 60) - DEFLATION_SLACK_MINUTES;
-	const deflation =
-		review?.deflationReason || deflated
-			? [
-					deflated ? `Logged ${logged}h on Hackatime; approved ${hours}h in ${reviewedIn}.` : '',
-					review?.deflationReason ?? ''
-				]
+	const deflation = viaAri
+		? (review?.deflationReason ?? '')
+		: deflated
+			? [`Deflated from ${logged} hours to ${hours} hours.`, review?.deflationReason ?? '']
 					.filter(Boolean)
-					.join('\n')
+					.join(' ')
 			: '';
 
 	set('Optional - Override Hours Spent', hours);

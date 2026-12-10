@@ -3,7 +3,8 @@ import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { projects, users } from '#lib/server/db/schema.ts';
-import { ariConfig } from '#lib/server/integrations/ari.ts';
+import { ariConfig, fetchShipStatus } from '#lib/server/integrations/ari.ts';
+import { applyHeldApproval, hasHeldApproval } from '#lib/server/services/ari.ts';
 import { findUnifiedDuplicates, type DuplicateCheck } from '#lib/server/integrations/unified.ts';
 import { toAdminMaker } from '#lib/server/services/admin-queries.ts';
 import { getEventConfig } from '#lib/server/services/config.ts';
@@ -13,6 +14,7 @@ import {
 	projectTimeline,
 	reviewInput,
 	reviewProject,
+	sendToAri,
 	toProjectView
 } from '#lib/server/services/projects.ts';
 import { previewPayload } from '#lib/server/services/submissions.ts';
@@ -31,6 +33,19 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		.where(eq(projects.id, params.id));
 	if (!row) error(404, 'Project not found');
 	const { project, maker } = row;
+
+	const ari = ariConfig();
+	const [reviewer] = project.reviewerId
+		? await db.select({ name: users.name }).from(users).where(eq(users.id, project.reviewerId))
+		: [];
+	const [ariStatus, held] = ari
+		? await Promise.all([
+				project.status === 'submitted' && project.ariShipId
+					? fetchShipStatus(ari, project.id)
+					: null,
+				hasHeldApproval(project.id)
+			])
+		: [null, false];
 
 	const hasLinks = checkable(project.repoUrl) || checkable(project.demoUrl);
 	const [duplicates, payload, timeline, config, paws] = await Promise.all([
@@ -51,9 +66,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		duplicateJustification: project.duplicateJustification,
 		justification: project.reviewJustification,
 		ari: {
-			enabled: Boolean(ariConfig()),
-			inQueue: project.status === 'submitted' && Boolean(project.ariShipId)
+			enabled: Boolean(ari),
+			inQueue: project.status === 'submitted' && Boolean(project.ariShipId),
+			phase: ariStatus?.phase ?? null,
+			held
 		},
+		reviewerName: reviewer?.name ?? '',
 		maker: {
 			...toAdminMaker(maker),
 			hackatimeHours: Math.round((maker.hackatimeSeconds / 3600) * 10) / 10
@@ -75,6 +93,29 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 };
 
 export const actions: Actions = {
+	sendToAri: async ({ locals, params }) => {
+		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
+		const [row] = await db
+			.select({ project: projects, maker: users })
+			.from(projects)
+			.innerJoin(users, eq(users.id, projects.userId))
+			.where(eq(projects.id, params.id));
+		if (!row) error(404, 'Project not found');
+		if (row.project.status !== 'submitted' || row.project.ariShipId)
+			return fail(409, { message: 'Only a shipped project that is not in Ari yet can be sent.' });
+		const sent = await sendToAri(row.project, row.maker, 'draft', locals.user.id);
+		return sent.ok ? { done: 'Sent to Ari.' } : fail(sent.status, { message: sent.message });
+	},
+	applyHeld: async ({ locals, params }) => {
+		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
+		try {
+			await applyHeldApproval(locals.user.id, params.id);
+			return { done: "Applied Ari's approval." };
+		} catch (err) {
+			if (err instanceof ProjectError) return fail(err.status, { message: err.message });
+			throw err;
+		}
+	},
 	review: async ({ request, locals, params }) => {
 		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
 		const form = formToObject(await request.formData());
