@@ -168,22 +168,20 @@
 						<img src="/images/gallery-plus.png" alt="" />
 					{/if}
 				</button>
-				<div
-					style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;"
-				>
-					<div
-						style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 18px; color: #211d1b; line-height: 1.25;"
-					>
-						{p.title}
+				<div class="card-body">
+					<div class="card-head">
+						<h3 class="card-title">{p.title}</h3>
+						<span class="card-status {st.cls}">
+							{p.status === 'approved' ? `Approved · ${p.paws} paws` : st.label}
+						</span>
 					</div>
-					<span class="status-pill {st.cls}">
-						{p.status === 'approved' ? `Approved (${p.paws} paws)` : st.label}
-					</span>
-				</div>
-				<p class="clamp">{p.description || 'No description yet.'}</p>
-				<div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: #7a6e66;">
-					<span class="chip">{p.hoursLogged.toFixed(1)}h logged</span>
-					{#each p.hackatimeProjects as tag (tag)}<span class="chip">{tag}</span>{/each}
+					<p class="clamp" class:muted={!p.description}>
+						{p.description || 'No description yet.'}
+					</p>
+					<div class="card-meta">
+						<span>{p.hoursLogged.toFixed(1)}h logged</span>
+						{#each p.hackatimeProjects as tag (tag)}<span>{tag}</span>{/each}
+					</div>
 				</div>
 				{#if p.noteToMaker && p.status !== 'draft'}
 					<div class="feedback"><strong>Review feedback:</strong> {p.noteToMaker}</div>
@@ -554,21 +552,87 @@
 		object-fit: contain;
 		opacity: 0.75;
 	}
-	.clamp {
-		font-size: 12.5px;
-		color: #6a5e56;
+	.card-body {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 4px 2px 0;
+	}
+	.card-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 12px;
+	}
+	.card-title {
+		font-family: 'Fredoka', sans-serif;
+		font-weight: 700;
+		font-size: 20px;
+		line-height: 1.2;
+		color: #211d1b;
 		margin: 0;
-		line-height: 1.4;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.card-status {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-family: 'Fredoka', sans-serif;
+		font-size: 13px;
+		font-weight: 600;
+		color: #8a7d72;
+		white-space: nowrap;
+	}
+	.card-status::before {
+		content: '';
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: currentColor;
+	}
+	.card-status.submitted {
+		color: #a06a00;
+	}
+	.card-status.approved {
+		color: #2f7a3e;
+	}
+	.card-status.changes_requested {
+		color: #5b3f8c;
+	}
+	.card-status.rejected {
+		color: #a3343c;
+	}
+	.clamp {
+		font-size: 13.5px;
+		color: #5e534b;
+		margin: 0;
+		line-height: 1.5;
 		display: -webkit-box;
 		line-clamp: 3;
 		-webkit-line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
 	}
-	.chip {
-		background: #f0e6dc;
-		padding: 2px 8px;
-		border-radius: 8px;
+	.clamp.muted {
+		color: #a39488;
+		font-style: italic;
+	}
+	.card-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 0;
+		margin-top: 4px;
+		font-size: 12.5px;
+		font-weight: 500;
+		color: #8a7d72;
+	}
+	.card-meta span + span::before {
+		content: '·';
+		margin: 0 8px;
+		color: #c4b4a6;
 	}
 	.feedback {
 		font-size: 11.5px;
