@@ -142,7 +142,7 @@
 		};
 	}
 
-	/** After saving, keep the popup on the saved project (so a new one can be shipped right away). */
+	/** After saving, point the popup at the saved project, so reopening it shows the latest. */
 	function afterSave(result: Record<string, unknown> | undefined) {
 		const id = typeof result?.id === 'string' ? result.id : editing?.id;
 		editing = data.projects.find((p) => p.id === id) ?? editing;
@@ -280,14 +280,12 @@
 		id="project-form"
 		method="POST"
 		action="?/save"
-		use:enhance={() => {
-			const creating = editing === null;
-			return handled((result) => {
-				// A new project closes the popup; edits keep it open so it can be shipped.
-				if (creating) open = false;
+		use:enhance={() =>
+			handled((result) => {
+				// Creating or saving closes the popup.
+				open = false;
 				return afterSave(result);
-			});
-		}}
+			})}
 	>
 		<input type="hidden" name="id" value={editing?.id ?? ''} />
 		<input type="hidden" name="screenshotUrl" value={screenshotUrl} />
