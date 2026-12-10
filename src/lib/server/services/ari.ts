@@ -1,0 +1,144 @@
+import { eq, sql } from 'drizzle-orm';
+import { db } from '../db';
+import { ariDeliveries, projects, users } from '../db/schema';
+import { approvedMinutesFrom, justificationFrom, type AriDelivery } from '../integrations/ari';
+import { eligibilityProblem, refreshEligibility } from './eligibility';
+import { applyDecision, logEvent, reopenForReview, type Decision } from './projects';
+
+const DECISIONS: Record<string, Decision> = {
+	'review.approved': 'approved',
+	'review.changes': 'changes_requested',
+	'review.rejected': 'rejected'
+};
+
+const DEFAULT_NOTES: Record<Decision, string> = {
+	approved: '',
+	changes_requested: 'The reviewers asked for some changes. Fix them up and ship again.',
+	rejected: "The reviewers didn't approve this project."
+};
+
+export type DeliveryOutcome =
+	| 'duplicate'
+	| 'unknown_project'
+	| 'applied'
+	| 'reopened'
+	| 'held_ineligible'
+	| 'ignored'
+	| 'logged';
+
+/**
+ * Applies one verified Ari webhook delivery. Each delivery id is applied at most once, and an
+ * outcome is always returned (never thrown) for things Ari can't fix by retrying.
+ */
+export async function handleAriDelivery(
+	deliveryId: string,
+	delivery: AriDelivery,
+	raw: Record<string, unknown>
+): Promise<DeliveryOutcome> {
+	const event = typeof delivery.event === 'string' ? delivery.event.slice(0, 100) : 'unknown';
+	const externalId = typeof delivery.external_id === 'string' ? delivery.external_id : '';
+	const [project] = externalId
+		? await db.select().from(projects).where(eq(projects.id, externalId))
+		: [];
+
+	const [fresh] = await db
+		.insert(ariDeliveries)
+		.values({ deliveryId, projectId: project?.id ?? null, event, payload: raw })
+		.onConflictDoNothing({ target: ariDeliveries.deliveryId })
+		.returning({ deliveryId: ariDeliveries.deliveryId });
+	if (!fresh) return 'duplicate';
+
+	const outcome = project ? await apply(event, delivery, project) : 'unknown_project';
+	if (outcome === 'unknown_project')
+		console.error(`[ari] delivery ${deliveryId} (${event}) names unknown project ${externalId}`);
+	await db.update(ariDeliveries).set({ outcome }).where(eq(ariDeliveries.deliveryId, deliveryId));
+	return outcome;
+}
+
+async function apply(
+	event: string,
+	delivery: AriDelivery,
+	project: typeof projects.$inferSelect
+): Promise<DeliveryOutcome> {
+	const [maker] = await db.select().from(users).where(eq(users.id, project.userId));
+	if (!maker) return 'unknown_project';
+
+	const decision = DECISIONS[event];
+	if (decision) {
+		if (project.status === 'draft') return 'ignored';
+		const reviewer = await reviewerFor(delivery);
+		const audit = delivery.review?.audit_note?.trim();
+		const note = delivery.review?.note_to_maker?.trim() || DEFAULT_NOTES[decision];
+
+		let current = maker;
+		if (decision === 'approved') {
+			current = await refreshEligibility(maker);
+			const problem = eligibilityProblem(current);
+			if (problem) {
+				// Paws and the Airtable record wait for an admin, who can approve once it's sorted.
+				await logEvent(db, {
+					projectId: project.id,
+					actorId: reviewer,
+					type: 'ari_held',
+					message: `Ari approved this for ${approvedMinutesFrom(delivery) / 60}h, but the maker is not eligible yet: "${problem}". Approve it in Pawgrammed once that is fixed.`,
+					internal: true
+				});
+				return 'held_ineligible';
+			}
+		}
+
+		await applyDecision({
+			project,
+			maker: current,
+			decision,
+			minutes: decision === 'approved' ? approvedMinutesFrom(delivery) : 0,
+			noteToMaker: note.slice(0, 5000),
+			internalNote: audit ? `Ari reviewer note: ${audit}`.slice(0, 5000) : '',
+			justification: decision === 'approved' ? justificationFrom(delivery) : null,
+			actorId: reviewer,
+			reviewerId: reviewer,
+			via: 'ari'
+		});
+		return 'applied';
+	}
+
+	if (event === 'review.reverted' || event === 'review.requeued') {
+		if (project.status === 'draft') return 'ignored';
+		await reopenForReview(
+			project,
+			maker,
+			event === 'review.reverted'
+				? 'Ari rolled the decision back.'
+				: 'Ari put the ship back on the queue for a fresh look.'
+		);
+		return 'reopened';
+	}
+
+	if (event === 'review.fraud' || event === 'ship.updated') {
+		await logEvent(db, {
+			projectId: project.id,
+			actorId: null,
+			type: event === 'review.fraud' ? 'ari_fraud' : 'ari_updated',
+			message:
+				event === 'review.fraud'
+					? 'Ari flagged this ship for fraud review.'
+					: 'A reviewer edited this ship in Ari.',
+			internal: true,
+			data: event === 'ship.updated' ? { changes: delivery.changes ?? null } : {}
+		});
+		return 'logged';
+	}
+	return 'ignored';
+}
+
+/** The Pawgrammed account of the Ari reviewer, matched by email, if they have one. */
+async function reviewerFor(delivery: AriDelivery) {
+	const email = delivery.review?.reviewer?.email?.trim().toLowerCase();
+	if (!email) return null;
+	const [row] = await db
+		.select({ id: users.id })
+		.from(users)
+		.where(sql`lower(${users.email}) = ${email}`)
+		.limit(1);
+	return row?.id ?? null;
+}

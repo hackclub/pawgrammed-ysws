@@ -95,14 +95,21 @@ describe('reviewing projects', () => {
 			internalNote: '',
 			duplicateJustification: ''
 		});
-		await reviewProject(admin, 'p1', {
-			decision: 'approved',
+		const cut = {
+			decision: 'approved' as const,
 			approvedHours: 2,
 			noteToMaker: '',
 			internalNote: '',
 			duplicateJustification: ''
-		});
+		};
+		await expect(reviewProject(admin, 'p1', cut)).rejects.toThrow(/deflation reason/);
+		await reviewProject(admin, 'p1', { ...cut, deflationReason: 'An hour was a tutorial.' });
 		expect(await balanceOf(db, maker.id)).toBe(2);
+		const [cutRow] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(cutRow!.reviewJustification).toEqual({
+			source: 'pawgrammed',
+			deflationReason: 'An hour was a tutorial.'
+		});
 		await reviewProject(admin, 'p1', {
 			decision: 'rejected',
 			noteToMaker: 'Copied',
@@ -187,6 +194,8 @@ describe('buildPayload', () => {
 		approvedMinutes: 150,
 		noteToMaker: '',
 		duplicateJustification: '',
+		reviewJustification: null,
+		ariShipId: null,
 		reviewerId: null,
 		createdAt: new Date(),
 		updatedAt: new Date(),
@@ -247,5 +256,53 @@ describe('buildPayload', () => {
 				otherProjects: []
 			}).validation.errors.join()
 		).toMatch(/Hackatime/);
+	});
+	it('explains a cut in the Deflation Justification, with the reviewer reason', () => {
+		const plain = buildPayload(project, maker, { startDate: '2026-12-15', otherProjects: [] });
+		expect(plain.fields['Justification - Deflation Justification']).toBe(
+			'Logged 3h on Hackatime; approved 2.5h in Pawgrammed.'
+		);
+		const reasoned = buildPayload(
+			{
+				...project,
+				reviewJustification: { source: 'pawgrammed', deflationReason: 'Half an hour was setup.' }
+			},
+			maker,
+			{ startDate: '2026-12-15', otherProjects: [] }
+		);
+		expect(reasoned.fields['Justification - Deflation Justification']).toBe(
+			'Logged 3h on Hackatime; approved 2.5h in Pawgrammed.\nHalf an hour was setup.'
+		);
+		const full = buildPayload({ ...project, approvedMinutes: 180 }, maker, {
+			startDate: '2026-12-15',
+			otherProjects: []
+		});
+		expect(full.fields).not.toHaveProperty('Justification - Deflation Justification');
+	});
+
+	it("uses Ari's justification for the hours fields", () => {
+		const payload = buildPayload(
+			{
+				...project,
+				reviewJustification: {
+					source: 'ari',
+					hackatimeProjects: 'paw-bot 12/15/2026-12/22/2026',
+					lapseLinks: 'https://lapse.hackclub.com/t/1',
+					technicalFeatures: 'Slack bot with a cat-facts cache',
+					deflationReason: 'Cut from 3h to 2.5h: idle time.'
+				}
+			},
+			maker,
+			{ startDate: '2026-12-15', otherProjects: [] }
+		);
+		expect(payload.validation.valid).toBe(true);
+		expect(payload.fields).toMatchObject({
+			'Justification - Hackatime Project Name(s) + Date Range(s)': 'paw-bot 12/15/2026-12/22/2026',
+			'Justification - Lapse Links, comma-separated': 'https://lapse.hackclub.com/t/1',
+			'Justification - Specific Technical Features': 'Slack bot with a cat-facts cache',
+			'Justification - Deflation Justification':
+				'Logged 3h on Hackatime; approved 2.5h in Ari.\nCut from 3h to 2.5h: idle time.',
+			'Justification - Additional Justification': 'Approved in Ari for 2.5h.'
+		});
 	});
 });

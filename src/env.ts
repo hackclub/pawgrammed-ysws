@@ -86,6 +86,24 @@ export const variables = defineEnvVars({
 		description: 'Unified YSWS approved projects table id.',
 		schema: (value) => optional(value) ?? 'tblzWWGUYHVH7Zyqf'
 	},
+	ARI_BASE_URL: {
+		description: 'Ari review service root. Only overridden for testing.',
+		schema: (value) => (optional(value) ?? 'https://webhooks.ari.hackclub.com').replace(/\/+$/, '')
+	},
+	ARI_PROGRAM_ID: {
+		description:
+			'Program id from Ari. With ARI_INGEST_SECRET set, shipped projects go to Ari for review.',
+		schema: optional
+	},
+	ARI_INGEST_SECRET: {
+		description: 'Ari ingest signing secret: signs ships and withdrawals sent to Ari.',
+		schema: optional
+	},
+	ARI_WEBHOOK_SECRET: {
+		description:
+			'Ari outbound webhook secret: checks decisions Ari posts to /api/webhooks/ari. Separate from the ingest secret.',
+		schema: optional
+	},
 	CDN_TOKEN: {
 		description: 'Hack Club CDN API key (sk_cdn_…) for screenshot uploads.',
 		schema: optional

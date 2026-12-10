@@ -19,7 +19,7 @@ export async function resetDatabase() {
 	}
 	await db.execute(sql`
 		truncate users, sessions, projects, project_events, paws_ledger, shop_items, orders,
-		notifications, event_config, ysws_submissions, uploads restart identity cascade
+		notifications, event_config, ysws_submissions, uploads, ari_deliveries restart identity cascade
 	`);
 }
 

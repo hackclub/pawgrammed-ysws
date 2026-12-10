@@ -25,6 +25,9 @@ import { ageOn } from './eligibility';
 export type Validation = { valid: boolean; errors: string[] };
 export type Payload = { fields: Record<string, unknown>; validation: Validation };
 
+/** Hours shown to one decimal can round a little below the logged time; that is not a cut. */
+export const DEFLATION_SLACK_MINUTES = 3;
+
 const hoursOf = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
 
 function githubUsername(repoUrl: string, fallback: string | null) {
@@ -40,7 +43,7 @@ function githubUsername(repoUrl: string, fallback: string | null) {
 	return fallback;
 }
 
-function absolute(url: string) {
+export function absoluteUrl(url: string) {
 	if (!url) return '';
 	return url.startsWith('/') ? `${PUBLIC_URL}${url}` : url;
 }
@@ -59,7 +62,7 @@ export function buildPayload(
 	const address = maker?.address ?? null;
 	const firstName = maker?.firstName ?? '';
 	const lastName = maker?.lastName ?? '';
-	const screenshot = absolute(project.screenshotUrl);
+	const screenshot = absoluteUrl(project.screenshotUrl);
 	const endDate = (project.decidedAt ?? project.submittedAt ?? new Date())
 		.toISOString()
 		.slice(0, 10);
@@ -124,22 +127,48 @@ export function buildPayload(
 	if (screenshot.startsWith('https://')) fields['Screenshot'] = [{ url: screenshot }];
 	set('Description', project.description);
 	set('GitHub Username', githubUsername(project.repoUrl, maker?.hackatimeGithub ?? null));
+	const review = project.reviewJustification;
+	const viaAri = review?.source === 'ari';
+	const reviewedIn = viaAri ? 'Ari' : 'Pawgrammed';
+	const logged = hoursOf(Math.round(project.secondsLogged / 60));
+	const hackatimeRanges = review?.hackatimeProjects || (tags ? `${tags} (${dateRange})` : '');
+	const features = review?.technicalFeatures || project.description;
+	// Fewer hours approved than logged: say so, with the reviewer's reason. Ari sends a reason
+	// whenever its reviewer cut hours, and admins have to give one (approvals before this have none).
+	const deflated =
+		project.approvedMinutes < Math.round(project.secondsLogged / 60) - DEFLATION_SLACK_MINUTES;
+	const deflation =
+		review?.deflationReason || deflated
+			? [
+					deflated ? `Logged ${logged}h on Hackatime; approved ${hours}h in ${reviewedIn}.` : '',
+					review?.deflationReason ?? ''
+				]
+					.filter(Boolean)
+					.join('\n')
+			: '';
+
 	set('Optional - Override Hours Spent', hours);
 	set(
 		'Optional - Override Hours Spent Justification',
 		[
-			`[HACKATIME]\nProjects: ${tags || 'none'}\nDates: ${dateRange}\nLogged: ${hoursOf(Math.round(project.secondsLogged / 60))}h`,
-			`[PROJECT]\n${project.description}`,
-			`[REVIEW]\nApproved in Pawgrammed for ${hours}h.`
-		].join('\n\n')
+			`[HACKATIME]\nProjects: ${hackatimeRanges || 'none'}\nDates: ${dateRange}\nLogged: ${logged}h`,
+			review?.lapseLinks ? `[LAPSE]\n${review.lapseLinks}` : '',
+			`[PROJECT]\n${features}`,
+			`[REVIEW]\nApproved in ${reviewedIn} for ${hours}h.`,
+			deflation ? `[DEFLATION]\n${deflation}` : ''
+		]
+			.filter(Boolean)
+			.join('\n\n')
 	);
+	set('Justification - Hackatime Project Name(s) + Date Range(s)', hackatimeRanges);
 	set(
-		'Justification - Hackatime Project Name(s) + Date Range(s)',
-		tags ? `${tags} (${dateRange})` : ''
+		'Justification - Submitter Hackatime ID',
+		maker?.hackatimeId || (viaAri ? review?.hackatimeUserId : '')
 	);
-	set('Justification - Submitter Hackatime ID', maker?.hackatimeId);
-	set('Justification - Specific Technical Features', project.description);
-	set('Justification - Additional Justification', `Approved in Pawgrammed for ${hours}h.`);
+	set('Justification - Lapse Links, comma-separated', review?.lapseLinks);
+	set('Justification - Specific Technical Features', features);
+	set('Justification - Deflation Justification', deflation);
+	set('Justification - Additional Justification', `Approved in ${reviewedIn} for ${hours}h.`);
 	set('Optional - Override Duplicate Justification', project.duplicateJustification);
 
 	return { fields, validation: { valid: errors.length === 0, errors } };

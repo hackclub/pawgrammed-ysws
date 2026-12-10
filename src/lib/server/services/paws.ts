@@ -85,7 +85,13 @@ export async function addEntry(
  */
 export async function reconcileProjectPaws(
 	tx: Tx,
-	opts: { userId: string; projectId: string; projectTitle: string; target: number; actorId: string }
+	opts: {
+		userId: string;
+		projectId: string;
+		projectTitle: string;
+		target: number;
+		actorId: string | null;
+	}
 ) {
 	await lockUser(tx, opts.userId);
 	const current = await projectPaws(tx, opts.projectId);

@@ -3,6 +3,7 @@ import { error, fail } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { projects, users } from '#lib/server/db/schema.ts';
+import { ariConfig } from '#lib/server/integrations/ari.ts';
 import { findUnifiedDuplicates, type DuplicateCheck } from '#lib/server/integrations/unified.ts';
 import { toAdminMaker } from '#lib/server/services/admin-queries.ts';
 import { getEventConfig } from '#lib/server/services/config.ts';
@@ -48,6 +49,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	return {
 		project: toProjectView(project, paws),
 		duplicateJustification: project.duplicateJustification,
+		justification: project.reviewJustification,
+		ari: {
+			enabled: Boolean(ariConfig()),
+			inQueue: project.status === 'submitted' && Boolean(project.ariShipId)
+		},
 		maker: {
 			...toAdminMaker(maker),
 			hackatimeHours: Math.round((maker.hackatimeSeconds / 3600) * 10) / 10

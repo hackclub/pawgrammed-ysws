@@ -19,8 +19,22 @@ import { secondsForTags, syncHackatime } from './hackatime';
 import { notify } from './notifications';
 import { lockUser, pawsForMinutes, reconcileProjectPaws } from './paws';
 import { isAllowedScreenshotUrl } from './uploads';
-import { pushSubmission, queueSubmission, revokeSubmission } from './submissions';
+import {
+	absoluteUrl,
+	DEFLATION_SLACK_MINUTES,
+	pushSubmission,
+	queueSubmission,
+	revokeSubmission
+} from './submissions';
+import { PUBLIC_URL } from '$app/env/private';
 import { sendDm } from '../integrations/slack';
+import {
+	ariConfig,
+	sendShip,
+	withdrawShip,
+	type AriShip,
+	type ReviewJustification
+} from '../integrations/ari';
 
 export const MAX_PROJECTS_PER_USER = 50;
 export const MIN_SHIP_SECONDS = 30 * 60;
@@ -233,7 +247,7 @@ export async function updateProject(user: User, projectId: string, input: Projec
  * project and its review history are kept, so nobody loses track of what was sent.
  */
 export async function deleteProject(user: User, projectId: string) {
-	await db.transaction(async (tx) => {
+	const deleted = await db.transaction(async (tx) => {
 		// Locked, so an approval can't land between the checks and the delete.
 		const [project] = await tx
 			.select()
@@ -252,7 +266,12 @@ export async function deleteProject(user: User, projectId: string) {
 				'This project was approved before, so it is kept for the record. Ask an organiser if it needs removing.'
 			);
 		await tx.delete(projects).where(eq(projects.id, project.id));
+		return project;
 	});
+	// A ship waiting in Ari's queue goes with it.
+	const ari = ariConfig();
+	if (ari && deleted.status === 'submitted' && deleted.ariShipId)
+		await withdrawShip(ari, deleted.id);
 }
 
 // "Changes requested" is for fixable work; a rejection closes the project for good.
@@ -306,8 +325,15 @@ export async function submitProject(user: User, projectId: string) {
 			'Attach at least 30 minutes of Hackatime time (since the event started) to ship this project.'
 		);
 	}
+	const ari = ariConfig();
+	if (ari && !current.slackId) {
+		throw new ProjectError(
+			'Link your Slack account in Hack Club Auth, then log in again before shipping.'
+		);
+	}
+	const previous = { status: project.status, submittedAt: project.submittedAt };
 
-	return db.transaction(async (tx) => {
+	const shipped = await db.transaction(async (tx) => {
 		await lockUser(tx, user.id);
 		// Checked again here: a tag freed by a rejection may since be on another active project.
 		const taken = await claimedTag(tx, user.id, projectId, project.hackatimeProjects);
@@ -335,6 +361,82 @@ export async function submitProject(user: User, projectId: string) {
 		});
 		return updated;
 	});
+	if (!ari) return shipped;
+
+	// Reviews happen in Ari: hand the ship over, or undo the ship if Ari can't take it.
+	const result = await sendShip(
+		ari,
+		ariShipFor(shipped, current, previous.status, config.startDate)
+	);
+	if (result.status === 'queued' || result.status === 'already_queued') {
+		const ariShipId = result.status === 'queued' ? (result.id ?? project.id) : project.id;
+		const [row] = await db
+			.update(projects)
+			.set({ ariShipId })
+			.where(eq(projects.id, projectId))
+			.returning();
+		await logEvent(db, {
+			projectId,
+			actorId: user.id,
+			type: 'sent_to_ari',
+			message: result.status === 'queued' ? 'Sent to Ari for review.' : "Already in Ari's queue.",
+			internal: true
+		});
+		return row ?? shipped;
+	}
+	await db
+		.update(projects)
+		.set({ status: previous.status, submittedAt: previous.submittedAt })
+		.where(and(eq(projects.id, projectId), eq(projects.status, 'submitted')));
+	await logEvent(db, {
+		projectId,
+		actorId: user.id,
+		type: 'ship_failed',
+		message: result.message,
+		internal: true
+	});
+	throw new ProjectError(result.message, result.status === 'rejected' ? 400 : 503);
+}
+
+/** What Ari's reviewers see for a ship. */
+export function ariShipFor(
+	project: Project,
+	maker: User,
+	previousStatus: Project['status'],
+	startDate: string
+): AriShip {
+	const name = maker.name?.trim() || [maker.firstName, maker.lastName].filter(Boolean).join(' ');
+	const ship: AriShip = {
+		external_id: project.id,
+		title: project.title,
+		description: project.description,
+		maker: {
+			email: maker.email.trim().toLowerCase(),
+			name: name || maker.email,
+			slack_id: maker.slackId ?? '',
+			...(maker.hackatimeId ? { hackatime_id: maker.hackatimeId } : {})
+		},
+		repo_url: project.repoUrl,
+		demo_url: project.demoUrl,
+		thumbnail_url: absoluteUrl(project.screenshotUrl),
+		hackatime_projects: project.hackatimeProjects.slice(0, 50),
+		track: 'software',
+		meta: {
+			'Pawgrammed admin page': `${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`,
+			'Hackatime hours logged since the event started': String(
+				Math.round((project.secondsLogged / 3600) * 100) / 100
+			),
+			'Event start date': startDate,
+			...(project.aiDeclaration ? { 'AI use': project.aiDeclaration.slice(0, 2000) } : {})
+		}
+	};
+	if (project.isPriorProject && project.updateDescription) {
+		ship.is_update = true;
+		ship.update_message = project.updateDescription.slice(0, 2000);
+	} else if (previousStatus === 'changes_requested') {
+		ship.is_update = true;
+	}
+	return ship;
 }
 
 export const reviewInput = z
@@ -343,15 +445,19 @@ export const reviewInput = z
 		approvedHours: z.coerce.number().min(0).max(1000).optional(),
 		noteToMaker: text(5000),
 		internalNote: text(5000),
-		duplicateJustification: text(5000)
+		duplicateJustification: text(5000),
+		deflationReason: text(5000).optional()
 	})
 	.refine((v) => v.decision === 'approved' || v.noteToMaker.length > 0, {
 		message: 'Tell the maker what to change or why it was not approved.',
 		path: ['noteToMaker']
 	});
 export type ReviewInput = z.infer<typeof reviewInput>;
+export type Decision = ReviewInput['decision'];
 
-/** An admin's decision on a project. Paws follow the decision through the ledger. */
+const loggedMinutes = (p: Pick<Project, 'secondsLogged'>) => Math.round(p.secondsLogged / 60);
+
+/** An admin's decision on a project, made in Pawgrammed. Paws follow it through the ledger. */
 export async function reviewProject(admin: User, projectId: string, input: ReviewInput) {
 	const [existing] = await db.select().from(projects).where(eq(projects.id, projectId));
 	if (!existing) throw new ProjectError('Project not found.', 404);
@@ -371,17 +477,65 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			);
 	}
 
-	const config = await getEventConfig();
 	const minutes =
 		input.decision === 'approved'
 			? Math.round(
 					Math.min(1000, Math.max(0.5, input.approvedHours ?? existing.secondsLogged / 3600)) * 60
 				)
 			: 0;
+	const deflationReason = input.deflationReason?.trim() ?? '';
+	if (
+		input.decision === 'approved' &&
+		minutes < loggedMinutes(existing) - DEFLATION_SLACK_MINUTES &&
+		!deflationReason
+	) {
+		throw new ProjectError(
+			'You approved fewer hours than were logged. Say why in the deflation reason: it goes to Airtable as the Deflation Justification.'
+		);
+	}
+
+	// A decision here replaces Ari's review, so take the ship off Ari's queue first.
+	await withdrawFromAri(existing, admin.id);
+
+	return applyDecision({
+		project: existing,
+		maker,
+		decision: input.decision,
+		minutes,
+		noteToMaker: input.noteToMaker,
+		internalNote: input.internalNote,
+		duplicateJustification: input.duplicateJustification,
+		justification:
+			input.decision === 'approved' && deflationReason
+				? { source: 'pawgrammed', deflationReason }
+				: null,
+		actorId: admin.id,
+		reviewerId: admin.id
+	});
+}
+
+/**
+ * Saves a decision, settles paws, notifies the maker, then sends or revokes the Airtable record.
+ * Used by both admin reviews and Ari's webhooks.
+ */
+export async function applyDecision(d: {
+	project: Project;
+	maker: User;
+	decision: Decision;
+	minutes: number;
+	noteToMaker: string;
+	internalNote?: string;
+	duplicateJustification?: string;
+	justification: ReviewJustification | null;
+	actorId: string | null;
+	reviewerId: string | null;
+	via?: 'ari';
+}) {
+	const { maker, decision, minutes, noteToMaker } = d;
+	const projectId = d.project.id;
+	const config = await getEventConfig();
 	const targetPaws =
-		input.decision === 'approved'
-			? pawsForMinutes(minutes, config.multiplier, config.maxPawsCap)
-			: 0;
+		decision === 'approved' ? pawsForMinutes(minutes, config.multiplier, config.maxPawsCap) : 0;
 
 	const project = await db.transaction(async (tx) => {
 		// Same lock order as the maker's own writes (user, then project), so they can't deadlock.
@@ -389,14 +543,14 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 		const [updated] = await tx
 			.update(projects)
 			.set({
-				status: input.decision,
+				status: decision,
 				approvedMinutes: minutes,
-				noteToMaker: input.noteToMaker,
-				reviewerId: admin.id,
+				noteToMaker,
+				reviewerId: d.reviewerId,
+				reviewJustification: d.justification,
+				ariShipId: null,
 				decidedAt: new Date(),
-				...(input.duplicateJustification
-					? { duplicateJustification: input.duplicateJustification }
-					: {})
+				...(d.duplicateJustification ? { duplicateJustification: d.duplicateJustification } : {})
 			})
 			.where(eq(projects.id, projectId))
 			.returning();
@@ -406,54 +560,113 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 			projectId,
 			projectTitle: updated.title,
 			target: targetPaws,
-			actorId: admin.id
+			actorId: d.actorId
 		});
 		await logEvent(tx, {
 			projectId,
-			actorId: admin.id,
-			type: input.decision,
-			message: input.noteToMaker,
-			data: { hours: minutes / 60, paws: targetPaws, delta }
+			actorId: d.actorId,
+			type: decision,
+			message: noteToMaker,
+			data: { hours: minutes / 60, paws: targetPaws, delta, ...(d.via ? { via: d.via } : {}) }
 		});
-		if (input.internalNote) {
+		if (d.internalNote) {
 			await logEvent(tx, {
 				projectId,
-				actorId: admin.id,
+				actorId: d.actorId,
 				type: 'note',
-				message: input.internalNote,
+				message: d.internalNote,
 				internal: true
 			});
 		}
-		if (input.decision === 'approved') await queueSubmission(tx, projectId);
+		if (decision === 'approved') await queueSubmission(tx, projectId);
 		await notify(
 			tx,
 			maker.id,
-			decisionNotification(
-				updated.title,
-				input.decision,
-				minutes / 60,
-				targetPaws,
-				input.noteToMaker
-			)
+			decisionNotification(updated.title, decision, minutes / 60, targetPaws, noteToMaker)
 		);
 		return updated;
 	});
 
 	// Airtable and Slack happen after the decision is saved; their failures are recorded, not thrown.
-	if (input.decision === 'approved')
+	if (decision === 'approved')
 		await pushSubmission(projectId).catch((err) => console.error('Airtable push failed:', err));
 	else
 		await revokeSubmission(projectId).catch((err) => console.error('Airtable revoke failed:', err));
 	void sendDm(
 		maker.slackId,
-		decisionDm(maker, project.title, input.decision, minutes / 60, targetPaws, input.noteToMaker)
+		decisionDm(maker, project.title, decision, minutes / 60, targetPaws, noteToMaker)
 	);
 	return project;
 }
 
+/**
+ * Ari rolled a decision back and the ship is waiting for a fresh look: undo the paws and the
+ * Airtable record, and put the project back under review.
+ */
+export async function reopenForReview(project: Project, maker: User, reason: string) {
+	const updated = await db.transaction(async (tx) => {
+		await lockUser(tx, maker.id);
+		const [row] = await tx
+			.update(projects)
+			.set({
+				status: 'submitted',
+				approvedMinutes: 0,
+				reviewerId: null,
+				reviewJustification: null,
+				decidedAt: null
+			})
+			.where(eq(projects.id, project.id))
+			.returning();
+		if (!row) throw new ProjectError('Project not found.', 404);
+		const delta = await reconcileProjectPaws(tx, {
+			userId: maker.id,
+			projectId: project.id,
+			projectTitle: row.title,
+			target: 0,
+			actorId: null
+		});
+		await logEvent(tx, {
+			projectId: project.id,
+			actorId: null,
+			type: 'reopened',
+			message: reason,
+			data: { delta, via: 'ari' }
+		});
+		if (project.status !== 'submitted') {
+			await notify(tx, maker.id, {
+				type: 'project_reopened',
+				title: 'Back under review',
+				message: `"${row.title}" is being looked at again. We'll let you know the new decision.`
+			});
+		}
+		return row;
+	});
+	await revokeSubmission(project.id).catch((err) => console.error('Airtable revoke failed:', err));
+	return updated;
+}
+
+/** Takes a project off Ari's queue, if it is there. Never throws. */
+export async function withdrawFromAri(project: Project, actorId: string | null) {
+	const cfg = ariConfig();
+	if (!cfg || project.status !== 'submitted' || !project.ariShipId) return;
+	const result = await withdrawShip(cfg, project.id);
+	await logEvent(db, {
+		projectId: project.id,
+		actorId,
+		type: 'ari_withdrawn',
+		message:
+			result === 'unavailable'
+				? 'Could not reach Ari to withdraw this ship. Withdraw it in Ari by hand.'
+				: result === 'withdrawn'
+					? 'Withdrawn from the Ari queue.'
+					: 'Ari had no open ship for this project.',
+		internal: true
+	}).catch(() => {});
+}
+
 function decisionNotification(
 	title: string,
-	decision: ReviewInput['decision'],
+	decision: Decision,
 	hours: number,
 	paws: number,
 	note: string
@@ -478,7 +691,7 @@ function decisionNotification(
 function decisionDm(
 	maker: User,
 	title: string,
-	decision: ReviewInput['decision'],
+	decision: Decision,
 	hours: number,
 	paws: number,
 	note: string

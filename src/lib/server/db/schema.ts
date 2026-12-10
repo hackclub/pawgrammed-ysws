@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { ReviewJustification } from '../integrations/ari';
 import {
 	bigserial,
 	boolean,
@@ -139,6 +140,10 @@ export const projects = pgTable(
 		approvedMinutes: integer('approved_minutes').notNull().default(0),
 		noteToMaker: text('note_to_maker').notNull().default(''),
 		duplicateJustification: text('duplicate_justification').notNull().default(''),
+		// The reviewer's hours write-up (Ari's justification, or the admin's deflation reason).
+		reviewJustification: jsonb('review_justification').$type<ReviewJustification>(),
+		// Ari's id for the open ship, while the project is in Ari's queue.
+		ariShipId: text('ari_ship_id'),
 		reviewerId: uuid('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -345,6 +350,20 @@ export const yswsSubmissions = pgTable(
 );
 
 // Fallback screenshot storage, used only when the Hack Club CDN is not configured.
+// Every Ari webhook delivery once, by its delivery id, so a retry is never applied twice.
+export const ariDeliveries = pgTable(
+	'ari_deliveries',
+	{
+		deliveryId: text('delivery_id').primaryKey(),
+		projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
+		event: text('event').notNull(),
+		outcome: text('outcome').notNull().default(''),
+		payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+		receivedAt: createdAt()
+	},
+	(t) => [index('ari_deliveries_project_idx').on(t.projectId)]
+);
+
 export const uploads = pgTable('uploads', {
 	name: text('name').primaryKey(),
 	mime: text('mime').notNull(),

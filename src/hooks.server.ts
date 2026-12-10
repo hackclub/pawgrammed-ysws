@@ -32,8 +32,11 @@ const limits: Handle = async ({ event, resolve }) => {
 	const ip = clientIp(event);
 	const write = event.request.method !== 'GET' && event.request.method !== 'HEAD';
 	const checks: [string, number, number][] = [];
+	// Signed server-to-server webhooks (Ari): checked by their signature, not by browser origin.
+	const webhook = write && path.startsWith('/api/webhooks/');
 	if (path.startsWith('/login') || path.startsWith('/auth')) checks.push(['auth', 30, 60_000]);
-	if (write) checks.push(['write', 60, 60_000]);
+	if (webhook) checks.push(['webhook', 600, 60_000]);
+	else if (write) checks.push(['write', 60, 60_000]);
 	// Form actions live in the query string (e.g. /dashboard/projects?/upload).
 	if (write && (path.includes('/shop') || `${path}${event.url.search}`.includes('upload')))
 		checks.push(['heavy', 15, 60_000]);
@@ -46,7 +49,7 @@ const limits: Handle = async ({ event, resolve }) => {
 			});
 		}
 	}
-	if (isCrossSiteWrite(event)) {
+	if (!webhook && isCrossSiteWrite(event)) {
 		return new Response('This request has to come from the Pawgrammed site itself.', {
 			status: 403
 		});

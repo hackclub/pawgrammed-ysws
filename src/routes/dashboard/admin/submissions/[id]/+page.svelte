@@ -30,13 +30,21 @@
 		approved: 'Approved',
 		changes_requested: 'Changes requested',
 		rejected: 'Rejected',
-		note: 'Internal note'
+		note: 'Internal note',
+		sent_to_ari: 'Sent to Ari',
+		ship_failed: 'Ship failed',
+		ari_withdrawn: 'Withdrawn from Ari',
+		ari_held: 'Ari approval on hold',
+		ari_fraud: 'Flagged by Ari',
+		ari_updated: 'Edited in Ari',
+		reopened: 'Back under review'
 	};
 
 	// Prefill with approved hours if already decided, otherwise the logged hours.
 	let hours = $state('');
 	let noteToMaker = $state('');
 	let internalNote = $state('');
+	let deflationReason = $state('');
 	let lastId = '';
 	$effect.pre(() => {
 		if (p.id !== lastId) {
@@ -45,6 +53,9 @@
 			noteToMaker = p.noteToMaker;
 		}
 	});
+
+	// Same rule as the server: approving noticeably fewer hours than logged needs a reason.
+	const deflating = $derived((Number(hours) || 0) * 60 < p.secondsLogged / 60 - 3);
 
 	const pawsPreview = $derived.by(() => {
 		const h = Math.min(1000, Math.max(0.5, Number(hours) || 0));
@@ -82,12 +93,18 @@
 			cancel();
 			return;
 		}
+		if (decision === 'approved' && deflating && !deflationReason.trim()) {
+			message = { ok: false, text: 'Say why fewer hours than logged were approved.' };
+			cancel();
+			return;
+		}
 		busy = true;
 		message = null;
 		return async ({ result }: { result: Parameters<typeof applyAction>[0] }) => {
 			busy = false;
 			if (result.type === 'success') {
 				internalNote = '';
+				deflationReason = '';
 				await invalidateAll();
 				message = {
 					ok: true,
@@ -356,6 +373,35 @@
 						This project has not been shipped yet, so it can't be reviewed.
 					</div>
 				{/if}
+				{#if data.ari.inQueue}
+					<div class="check wait">
+						Waiting in Ari's review queue. Deciding here takes it out of Ari, and this decision is
+						the one that counts.
+					</div>
+				{:else if data.ari.enabled && p.status === 'submitted'}
+					<div class="check wait">
+						Reviews happen in Ari, but this ship isn't in Ari's queue. Review it here.
+					</div>
+				{/if}
+				{#if data.justification}
+					<div class="check wait justification">
+						<strong>
+							{data.justification.source === 'ari' ? "Ari reviewer's write-up" : 'Hours write-up'}
+						</strong>
+						{#if data.justification.technicalFeatures}
+							<p><b>Technical features:</b> {data.justification.technicalFeatures}</p>
+						{/if}
+						{#if data.justification.deflationReason}
+							<p><b>Why hours were cut:</b> {data.justification.deflationReason}</p>
+						{/if}
+						{#if data.justification.hackatimeProjects}
+							<p><b>Hackatime:</b> {data.justification.hackatimeProjects}</p>
+						{/if}
+						{#if data.justification.lapseLinks}
+							<p><b>Timelapses:</b> {data.justification.lapseLinks}</p>
+						{/if}
+					</div>
+				{/if}
 				{#if p.status === 'approved' || p.status === 'rejected' || p.status === 'changes_requested'}
 					<div class="check wait">
 						Already decided ({STATUS_LABEL[p.status]}). Submitting again replaces the decision and
@@ -389,6 +435,21 @@
 						{p.hoursLogged}h logged &times; {data.rates.multiplier} multiplier, capped at {data
 							.rates.cap} per project. Only used when approving.
 					</p>
+
+					{#if deflating}
+						<div class="form-group dup-field">
+							<label for="reviewDeflation">
+								Why fewer hours than logged? (required to approve; goes to Airtable)
+							</label>
+							<textarea
+								id="reviewDeflation"
+								name="deflationReason"
+								class="form-control"
+								rows="2"
+								placeholder="e.g. 2h of the logged time was on an unrelated project"
+								bind:value={deflationReason}></textarea>
+						</div>
+					{/if}
 
 					{#if dup.status === 'found'}
 						<div class="form-group dup-field">
@@ -630,6 +691,10 @@
 		color: #1e592f;
 	}
 	.tone.wait,
+	.justification p {
+		margin: 4px 0 0;
+		white-space: pre-line;
+	}
 	.check.wait {
 		background: #fff4ea;
 		color: #8c5200;
