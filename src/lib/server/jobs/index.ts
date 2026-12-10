@@ -28,10 +28,10 @@ const JOBS: Job[] = [
 	},
 	{ name: 'sessions', everyMs: 60 * 60_000, lock: 734_221_913, run: deleteExpiredSessions },
 	{ name: 'uploads', everyMs: 60 * 60_000, lock: 734_221_914, run: deleteOrphanUploads },
-	// Also runs 30s after each deploy, which fills in photos for people who signed up earlier.
+	// Hourly, and 30s after each deploy, so Slack photo changes show up within the hour.
 	{
 		name: 'slack-avatars',
-		everyMs: 24 * 60 * 60_000,
+		everyMs: 60 * 60_000,
 		lock: 734_221_915,
 		run: () => syncSlackAvatars()
 	}

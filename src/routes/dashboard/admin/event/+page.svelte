@@ -192,23 +192,7 @@
 	<form
 		method="POST"
 		action="?/remind"
-		use:enhance={({ cancel, action }) => {
-			if (action.search.includes('syncAvatars')) {
-				remindMsg = null;
-				return async ({ result }) => {
-					if (result.type === 'success')
-						remindMsg = {
-							ok: true,
-							text: 'Refreshing profile pictures from Slack. It takes about a second per maker.'
-						};
-					else if (result.type === 'failure')
-						remindMsg = {
-							ok: false,
-							text: (result.data?.remindError as string | undefined) ?? 'Could not refresh.'
-						};
-					else await applyAction(result);
-				};
-			}
+		use:enhance={({ cancel }) => {
 			const count = audience === 'one' ? 1 : (reach ?? 0);
 			if (!confirm(`Send this reminder to ${count} maker${count === 1 ? '' : 's'} on Slack?`)) {
 				cancel();
@@ -296,16 +280,6 @@
 					: reach === null
 						? 'Send reminder'
 						: `Send to ${reach} maker${reach === 1 ? '' : 's'}`}
-			</button>
-			<button
-				class="btn"
-				type="submit"
-				formaction="?/syncAvatars"
-				formnovalidate
-				disabled={!slack.ready}
-				title="Profile pictures also refresh from Slack once a day"
-			>
-				Refresh profile pictures
 			</button>
 		</div>
 	</form>

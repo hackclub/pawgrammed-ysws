@@ -17,7 +17,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // ---------- profile pictures ----------
 
 /**
- * Pulls everyone's current Slack photo. Runs daily as a job (and right after a deploy), so
+ * Pulls everyone's current Slack photo. Runs hourly as a job (and right after a deploy), so
  * people who signed up before the bot existed get their picture too.
  */
 export async function syncSlackAvatars(gapMs = 700) {

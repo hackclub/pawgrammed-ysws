@@ -9,8 +9,7 @@ import {
 	audienceCounts,
 	recentReminders,
 	reminderInput,
-	sendReminder,
-	syncSlackAvatars
+	sendReminder
 } from '#lib/server/services/slack-bot.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -88,12 +87,5 @@ export const actions: Actions = {
 			if (err instanceof ReminderError) return fail(400, { remindError: err.message });
 			throw err;
 		}
-	},
-	syncAvatars: ({ locals }) => {
-		if (!locals.isAdmin) error(404, 'Not found');
-		if (!slackReady()) return fail(400, { remindError: 'The Slack bot isn’t set up yet.' });
-		// Runs in the background; the daily job does the same thing.
-		void syncSlackAvatars().catch((err) => console.error('Avatar sync failed:', err));
-		return { syncing: true };
 	}
 };
