@@ -291,13 +291,13 @@ svg.nav-icon {
 	background: #fffaf2;
 }
 
-.screenshot-dropzone.empty {
+.screenshot-dropzone.drop-empty {
 	background: #d9b895;
 	border-color: #a8825c;
 }
 
-.screenshot-dropzone.empty:hover,
-.screenshot-dropzone.empty.dragover {
+.screenshot-dropzone.drop-empty:hover,
+.screenshot-dropzone.drop-empty.dragover {
 	background: #e0c3a3;
 	border-color: #ff8c37;
 }

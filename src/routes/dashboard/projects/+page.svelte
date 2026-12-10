@@ -274,7 +274,7 @@
 				<div
 					class="screenshot-dropzone"
 					class:dragover={dragging}
-					class:empty={!screenshotUrl}
+					class:drop-empty={!screenshotUrl}
 					role="button"
 					tabindex="0"
 					aria-label="Upload a screenshot"
