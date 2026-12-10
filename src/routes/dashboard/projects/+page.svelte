@@ -29,6 +29,27 @@
 	let busy = $state(false);
 	let message = $state<{ ok: boolean; text: string } | null>(null);
 	let fileInput = $state<HTMLInputElement>();
+	let messageEl = $state<HTMLElement>();
+
+	// Which field a "missing X" error is about, so it can be outlined.
+	const FIELD_FOR: [RegExp, string][] = [
+		[/a title/i, 'title'],
+		[/a description/i, 'desc'],
+		[/screenshot/i, 'shot'],
+		[/code link/i, 'repo'],
+		[/playable link/i, 'demo'],
+		[/hackatime project/i, 'tags'],
+		[/what you added/i, 'update']
+	];
+	const badField = $derived(
+		message && !message.ok ? (FIELD_FOR.find(([re]) => re.test(message!.text))?.[1] ?? null) : null
+	);
+
+	// Errors show at the bottom of the popup, so bring them into view.
+	$effect(() => {
+		if (message && !message.ok && messageEl)
+			messageEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+	});
 
 	const readOnly = $derived(
 		editing !== null && ['submitted', 'approved', 'rejected'].includes(editing.status)
@@ -255,7 +276,19 @@
 	title={editing ? (readOnly ? editing.title : 'Edit Project') : 'Create Project'}
 	maxWidth="540px"
 >
-	<form id="project-form" method="POST" action="?/save" use:enhance={() => handled(afterSave)}>
+	<form
+		id="project-form"
+		method="POST"
+		action="?/save"
+		use:enhance={() => {
+			const creating = editing === null;
+			return handled((result) => {
+				// A new project closes the popup; edits keep it open so it can be shipped.
+				if (creating) open = false;
+				return afterSave(result);
+			});
+		}}
+	>
 		<input type="hidden" name="id" value={editing?.id ?? ''} />
 		<input type="hidden" name="screenshotUrl" value={screenshotUrl} />
 		{#each selectedTags as tag (tag)}<input
@@ -271,6 +304,7 @@
 				<span class="label">Screenshot</span>
 				<div
 					class="screenshot-dropzone"
+					class:field-bad={badField === 'shot'}
 					class:dragover={dragging}
 					class:drop-empty={!screenshotUrl}
 					role="button"
@@ -339,6 +373,7 @@
 				<label for="p-title">Project Title <span style="color: #e53e3e;">*</span></label>
 				<input
 					id="p-title"
+					aria-invalid={badField === 'title' || undefined}
 					name="title"
 					class="form-control"
 					placeholder="e.g. Protogen Visor Firmware"
@@ -351,6 +386,7 @@
 				<label for="p-desc">Description</label>
 				<textarea
 					id="p-desc"
+					aria-invalid={badField === 'desc' || undefined}
 					name="description"
 					class="form-control"
 					rows="3"
@@ -364,6 +400,7 @@
 					<label for="p-repo">GitHub Repo URL</label>
 					<input
 						id="p-repo"
+						aria-invalid={badField === 'repo' || undefined}
 						name="repoUrl"
 						type="url"
 						class="form-control"
@@ -375,6 +412,7 @@
 					<label for="p-demo">Live Demo / Video URL</label>
 					<input
 						id="p-demo"
+						aria-invalid={badField === 'demo' || undefined}
 						name="demoUrl"
 						type="url"
 						class="form-control"
@@ -403,7 +441,7 @@
 						</a>
 					</div>
 				{/if}
-				<div class="tag-list">
+				<div class="tag-list" class:field-bad={badField === 'tags'}>
 					{#each tagOptions as option (option.name)}
 						<label class="tag-row">
 							<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
@@ -463,6 +501,7 @@
 						<label for="p-update">What did you add? <span style="color: #e53e3e;">*</span></label>
 						<textarea
 							id="p-update"
+							aria-invalid={badField === 'update' || undefined}
 							name="updateDescription"
 							class="form-control"
 							rows="2"
@@ -474,11 +513,38 @@
 					</div>
 				{/if}
 			</div>
+
+			<div class="form-group" style="margin-top: 8px;">
+				<label for="p-note">
+					Notes for reviewers <span style="font-weight: 400; color: #887a70;">(optional)</span>
+				</label>
+				<textarea
+					id="p-note"
+					name="reviewerNote"
+					class="form-control"
+					rows="2"
+					maxlength="2000"
+					placeholder="Anything reviewers should know: test logins, how to run it, what to try first."
+					>{editing?.reviewerNote ?? ''}</textarea
+				>
+			</div>
 		</fieldset>
 	</form>
 
 	{#if message}
-		<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
+		<div
+			bind:this={messageEl}
+			role={message.ok ? 'status' : 'alert'}
+			class="form-message"
+			class:bad={!message.ok}
+		>
+			{#if !message.ok}<svg viewBox="0 0 20 20" aria-hidden="true">
+					<path
+						fill="currentColor"
+						d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm-.9 4.2h1.8v5.6H9.1V5.7Zm0 7h1.8v1.8H9.1v-1.8Z"
+					/>
+				</svg>{/if}{message.text}
+		</div>
 	{/if}
 
 	{#snippet footer()}
@@ -513,7 +579,7 @@
 					form="project-form"
 					disabled={busy || uploading}
 				>
-					Save Project
+					{editing ? 'Save Project' : 'Create'}
 				</button>
 			{/if}
 		</div>
@@ -729,16 +795,32 @@
 		background: rgba(255, 248, 240, 0.92);
 	}
 	.form-message {
-		margin-top: 8px;
-		font-size: 12.5px;
+		display: flex;
+		align-items: flex-start;
+		gap: 6px;
+		margin-top: 10px;
+		font-size: 13px;
 		font-weight: 600;
+		line-height: 1.4;
 		color: #1e592f;
-		background: #eaf8ee;
-		border-radius: 10px;
-		padding: 8px 10px;
+		scroll-margin-bottom: 12px;
 	}
 	.form-message.bad {
-		color: #a33;
-		background: #fff0f0;
+		color: #c0392b;
+	}
+	.form-message svg {
+		flex: none;
+		width: 15px;
+		height: 15px;
+		margin-top: 1px;
+	}
+	[aria-invalid='true'],
+	.field-bad {
+		border-color: #c0392b !important;
+		box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.12);
+	}
+	.tag-list.field-bad {
+		border: 1px solid #c0392b;
+		border-radius: 10px;
 	}
 </style>

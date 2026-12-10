@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "reviewer_note" text DEFAULT '' NOT NULL;

@@ -51,6 +51,7 @@ export type ProjectView = {
 	aiDeclaration: string;
 	isPriorProject: boolean;
 	updateDescription: string;
+	reviewerNote: string;
 	hackatimeProjects: string[];
 	hoursLogged: number;
 	secondsLogged: number;

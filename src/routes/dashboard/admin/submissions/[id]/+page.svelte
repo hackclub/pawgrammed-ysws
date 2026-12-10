@@ -221,6 +221,9 @@
 				{:else}
 					<div class="callout ai"><strong>AI Declaration:</strong> none given</div>
 				{/if}
+				{#if p.reviewerNote}
+					<div class="callout prior"><strong>Note from maker:</strong> {p.reviewerNote}</div>
+				{/if}
 				{#if p.isPriorProject}
 					<div class="callout prior">
 						<strong>Builds on an earlier project. What was added:</strong>

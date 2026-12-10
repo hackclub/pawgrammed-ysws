@@ -131,6 +131,7 @@ export const projects = pgTable(
 		aiDeclaration: text('ai_declaration').notNull().default(''),
 		isPriorProject: boolean('is_prior_project').notNull().default(false),
 		updateDescription: text('update_description').notNull().default(''),
+		reviewerNote: text('reviewer_note').notNull().default(''),
 		hackatimeProjects: text('hackatime_projects')
 			.array()
 			.notNull()

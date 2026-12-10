@@ -14,7 +14,7 @@ import {
 } from '../integrations/ari';
 import { applyHeldApproval, handleAriDelivery } from './ari';
 import { balanceOf } from './paws';
-import { deleteProject, reviewProject, sendToAri, submitProject } from './projects';
+import { ariShipFor, deleteProject, reviewProject, sendToAri, submitProject } from './projects';
 
 vi.mock('$app/env/private', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
@@ -331,6 +331,22 @@ describe('Ari reviews', () => {
 		expect(calls.find((c) => c.url.hostname === 'ari.test')!.body).toMatchObject({
 			external_id: 'p1',
 			evidence: ['commits', 'elapsed', 'devlog']
+		});
+	});
+});
+
+describe('Ari ship notes', () => {
+	beforeEach(resetDatabase);
+
+	it('passes the maker’s note to reviewers only when there is one', async () => {
+		const { maker } = await seed('draft');
+		const [project] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(ariShipFor(project!, maker, 'draft', '2026-01-01').meta).not.toHaveProperty(
+			'Note from maker'
+		);
+		const noted = { ...project!, reviewerNote: 'Log in with demo / demo.' };
+		expect(ariShipFor(noted, maker, 'draft', '2026-01-01').meta).toMatchObject({
+			'Note from maker': 'Log in with demo / demo.'
 		});
 	});
 });

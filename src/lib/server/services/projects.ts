@@ -60,6 +60,7 @@ export const projectInput = z.object({
 	aiDeclaration: text(5000),
 	isPriorProject: checkbox,
 	updateDescription: text(5000),
+	reviewerNote: text(2000),
 	hackatimeProjects: z
 		.union([z.string(), z.array(z.string())])
 		.optional()
@@ -79,6 +80,7 @@ export function toProjectView(p: Project, paws = 0): ProjectView {
 		aiDeclaration: p.aiDeclaration,
 		isPriorProject: p.isPriorProject,
 		updateDescription: p.updateDescription,
+		reviewerNote: p.reviewerNote,
 		hackatimeProjects: p.hackatimeProjects,
 		secondsLogged: p.secondsLogged,
 		hoursLogged: Math.round((p.secondsLogged / 3600) * 10) / 10,
@@ -445,7 +447,8 @@ export function ariShipFor(
 				Math.round((project.secondsLogged / 3600) * 100) / 100
 			),
 			'Event start date': startDate,
-			...(project.aiDeclaration ? { 'AI use': project.aiDeclaration.slice(0, 2000) } : {})
+			...(project.aiDeclaration ? { 'AI use': project.aiDeclaration.slice(0, 2000) } : {}),
+			...(project.reviewerNote ? { 'Note from maker': project.reviewerNote.slice(0, 2000) } : {})
 		}
 	};
 	if (project.isPriorProject && project.updateDescription) {

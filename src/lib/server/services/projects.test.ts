@@ -92,6 +92,7 @@ describe('maker project rules', () => {
 				aiDeclaration: '',
 				isPriorProject: false,
 				updateDescription: '',
+				reviewerNote: '',
 				hackatimeProjects: []
 			})
 		).rejects.toThrow(/final/);
