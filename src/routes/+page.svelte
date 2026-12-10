@@ -69,11 +69,15 @@
 		document.body.classList.add('intro-active');
 		let completed = false;
 		let zooming = false;
-		let currentProgress = 0;
-		let targetProgress = 0;
-		let frame = 0;
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
+		let anim: Animation | undefined;
+
+		// The paw scales around the middle of its big pad (transform-origin in landing.css);
+		// translateY lines that pad up with the middle of the screen as it grows, so the
+		// white pad is what ends up filling it.
+		const rest = 'translateY(0) scale(1)';
+		const big = 'translateY(-16.4%) scale(70)';
 
 		const detach = () => {
 			window.removeEventListener('wheel', skip);
@@ -86,43 +90,44 @@
 			if (completed) return;
 			completed = true;
 			detach();
+			flash.style.transition = 'none';
 			flash.style.opacity = '1';
+			window.scrollTo(0, 0);
 			later(() => {
-				window.scrollTo(0, 0);
-				overlay.style.transition = 'opacity 0.65s ease-out';
+				overlay.style.transition = 'opacity 0.5s ease-out';
 				overlay.style.opacity = '0';
 				later(() => {
 					document.body.classList.remove('intro-active');
 					introDone = true;
-				}, 650);
-			}, 220);
+				}, 500);
+			}, 60);
 		};
 
-		const startZoom = () => {
+		// A quick squash down, then a fast zoom until the pad covers everything.
+		const zoom = (fast: boolean) => {
 			if (zooming || completed) return;
 			zooming = true;
-			paw.classList.add('visible');
 			paw.style.transition = 'none';
-		};
-
-		const tick = () => {
-			if (completed) return;
-			if (zooming) targetProgress = Math.min(1.05, targetProgress + 0.011);
-			currentProgress += (targetProgress - currentProgress) * 0.14;
-			const scale = 1 + Math.pow(currentProgress, 2.2) * 50;
-			const shiftY = currentProgress * 16.4;
-			paw.style.transform = `translateY(-${shiftY}%) scale(${scale})`;
-			if (currentProgress >= 0.9) {
-				completeIntro();
-				return;
-			}
-			frame = requestAnimationFrame(tick);
+			paw.style.opacity = '1';
+			const from = getComputedStyle(paw).transform;
+			anim = paw.animate(
+				[
+					{ transform: from === 'none' ? rest : from, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+					{
+						transform: 'translateY(0) scale(0.8)',
+						offset: 0.3,
+						easing: 'cubic-bezier(0.7, 0, 0.9, 0.4)'
+					},
+					{ transform: big }
+				],
+				{ duration: fast ? 520 : 760, fill: 'forwards' }
+			);
+			anim.onfinish = completeIntro;
 		};
 
 		function skip(e: Event) {
 			if (e.type === 'wheel') e.preventDefault();
-			startZoom();
-			targetProgress = 1.05;
+			zoom(true);
 		}
 
 		window.addEventListener('wheel', skip, { passive: false });
@@ -130,15 +135,14 @@
 		window.addEventListener('keydown', skip);
 		overlay.addEventListener('click', skip);
 
-		// Fade the paw in, hold for a beat, then zoom.
-		later(() => paw.classList.add('visible'), 300);
-		later(startZoom, 1500);
-		frame = requestAnimationFrame(tick);
+		// Fade the paw in, let it sit for a moment, then squash and zoom.
+		later(() => paw.classList.add('visible'), 150);
+		later(() => zoom(false), 1300);
 
 		return () => {
 			completed = true;
 			detach();
-			cancelAnimationFrame(frame);
+			anim?.cancel();
 			timers.forEach(clearTimeout);
 			document.body.classList.remove('intro-active');
 		};
