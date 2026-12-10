@@ -42,7 +42,7 @@
 	const toggleFaq = (i: number) => (openFaqs.has(i) ? openFaqs.delete(i) : openFaqs.add(i));
 
 	const shopItems = [
-		{ img: '/images/catears.jpg', alt: 'Cat ears', name: 'cat ears', hours: 2 },
+		{ img: '/images/cat-ears.webp', alt: 'Cat ears', name: 'cat ears', hours: 2 },
 		{ img: '/images/furrytail.jpg', alt: 'Animal tails', name: 'furtail', hours: 5 },
 		{ img: '/images/paws.jpg', alt: 'Animal paws', name: 'paws', hours: 5 },
 		{ img: '/images/protobean-plush.webp', alt: 'Protobean plush', name: 'protobean plush', hours: 5 }
