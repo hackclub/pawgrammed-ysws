@@ -29,7 +29,6 @@ describe('shop', () => {
 			description: '',
 			image: '',
 			price: 5,
-			hours: 5,
 			variants: ['Pink'],
 			inStock: true,
 			stock

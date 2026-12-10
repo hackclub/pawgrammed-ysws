@@ -21,7 +21,6 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 		startDate: config.startDate,
 		endDate: config.endDate,
 		multiplier: config.multiplier,
-		maxPawsCap: config.maxPawsCap,
 		announcement: config.announcement
 	};
 	return { viewer, event, notifications };

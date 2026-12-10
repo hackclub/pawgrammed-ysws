@@ -15,7 +15,6 @@ export const load: PageServerLoad = async ({ locals }) => {
 			startDate: c.startDate,
 			endDate: c.endDate,
 			multiplier: c.multiplier,
-			maxPawsCap: c.maxPawsCap,
 			announcement: c.announcement
 		}
 	};
@@ -37,11 +36,6 @@ const eventInput = z
 			.number({ message: 'The multiplier must be a number.' })
 			.gt(0, 'The multiplier must be more than 0.')
 			.max(100, 'The multiplier is too large.'),
-		maxPawsCap: z.coerce
-			.number({ message: 'The cap must be a number.' })
-			.int('The cap must be a whole number.')
-			.gt(0, 'The cap must be more than 0.')
-			.max(1_000_000, 'The cap is too large.'),
 		submissionsOpen: checkbox,
 		resubmissionsOpen: checkbox,
 		announcement: z

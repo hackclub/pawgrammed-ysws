@@ -551,8 +551,7 @@ export async function applyDecision(d: {
 	const { maker, decision, minutes, noteToMaker } = d;
 	const projectId = d.project.id;
 	const config = await getEventConfig();
-	const targetPaws =
-		decision === 'approved' ? pawsForMinutes(minutes, config.multiplier, config.maxPawsCap) : 0;
+	const targetPaws = decision === 'approved' ? pawsForMinutes(minutes, config.multiplier) : 0;
 
 	const project = await db.transaction(async (tx) => {
 		// Same lock order as the maker's own writes (user, then project), so they can't deadlock.

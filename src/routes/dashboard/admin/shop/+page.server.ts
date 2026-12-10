@@ -3,6 +3,7 @@ import { asc, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '#lib/server/db/index.ts';
 import { shopItems } from '#lib/server/db/schema.ts';
+import { hoursForPaws } from '#lib/server/services/paws.ts';
 import {
 	createItem,
 	itemInput,
@@ -41,7 +42,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		description: r.description,
 		image: r.image,
 		price: r.price,
-		hours: r.hours,
+		hours: hoursForPaws(r.price),
 		variants: r.variants,
 		inStock: r.inStock,
 		stock: r.stock

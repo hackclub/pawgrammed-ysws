@@ -7,10 +7,11 @@ import { balanceOf, pawsForMinutes, projectPaws, reconcileProjectPaws } from './
 describe('paws ledger', () => {
 	beforeEach(resetDatabase);
 
-	it('pays for approved time, rounded and capped', () => {
-		expect(pawsForMinutes(150, 1, 25)).toBe(3);
-		expect(pawsForMinutes(60 * 40, 1, 25)).toBe(25);
-		expect(pawsForMinutes(60, 1.5, 0)).toBe(2);
+	it('pays for approved time, rounded, with no cap', () => {
+		expect(pawsForMinutes(150, 1)).toBe(13); // 2.5h × 5 = 12.5
+		expect(pawsForMinutes(60 * 40, 1)).toBe(200);
+		expect(pawsForMinutes(60, 1.5)).toBe(8); // 1h × 5 × 1.5 = 7.5
+		expect(pawsForMinutes(60, 1)).toBe(5);
 	});
 
 	it('only writes the difference, so repeating a decision changes nothing', async () => {

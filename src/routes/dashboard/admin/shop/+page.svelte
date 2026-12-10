@@ -212,15 +212,10 @@
 					/>
 				</div>
 				<div class="form-group">
-					<label for="si-hours">Required Hours</label>
-					<input
-						id="si-hours"
-						name="hours"
-						type="number"
-						class="form-control"
-						min="0"
-						value={editing?.hours ?? 2}
-					/>
+					<span style="font-size: 12px; font-weight: 700; color: #4f4742;">Hours</span>
+					<span style="font-size: 12px; color: #6b625c;">
+						Worked out from the price: 5 paws = 1 hour.
+					</span>
 				</div>
 			</div>
 			<div class="form-group">

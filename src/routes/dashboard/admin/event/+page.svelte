@@ -115,20 +115,9 @@
 					required
 					value={c.multiplier}
 				/>
-				<span class="hint">Paws awarded = Verified Hours × Multiplier</span>
-			</div>
-			<div class="form-group">
-				<label for="eventCtrlMaxPaws">Max Paws Cap Per Project</label>
-				<input
-					type="number"
-					id="eventCtrlMaxPaws"
-					name="maxPawsCap"
-					class="form-control"
-					min="1"
-					step="1"
-					required
-					value={c.maxPawsCap}
-				/>
+				<span class="hint">
+					Paws awarded = Verified Hours × 5 × Multiplier (1 = the normal 5 paws an hour)
+				</span>
 			</div>
 		</div>
 

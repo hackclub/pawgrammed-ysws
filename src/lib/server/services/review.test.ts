@@ -71,7 +71,7 @@ describe('reviewing projects', () => {
 			internalNote: 'looks good',
 			duplicateJustification: ''
 		});
-		expect(await balanceOf(db, maker.id)).toBe(3);
+		expect(await balanceOf(db, maker.id)).toBe(15);
 		const [sub] = await db
 			.select()
 			.from(yswsSubmissions)
@@ -104,7 +104,7 @@ describe('reviewing projects', () => {
 		};
 		await expect(reviewProject(admin, 'p1', cut)).rejects.toThrow(/deflation reason/);
 		await reviewProject(admin, 'p1', { ...cut, deflationReason: 'An hour was a tutorial.' });
-		expect(await balanceOf(db, maker.id)).toBe(2);
+		expect(await balanceOf(db, maker.id)).toBe(10);
 		const [cutRow] = await db.select().from(projects).where(eq(projects.id, 'p1'));
 		expect(cutRow!.reviewJustification).toEqual({
 			source: 'pawgrammed',
@@ -165,7 +165,7 @@ describe('reviewing projects', () => {
 			internalNote: '',
 			duplicateJustification: ''
 		});
-		expect(await balanceOf(db, maker.id)).toBe(3);
+		expect(await balanceOf(db, maker.id)).toBe(15);
 		const [sub] = await db
 			.select()
 			.from(yswsSubmissions)

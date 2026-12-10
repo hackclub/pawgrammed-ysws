@@ -8,7 +8,7 @@ import { applyHeldApproval, hasHeldApproval } from '#lib/server/services/ari.ts'
 import { findUnifiedDuplicates, type DuplicateCheck } from '#lib/server/integrations/unified.ts';
 import { toAdminMaker } from '#lib/server/services/admin-queries.ts';
 import { getEventConfig } from '#lib/server/services/config.ts';
-import { projectPaws } from '#lib/server/services/paws.ts';
+import { PAWS_PER_HOUR, projectPaws } from '#lib/server/services/paws.ts';
 import {
 	ProjectError,
 	projectTimeline,
@@ -88,7 +88,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			actorName: actorName ?? '',
 			createdAt: event.createdAt.toISOString()
 		})),
-		rates: { multiplier: config.multiplier, cap: config.maxPawsCap }
+		rates: { perHour: PAWS_PER_HOUR, multiplier: config.multiplier }
 	};
 };
 

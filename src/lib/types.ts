@@ -70,7 +70,6 @@ export type EventConfigView = {
 	startDate: string;
 	endDate: string;
 	multiplier: number;
-	maxPawsCap: number;
 	announcement: string;
 };
 

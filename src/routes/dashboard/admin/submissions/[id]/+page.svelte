@@ -59,8 +59,7 @@
 
 	const pawsPreview = $derived.by(() => {
 		const h = Math.min(1000, Math.max(0.5, Number(hours) || 0));
-		const paws = Math.max(0, Math.round(h * data.rates.multiplier));
-		return data.rates.cap > 0 ? Math.min(paws, data.rates.cap) : paws;
+		return Math.max(0, Math.round(h * data.rates.perHour * data.rates.multiplier));
 	});
 
 	const verification = $derived.by(() => {
@@ -486,8 +485,8 @@
 							</div>
 						</div>
 						<p style="font-size: 11px; color: #7a6e66; margin: -4px 0 6px;">
-							{p.hoursLogged}h logged &times; {data.rates.multiplier} multiplier, capped at {data
-								.rates.cap} per project. Only used when approving.
+							{data.rates.perHour} paws per hour &times; {data.rates.multiplier} multiplier. Only used
+							when approving.
 						</p>
 
 						{#if deflating}

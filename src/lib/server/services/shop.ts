@@ -5,7 +5,7 @@ import { orders, shopItems, users, type Order, type ShopItem, type User } from '
 import { makeId } from '../crypto';
 import { checkbox, text } from '../validation';
 import type { OrderView, ShopItemView } from '#lib/types.ts';
-import { addEntry, balanceOf, lockUser } from './paws';
+import { addEntry, balanceOf, hoursForPaws, lockUser } from './paws';
 import { eligibilityProblem } from './eligibility';
 import { notify } from './notifications';
 import { formatAddress } from './users';
@@ -29,7 +29,8 @@ export function toItemView(item: ShopItem, index: number): ShopItemView {
 		description: item.description,
 		image: item.image,
 		price: item.price,
-		hours: item.hours,
+		// Worked out from the price, so it always matches the paws rate.
+		hours: hoursForPaws(item.price),
 		variants: item.variants.length ? item.variants : ['Default'],
 		inStock: item.inStock && (item.stock === null || item.stock > 0),
 		stock: item.stock
@@ -311,7 +312,6 @@ export const itemInput = z.object({
 	description: text(1000),
 	image: text(2000),
 	price: z.coerce.number().int().min(1).max(1_000_000),
-	hours: z.coerce.number().int().min(0).max(10_000).default(0),
 	variants: z
 		.union([z.string(), z.array(z.string())])
 		.optional()
