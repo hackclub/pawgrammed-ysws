@@ -1611,6 +1611,11 @@ svg.nav-icon {
 		box-shadow: none;
 	}
 
+	/* The highlight is light here, so icons stay dark (maker pages whiten them on black). */
+	.admin-mode .nav-item.active .nav-icon {
+		filter: none;
+	}
+
 	.admin-mode .nav-label {
 		position: static;
 		width: auto;
