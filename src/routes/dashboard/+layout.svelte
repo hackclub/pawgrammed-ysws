@@ -60,6 +60,8 @@
 	];
 
 	const path = $derived(page.url.pathname);
+	// Admin pages are work screens full of tables: they get the whole page, not the board.
+	const adminPage = $derived(path === '/dashboard/admin' || path.startsWith('/dashboard/admin/'));
 	const isActive = (href: string) =>
 		href === '/dashboard' ? path === '/dashboard' : path === href || path.startsWith(`${href}/`);
 	const heading = $derived(
@@ -71,7 +73,7 @@
 	const RAIL_QUERY = '(min-width: 821px) and (max-aspect-ratio: 17 / 10)';
 	let railTip = $state<{ label: string; x: number; y: number } | null>(null);
 	function showRailTip(e: Event) {
-		if (!matchMedia(RAIL_QUERY).matches) return;
+		if (adminPage || !matchMedia(RAIL_QUERY).matches) return;
 		const a = e.currentTarget as HTMLElement;
 		const r = a.getBoundingClientRect();
 		railTip = { label: a.dataset.label ?? '', x: r.right + 14, y: r.top + r.height / 2 };
@@ -252,7 +254,7 @@
 	{/if}
 {/snippet}
 
-<div class="dashboard-viewport">
+<div class="dashboard-viewport" class:admin-mode={adminPage}>
 	<aside class="dashboard-sidebar">
 		<nav class="sidebar-nav" aria-label="Dashboard" onscroll={hideRailTip}>
 			{#each makerNav as item (item.href)}
@@ -315,17 +317,19 @@
 	</aside>
 
 	<div class="dashboard-stage">
-		<img src="/images/final-final-dash.png" class="dashboard-frame" alt="" aria-hidden="true" />
-		<div class="dashboard-arms" aria-hidden="true"></div>
-		<div class="dash-heading-card">
-			<img
-				src="/images/dash-heading-card.png"
-				class="dash-heading-card-bg"
-				alt=""
-				aria-hidden="true"
-			/>
-			<span class="dash-heading-card-label">{heading}</span>
-		</div>
+		{#if !adminPage}
+			<img src="/images/final-final-dash.png" class="dashboard-frame" alt="" aria-hidden="true" />
+			<div class="dashboard-arms" aria-hidden="true"></div>
+			<div class="dash-heading-card">
+				<img
+					src="/images/dash-heading-card.png"
+					class="dash-heading-card-bg"
+					alt=""
+					aria-hidden="true"
+				/>
+				<span class="dash-heading-card-label">{heading}</span>
+			</div>
+		{/if}
 
 		<main class="dashboard-card">
 			{#if viewer.hackatime.banned}

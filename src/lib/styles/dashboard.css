@@ -1539,6 +1539,176 @@ svg.nav-icon {
 	}
 }
 
+/* Admin pages are a flat work screen, like a docs site: solid background, the sidebar as a
+   plain column down the left edge with a divider, and the content filling the rest. No board,
+   hands, floating boxes or icon-only rail. Phones keep their own stacked layout. */
+@media (min-width: 821px) {
+	.dashboard-viewport.admin-mode {
+		--admin-sidebar-w: clamp(220px, 15vw, 260px);
+		--admin-bg: #fbf5ec;
+		--admin-side-bg: #f3e8d6;
+		--admin-active-bg: #e8d4b4;
+		background: var(--admin-bg);
+	}
+
+	.admin-mode .dashboard-sidebar {
+		left: 0;
+		top: 0;
+		bottom: 0;
+		width: var(--admin-sidebar-w);
+		gap: 0;
+		padding: 18px 12px 14px;
+		background: var(--admin-side-bg);
+		border-right: 1.5px solid #dcc9ae;
+		pointer-events: auto;
+	}
+
+	.admin-mode .sidebar-nav {
+		flex: 1;
+		margin: 0;
+		max-height: none;
+		padding: 0;
+		gap: 2px;
+		background: transparent;
+		border: none;
+		border-radius: 0;
+		box-shadow: none;
+		backdrop-filter: none;
+		scrollbar-width: thin;
+	}
+
+	.admin-mode .admin-nav-group {
+		gap: 2px;
+	}
+
+	.admin-mode .sidebar-section-label {
+		font-size: 12px;
+		padding: 0;
+		margin: 18px 14px 6px;
+		border-top: none;
+	}
+
+	.admin-mode .nav-item {
+		--nav-icon-cutout: var(--admin-side-bg);
+		justify-content: flex-start;
+		gap: 12px;
+		padding: 9px 14px;
+		border: none;
+		border-left: 3px solid transparent;
+		border-radius: 8px;
+		font-size: 15px;
+	}
+
+	.admin-mode .nav-item:hover:not(.active) {
+		background-color: rgba(33, 29, 27, 0.06);
+	}
+
+	.admin-mode .nav-item.active {
+		--nav-icon-cutout: var(--admin-active-bg);
+		background-color: var(--admin-active-bg);
+		color: #211d1b;
+		border-left-color: #211d1b;
+		box-shadow: none;
+	}
+
+	.admin-mode .nav-label {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip-path: none;
+	}
+
+	.admin-mode .user-profile-pill {
+		justify-content: flex-start;
+		margin-top: 10px;
+		padding: 12px 8px 0;
+		background: transparent;
+		border: none;
+		border-top: 1.5px solid #dcc9ae;
+		border-radius: 0;
+		box-shadow: none;
+	}
+
+	.admin-mode .user-pill-avatar {
+		width: 40px;
+		height: 40px;
+	}
+
+	.admin-mode .user-pill-info,
+	.admin-mode .settings-btn {
+		display: flex;
+	}
+
+	.admin-mode .dashboard-stage {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: var(--admin-sidebar-w);
+		right: 0;
+		width: auto;
+		max-height: none;
+		aspect-ratio: auto;
+		transform: none;
+		display: block;
+	}
+
+	.admin-mode .dashboard-card {
+		inset: 0;
+		width: auto;
+		height: auto;
+		background: transparent;
+		border: none;
+		border-radius: 0;
+		box-shadow: none;
+		padding: 36px clamp(24px, 3.5vw, 56px) 40px;
+	}
+
+	.admin-mode .dashboard-card::-webkit-scrollbar-track {
+		margin: 0;
+	}
+
+	/* Flat tables and stats: lines between rows, no boxes. */
+	.admin-mode .people-table-wrap {
+		background: transparent;
+		border: none;
+		border-radius: 0;
+		box-shadow: none;
+		overflow-x: auto;
+	}
+
+	.admin-mode .people-table {
+		font-size: 14px;
+	}
+
+	.admin-mode .people-table th {
+		background: transparent;
+		padding: 10px 12px;
+		font-size: 12px;
+		text-transform: uppercase;
+		letter-spacing: 0.6px;
+		color: #7a6553;
+		border-bottom: 1.5px solid #d6c2a6;
+	}
+
+	.admin-mode .people-table td {
+		padding: 12px;
+		border-bottom: 1px solid #eadcc8;
+	}
+
+	.admin-mode .people-table tr:last-child td {
+		border-bottom: 1px solid #eadcc8;
+	}
+
+	.admin-mode .fulfil-stat-card {
+		background: transparent;
+		border: none;
+		border-left: 3px solid #e2cfb2;
+		border-radius: 0;
+		padding: 4px 0 4px 14px;
+	}
+}
+
 /* Label for an icon in the collapsed sidebar, placed by +layout.svelte. Lives outside the
    sidebar so the sidebar can scroll without clipping it. */
 .rail-tip {

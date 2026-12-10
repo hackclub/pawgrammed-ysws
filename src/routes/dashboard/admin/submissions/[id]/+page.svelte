@@ -663,11 +663,13 @@
 		gap: 12px;
 		min-width: 0;
 	}
+	/* Sections are separated by a line, not boxed (admin pages are flat). */
 	.card {
-		background: #fffaf2;
-		border: 2px dashed #cca98b;
-		border-radius: 14px;
-		padding: 12px 14px;
+		background: transparent;
+		border: none;
+		border-top: 1.5px solid #e2d1b9;
+		border-radius: 0;
+		padding: 16px 0 6px;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;

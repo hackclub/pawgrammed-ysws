@@ -60,9 +60,7 @@
 		<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
 	{/if}
 
-	<div
-		style="background-color: #fffaf2; border: 2px dashed #cca98b; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px;"
-	>
+	<div style="padding: 4px 0; display: flex; flex-direction: column; gap: 14px;">
 		<div class="form-group">
 			<label for="eventCtrlName">Event Name</label>
 			<input
