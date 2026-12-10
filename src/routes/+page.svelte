@@ -45,7 +45,7 @@
 		{ img: '/images/catears.jpg', alt: 'Cat ears', name: 'cat ears', hours: 2 },
 		{ img: '/images/furrytail.jpg', alt: 'Animal tails', name: 'furtail', hours: 5 },
 		{ img: '/images/paws.jpg', alt: 'Animal paws', name: 'paws', hours: 5 },
-		{ img: '/images/plush.jpg', alt: 'Protobean plush', name: 'protobean plush', hours: 5 }
+		{ img: '/images/protobean-plush.webp', alt: 'Protobean plush', name: 'protobean plush', hours: 5 }
 	];
 
 	// ---------- intro: the paw appears, then zooms in on its own ----------
