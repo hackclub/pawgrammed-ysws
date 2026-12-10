@@ -158,13 +158,14 @@
 				<button
 					type="button"
 					class="shot"
+					class:shot-empty={!p.screenshotUrl}
 					onclick={() => openProject(p)}
 					aria-label="Open {p.title}"
 				>
 					{#if p.screenshotUrl}
 						<img src={p.screenshotUrl} alt="" loading="lazy" />
 					{:else}
-						<span>Project screenshot</span>
+						<img src="/images/gallery-plus.png" alt="" />
 					{/if}
 				</button>
 				<div
@@ -541,6 +542,15 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	.shot-empty {
+		background: #d9b895;
+	}
+	.shot-empty img {
+		width: 46px;
+		height: 46px;
+		object-fit: contain;
+		opacity: 0.75;
 	}
 	.clamp {
 		font-size: 12.5px;

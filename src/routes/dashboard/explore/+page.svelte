@@ -86,7 +86,7 @@
 	<div class="project-grid">
 		{#each filtered as p (p.id)}
 			<div class="project-card">
-				<div class="shot">
+				<div class="shot" class:shot-empty={!p.screenshotUrl || brokenShots.has(p.id)}>
 					{#if p.screenshotUrl && !brokenShots.has(p.id)}
 						<img
 							src={p.screenshotUrl}
@@ -96,7 +96,7 @@
 							onerror={() => brokenShots.add(p.id)}
 						/>
 					{:else}
-						<span>Project screenshot</span>
+						<img src="/images/gallery-plus.png" alt="" />
 					{/if}
 				</div>
 				<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 2px;">
@@ -188,6 +188,15 @@
 		color: #7a6e66;
 		font-size: 12px;
 		font-weight: 600;
+	}
+	.shot-empty {
+		background: #d9b895;
+	}
+	.shot-empty img {
+		width: 46px;
+		height: 46px;
+		object-fit: contain;
+		opacity: 0.75;
 	}
 	.desc {
 		font-size: 12.5px;
