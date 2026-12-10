@@ -274,6 +274,7 @@
 				<div
 					class="screenshot-dropzone"
 					class:dragover={dragging}
+					class:empty={!screenshotUrl}
 					role="button"
 					tabindex="0"
 					aria-label="Upload a screenshot"
@@ -321,12 +322,13 @@
 						<div
 							style="display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;"
 						>
+							<img class="drop-icon" src="/images/gallery-plus.png" alt="" />
 							<div
 								style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: #211d1b;"
 							>
 								{uploading ? 'Uploading…' : 'Upload screenshot'}
 							</div>
-							<div style="font-size: 11.5px; color: #7a6e66;">
+							<div style="font-size: 11.5px; color: #5c4632;">
 								Click to browse, drag &amp; drop, or paste (Ctrl+V). PNG, JPG, GIF or WebP, up to 5
 								MB.
 							</div>

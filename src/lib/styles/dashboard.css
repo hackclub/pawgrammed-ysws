@@ -291,6 +291,24 @@ svg.nav-icon {
 	background: #fffaf2;
 }
 
+.screenshot-dropzone.empty {
+	background: #d9b895;
+	border-color: #a8825c;
+}
+
+.screenshot-dropzone.empty:hover,
+.screenshot-dropzone.empty.dragover {
+	background: #e0c3a3;
+	border-color: #ff8c37;
+}
+
+.screenshot-dropzone .drop-icon {
+	width: 46px;
+	height: 46px;
+	object-fit: contain;
+	opacity: 0.75;
+}
+
 .screenshot-dropzone img.preview {
 	max-height: 180px;
 	width: auto;
