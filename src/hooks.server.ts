@@ -7,6 +7,7 @@ import {
 import { DISABLE_JOBS } from '$app/env/private';
 import { migrateDatabase } from '#lib/server/migrate.ts';
 import { startJobs } from '#lib/server/jobs/index.ts';
+import { aliasRedirect } from '#lib/server/domains.ts';
 import { clientIp, isCrossSiteWrite, rateLimit } from '#lib/server/security.ts';
 import { cookieName, userForSession } from '#lib/server/services/sessions.ts';
 import { isAdminIdentity } from '#lib/server/services/users.ts';
@@ -14,6 +15,15 @@ import { isAdminIdentity } from '#lib/server/services/users.ts';
 export const init: ServerInit = async () => {
 	await migrateDatabase();
 	if (!DISABLE_JOBS) startJobs();
+};
+
+const aliases: Handle = async ({ event, resolve }) => {
+	const target = aliasRedirect(
+		event.request.headers.get('host'),
+		event.url.pathname + event.url.search
+	);
+	if (target) return new Response(null, { status: 301, headers: { Location: target } });
+	return resolve(event);
 };
 
 const securityHeaders: Handle = async ({ event, resolve }) => {
@@ -93,7 +103,7 @@ const guard: Handle = ({ event, resolve }) => {
 	return resolve(event);
 };
 
-export const handle = sequence(securityHeaders, limits, session, guard);
+export const handle = sequence(aliases, securityHeaders, limits, session, guard);
 
 export const handleError: HandleServerError = (caught) => {
 	if (caught.kind !== 'unknown') return;
