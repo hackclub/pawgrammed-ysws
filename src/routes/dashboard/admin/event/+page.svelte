@@ -342,6 +342,7 @@
 		max-width: 760px;
 		margin-top: 36px;
 		padding-top: 24px;
+		padding-bottom: 56px;
 		border-top: 1px solid rgba(0, 0, 0, 0.08);
 	}
 	.history h3 {
