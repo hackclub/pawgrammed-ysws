@@ -364,6 +364,19 @@ export const ariDeliveries = pgTable(
 	(t) => [index('ari_deliveries_project_idx').on(t.projectId)]
 );
 
+/** Slack reminders admins sent from Event Controls, with how many reached makers. */
+export const slackReminders = pgTable('slack_reminders', {
+	id: uuid('id').primaryKey().defaultRandom(),
+	audience: text('audience').notNull(),
+	message: text('message').notNull(),
+	sentBy: uuid('sent_by').references(() => users.id, { onDelete: 'set null' }),
+	recipients: integer('recipients').notNull().default(0),
+	delivered: integer('delivered').notNull().default(0),
+	failed: integer('failed').notNull().default(0),
+	createdAt: createdAt(),
+	finishedAt: timestamp('finished_at', { withTimezone: true })
+});
+
 export const uploads = pgTable('uploads', {
 	name: text('name').primaryKey(),
 	mime: text('mime').notNull(),

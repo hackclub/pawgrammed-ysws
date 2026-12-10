@@ -4,6 +4,7 @@ import { yswsSubmissions } from '../db/schema';
 import { sweepHackatimeBans } from '../services/hackatime';
 import { deleteExpiredSessions } from '../services/sessions';
 import { deleteOrphanUploads } from '../services/uploads';
+import { syncSlackAvatars } from '../services/slack-bot';
 import { pushSubmission, syncSubmissionsFromAirtable } from '../services/submissions';
 
 type Job = { name: string; everyMs: number; lock: number; run: () => Promise<unknown> };
@@ -26,7 +27,14 @@ const JOBS: Job[] = [
 		}
 	},
 	{ name: 'sessions', everyMs: 60 * 60_000, lock: 734_221_913, run: deleteExpiredSessions },
-	{ name: 'uploads', everyMs: 60 * 60_000, lock: 734_221_914, run: deleteOrphanUploads }
+	{ name: 'uploads', everyMs: 60 * 60_000, lock: 734_221_914, run: deleteOrphanUploads },
+	// Also runs 30s after each deploy, which fills in photos for people who signed up earlier.
+	{
+		name: 'slack-avatars',
+		everyMs: 24 * 60 * 60_000,
+		lock: 734_221_915,
+		run: () => syncSlackAvatars()
+	}
 ];
 
 /** Runs a job only if no other instance is running it (Postgres advisory lock). */

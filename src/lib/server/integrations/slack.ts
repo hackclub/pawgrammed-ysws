@@ -19,6 +19,29 @@ async function slack(method: string, body: Record<string, unknown>) {
 		: null;
 }
 
+/** True when DMs can actually go out (a bot token is set and this isn't staging). */
+export function slackReady() {
+	return Boolean(SLACK_BOT_TOKEN) && !STAGING;
+}
+
+/** Makes user-written text safe to drop into a Slack message (no surprise links or pings). */
+export function slackEscape(text: string) {
+	return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** Quotes every line of a note, so multi-line feedback stays one block in Slack. */
+export function slackQuote(text: string) {
+	return slackEscape(text.trim())
+		.split('\n')
+		.map((line) => `>${line}`)
+		.join('\n');
+}
+
+/** A Slack link: <url|label>. */
+export function slackLink(url: string, label: string) {
+	return `<${url}|${slackEscape(label).replace(/\|/g, '¦')}>`;
+}
+
 /** Best effort: a failed DM never fails the action that triggered it. */
 export async function sendDm(slackId: string | null | undefined, text: string) {
 	if (!slackId || !SLACK_BOT_TOKEN || STAGING) return false;

@@ -27,7 +27,7 @@ import {
 	revokeSubmission
 } from './submissions';
 import { PUBLIC_URL } from '$app/env/private';
-import { sendDm } from '../integrations/slack';
+import { sendDm, slackEscape, slackLink, slackQuote } from '../integrations/slack';
 import {
 	ariConfig,
 	sendShip,
@@ -693,14 +693,18 @@ function decisionDm(
 	paws: number,
 	note: string
 ) {
-	const name = maker.firstName || maker.name || 'there';
+	const name = slackEscape(maker.firstName || maker.name || 'there');
+	const project = `*${slackEscape(title)}*`;
+	const link = slackLink(`${PUBLIC_URL}/dashboard/projects`, 'Open your projects on Pawgrammed');
+	const feedback = note.trim() ? `\n\n${slackQuote(note)}` : '';
 	if (decision === 'approved') {
-		return `🌟 *Your Pawgrammed project was approved!*\nHey ${name}, *${title}* was approved for *${hours}h* and earned *${paws} paws* 🐾\n\nKeep shipping!`;
+		const h = Math.round(hours * 10) / 10;
+		return `🌟 *Your Pawgrammed project was approved!*\nHey ${name}, ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* and earned you *${paws} paws* 🐾${feedback}\n\nSpend them in the shop, and keep shipping! ${link}`;
 	}
 	if (decision === 'changes_requested') {
-		return `🛠️ *Changes requested on your Pawgrammed project*\nHey ${name}, the organizers reviewed *${title}* and asked for a few changes:\n\n>${note}`;
+		return `🛠️ *Changes requested on your Pawgrammed project*\nHey ${name}, ${project} was reviewed and needs a few changes before it can be approved:${feedback || '\n\n>(No details were given. Ask the organizers what needs changing.)'}\n\nMake the changes, then resubmit it. ${link}`;
 	}
-	return `📋 *Update on your Pawgrammed project*\nHey ${name}, *${title}* wasn't approved this time.\n\n>${note}`;
+	return `📋 *Update on your Pawgrammed project*\nHey ${name}, ${project} wasn't approved this time.${feedback ? `\n\nWhy:${feedback}` : ''}\n\n${link}`;
 }
 
 export async function listForReview(status: string | null) {
