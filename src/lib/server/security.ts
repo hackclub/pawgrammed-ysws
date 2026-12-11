@@ -52,6 +52,24 @@ export function clientIp(event: RequestEvent) {
 	return ip;
 }
 
+/**
+ * What a visitor is rate limited by: the address itself for IPv4, the /64 for IPv6, since one
+ * person usually gets a whole /64 and could otherwise rotate through it.
+ */
+export function rateLimitKey(ip: string) {
+	if (!net.isIPv6(ip)) return ip;
+	const [head = '', tail = ''] = ip.toLowerCase().split('%')[0]!.split('::');
+	const left = head ? head.split(':') : [];
+	const right = ip.includes('::') ? (tail ? tail.split(':') : []) : [];
+	const groups = ip.includes('::')
+		? [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right]
+		: left;
+	return `${groups
+		.slice(0, 4)
+		.map((g) => g.replace(/^0+(?=.)/, ''))
+		.join(':')}::/64`;
+}
+
 const buckets = new Map<string, { count: number; reset: number }>();
 
 /** Fixed-window limiter. Returns seconds to wait, or 0 if allowed. */

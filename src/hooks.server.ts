@@ -8,7 +8,7 @@ import { DISABLE_JOBS } from '$app/env/private';
 import { migrateDatabase } from '#lib/server/migrate.ts';
 import { startJobs } from '#lib/server/jobs/index.ts';
 import { aliasRedirect } from '#lib/server/domains.ts';
-import { clientIp, isCrossSiteWrite, rateLimit } from '#lib/server/security.ts';
+import { clientIp, isCrossSiteWrite, rateLimit, rateLimitKey } from '#lib/server/security.ts';
 import { cookieName, userForSession } from '#lib/server/services/sessions.ts';
 import { isAdminIdentity } from '#lib/server/services/users.ts';
 
@@ -39,7 +39,7 @@ const securityHeaders: Handle = async ({ event, resolve }) => {
 
 const limits: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
-	const ip = clientIp(event);
+	const ip = rateLimitKey(clientIp(event));
 	const write = event.request.method !== 'GET' && event.request.method !== 'HEAD';
 	const checks: [string, number, number][] = [];
 	// Signed server-to-server webhooks (Ari): checked by their signature, not by browser origin.

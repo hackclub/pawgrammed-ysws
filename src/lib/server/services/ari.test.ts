@@ -7,6 +7,7 @@ import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import {
 	approvedMinutesFrom,
+	deliveryCreatedAt,
 	ingestHeaders,
 	justificationFrom,
 	signDelivery,
@@ -61,6 +62,8 @@ function services(ari: (path: string, body: unknown) => Response = () => new Res
 			return Response.json({ id: 'recAAAAAAAAAAAAAA' });
 		if (url.hostname === 'api.airtable.com' && init?.method === 'DELETE')
 			return Response.json({ deleted: true });
+		if (url.hostname === 'api.airtable.com' && init?.method === 'PATCH')
+			return Response.json({ id: 'recAAAAAAAAAAAAAA' });
 		if (url.hostname === 'ari.test')
 			return ari(url.pathname, JSON.parse(typeof init?.body === 'string' ? init.body : 'null'));
 		return undefined;
@@ -291,6 +294,89 @@ describe('Ari reviews', () => {
 		expect(await balanceOf(db, maker.id)).toBe(0);
 	});
 
+	// Ari's delivery ids are cuids: "c", the creation time in base36, then counter/random parts.
+	const cuidAt = (ms: number, tail = 'k0000000000000000') =>
+		`c${ms.toString(36).padStart(8, '0')}${tail}`.slice(0, 25);
+	const t0 = Date.UTC(2026, 10, 20, 12);
+	const minutesOf = async () => (await db.select().from(projects).where(eq(projects.id, 'p1')))[0]!;
+	const hours = (h: number) =>
+		approved({ review: { ...approved().review, approved_seconds: h * 3600 } });
+	const rejected = {
+		event: 'review.rejected',
+		decision: 'rejected',
+		id: 'ship_1',
+		external_id: 'p1'
+	};
+
+	it('reads when Ari created a delivery from its id, and nothing from other ids', () => {
+		expect(deliveryCreatedAt(cuidAt(t0))).toBe(t0);
+		expect(deliveryCreatedAt('d1')).toBeNull();
+		expect(deliveryCreatedAt(cuidAt(Date.UTC(2020, 0, 1)))).toBeNull();
+	});
+
+	it('applies every newer re-review, whichever way the hours or decision go', async () => {
+		const { maker } = await seed();
+		services();
+		expect(await deliver(cuidAt(t0), hours(4))).toBe('applied');
+		expect((await minutesOf()).approvedMinutes).toBe(240);
+		// More hours, then fewer.
+		expect(await deliver(cuidAt(t0 + 1000), hours(6))).toBe('applied');
+		expect((await minutesOf()).approvedMinutes).toBe(360);
+		expect(await deliver(cuidAt(t0 + 2000), hours(2))).toBe('applied');
+		expect((await minutesOf()).approvedMinutes).toBe(120);
+		// Approved, then rejected, then approved again.
+		expect(await deliver(cuidAt(t0 + 3000), rejected)).toBe('applied');
+		expect(await minutesOf()).toMatchObject({ status: 'rejected', approvedMinutes: 0 });
+		expect(await balanceOf(db, maker.id)).toBe(0);
+		expect(await deliver(cuidAt(t0 + 4000), hours(3))).toBe('applied');
+		expect(await minutesOf()).toMatchObject({ status: 'approved', approvedMinutes: 180 });
+	});
+
+	it('skips an old retry that arrives after a newer decision, even if Ari cannot be asked', async () => {
+		const { maker } = await seed();
+		services();
+		expect(await deliver(cuidAt(t0 + 5000), hours(2))).toBe('applied');
+		const paws = await balanceOf(db, maker.id);
+		// The 10h approval Ari made first, retried late.
+		expect(await deliver(cuidAt(t0), hours(10))).toBe('stale');
+		expect(await deliver(cuidAt(t0 + 1000), rejected)).toBe('stale');
+		expect(await deliver(cuidAt(t0 + 2000), { event: 'review.reverted', external_id: 'p1' })).toBe(
+			'stale'
+		);
+		expect((await minutesOf()).approvedMinutes).toBe(120);
+		expect(await balanceOf(db, maker.id)).toBe(paws);
+	});
+
+	it("doesn't apply approvals with no hours or impossible hours", async () => {
+		const { maker } = await seed();
+		services();
+		expect(await deliver(cuidAt(t0), hours(0))).toBe('bad_hours');
+		expect(await deliver(cuidAt(t0 + 1000), hours(5000))).toBe('bad_hours');
+		expect(await minutesOf()).toMatchObject({ status: 'submitted', approvedMinutes: 0 });
+		expect(await balanceOf(db, maker.id)).toBe(0);
+		// A corrected approval still goes through.
+		expect(await deliver(cuidAt(t0 + 2000), hours(3))).toBe('applied');
+	});
+
+	it("won't bring back a rejected project whose Hackatime project now counts elsewhere", async () => {
+		const { maker } = await seed();
+		services();
+		expect(await deliver(cuidAt(t0), rejected)).toBe('applied');
+		await db.insert(projects).values({
+			id: 'p2',
+			userId: maker.id,
+			title: 'Paw Bot 2',
+			hackatimeProjects: ['paw-bot'],
+			status: 'approved',
+			approvedMinutes: 60
+		});
+		expect(await deliver(cuidAt(t0 + 1000), { event: 'review.reverted', external_id: 'p1' })).toBe(
+			'tag_conflict'
+		);
+		expect(await deliver(cuidAt(t0 + 2000), hours(3))).toBe('tag_conflict');
+		expect((await minutesOf()).status).toBe('rejected');
+	});
+
 	it('lets Ari retry a delivery that failed halfway', async () => {
 		await seed();
 		services();
@@ -313,6 +399,7 @@ describe('Ari reviews', () => {
 		expect(await deliver('d1', approved())).toBe('held_ineligible');
 		await expect(applyHeldApproval(admin.id, 'p1')).rejects.toThrow(/still not eligible/);
 		verdict = 'verified_eligible';
+		await expect(applyHeldApproval(maker.id, 'p1')).rejects.toThrow(/your own project/);
 		expect(await applyHeldApproval(admin.id, 'p1')).toBe('applied');
 		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
 		expect(row).toMatchObject({ status: 'approved', approvedMinutes: 150 });

@@ -9,7 +9,7 @@ import { addEntry, balanceOf, hoursForPaws, lockUser } from './paws';
 import { eligibilityProblem } from './eligibility';
 import { notify } from './notifications';
 import { formatAddress } from './users';
-import { sendDm } from '../integrations/slack';
+import { sendDm, slackEscape } from '../integrations/slack';
 
 export class ShopError extends Error {
 	constructor(
@@ -241,10 +241,12 @@ export async function updateOrderAsAdmin(
 	});
 	if (becameShipped) {
 		const [maker] = await db.select().from(users).where(eq(users.id, order.userId));
-		const tracking = input.trackingNumber ? `\nTracking number: \`${input.trackingNumber}\`` : '';
+		const tracking = input.trackingNumber
+			? `\nTracking number: \`${slackEscape(input.trackingNumber).replace(/`/g, "'")}\``
+			: '';
 		void sendDm(
 			maker?.slackId,
-			`📦 *Your Pawgrammed order has shipped!*\nHey ${maker?.firstName || 'there'}, your *${order.quantity}× ${order.itemName}* is on its way!${tracking}`
+			`📦 *Your Pawgrammed order has shipped!*\nHey ${slackEscape(maker?.firstName || 'there')}, your *${order.quantity}× ${slackEscape(order.itemName)}* is on its way!${tracking}`
 		);
 	}
 	return updated!;

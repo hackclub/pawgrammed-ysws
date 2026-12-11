@@ -48,6 +48,27 @@ export class ProjectError extends Error {
 	}
 }
 
+/** A rejected project can't come back while one of its Hackatime projects counts elsewhere. */
+export class TagConflictError extends ProjectError {
+	constructor(readonly tag: string) {
+		super(`The Hackatime project "${tag}" now counts towards another of this maker's projects.`);
+	}
+}
+
+/**
+ * Rejected projects free their Hackatime projects for reuse, so bringing one back (approved,
+ * changes requested, or reopened) must not count the same time twice. Run inside the user lock.
+ */
+async function assertCanRevive(exec: Executor, projectId: string, userId: string) {
+	const [row] = await exec
+		.select({ status: projects.status, tags: projects.hackatimeProjects })
+		.from(projects)
+		.where(eq(projects.id, projectId));
+	if (row?.status !== 'rejected') return;
+	const taken = await claimedTag(exec, userId, projectId, row.tags);
+	if (taken) throw new TagConflictError(taken);
+}
+
 export const projectInput = z.object({
 	title: text(200).refine((v) => v.length > 0, 'Give your project a title.'),
 	description: text(5000),
@@ -559,6 +580,7 @@ export async function applyDecision(d: {
 	const project = await db.transaction(async (tx) => {
 		// Same lock order as the maker's own writes (user, then project), so they can't deadlock.
 		await lockUser(tx, maker.id);
+		if (decision !== 'rejected') await assertCanRevive(tx, projectId, maker.id);
 		const [updated] = await tx
 			.update(projects)
 			.set({
@@ -625,6 +647,7 @@ export async function applyDecision(d: {
 export async function reopenForReview(project: Project, maker: User, reason: string) {
 	const updated = await db.transaction(async (tx) => {
 		await lockUser(tx, maker.id);
+		await assertCanRevive(tx, project.id, maker.id);
 		const [row] = await tx
 			.update(projects)
 			.set({

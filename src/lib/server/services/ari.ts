@@ -1,15 +1,24 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import { ariDeliveries, projects, users } from '../db/schema';
 import {
 	approvedMinutesFrom,
 	ariConfig,
+	deliveryCreatedAt,
 	fetchShipStatus,
+	MAX_APPROVED_MINUTES,
 	justificationFrom,
 	type AriDelivery
 } from '../integrations/ari';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
-import { applyDecision, logEvent, ProjectError, reopenForReview, type Decision } from './projects';
+import {
+	applyDecision,
+	logEvent,
+	ProjectError,
+	reopenForReview,
+	TagConflictError,
+	type Decision
+} from './projects';
 
 const DECISIONS: Record<string, Decision> = {
 	'review.approved': 'approved',
@@ -30,6 +39,8 @@ export type DeliveryOutcome =
 	| 'reopened'
 	| 'held_ineligible'
 	| 'stale'
+	| 'bad_hours'
+	| 'tag_conflict'
 	| 'ignored'
 	| 'logged';
 
@@ -57,7 +68,7 @@ export async function handleAriDelivery(
 
 	let outcome: DeliveryOutcome;
 	try {
-		outcome = project ? await apply(event, delivery, project) : 'unknown_project';
+		outcome = project ? await apply(event, delivery, project, deliveryId) : 'unknown_project';
 	} catch (err) {
 		// Forget the delivery so Ari's retry is applied instead of skipped as a duplicate.
 		await db.delete(ariDeliveries).where(eq(ariDeliveries.deliveryId, deliveryId));
@@ -72,15 +83,50 @@ export async function handleAriDelivery(
 async function apply(
 	event: string,
 	delivery: AriDelivery,
-	project: typeof projects.$inferSelect
+	project: typeof projects.$inferSelect,
+	deliveryId: string
 ): Promise<DeliveryOutcome> {
 	const [maker] = await db.select().from(users).where(eq(users.id, project.userId));
 	if (!maker) return 'unknown_project';
+	try {
+		return await applyFor(event, delivery, project, deliveryId, maker);
+	} catch (err) {
+		if (!(err instanceof TagConflictError)) throw err;
+		// Retrying won't fix this, so record it for an admin instead of failing the delivery.
+		await logEvent(db, {
+			projectId: project.id,
+			actorId: null,
+			type: 'ari_held',
+			message: `Ari sent "${event}", but it wasn't applied: ${err.message} Sort it out with the maker, then review this project here.`,
+			internal: true
+		});
+		return 'tag_conflict';
+	}
+}
 
+async function applyFor(
+	event: string,
+	delivery: AriDelivery,
+	project: typeof projects.$inferSelect,
+	deliveryId: string,
+	maker: typeof users.$inferSelect
+): Promise<DeliveryOutcome> {
 	const decision = DECISIONS[event];
 	if (decision) {
 		if (project.status === 'draft') return 'ignored';
+		if (await supersededByNewer(project.id, deliveryId)) return 'stale';
 		if (await isStale(project.id, decision)) return 'stale';
+		const minutes = decision === 'approved' ? approvedMinutesFrom(delivery) : 0;
+		if (decision === 'approved' && (minutes <= 0 || minutes > MAX_APPROVED_MINUTES)) {
+			await logEvent(db, {
+				projectId: project.id,
+				actorId: null,
+				type: 'ari_held',
+				message: `Ari approved this for ${Math.round((minutes / 60) * 100) / 100}h, which looks wrong (it must be more than 0 and at most ${MAX_APPROVED_MINUTES / 60}h), so it wasn't applied. Check the hours in Ari and have them re-approve it.`,
+				internal: true
+			});
+			return 'bad_hours';
+		}
 		const reviewer = await reviewerFor(delivery);
 		const audit = delivery.review?.audit_note?.trim();
 		const note = delivery.review?.note_to_maker?.trim() || DEFAULT_NOTES[decision];
@@ -95,7 +141,7 @@ async function apply(
 					projectId: project.id,
 					actorId: reviewer,
 					type: 'ari_held',
-					message: `Ari approved this for ${approvedMinutesFrom(delivery) / 60}h, but the maker is not eligible yet: "${problem}". Apply the held approval on this page once that is fixed.`,
+					message: `Ari approved this for ${minutes / 60}h, but the maker is not eligible yet: "${problem}". Apply the held approval on this page once that is fixed.`,
 					internal: true
 				});
 				return 'held_ineligible';
@@ -106,7 +152,7 @@ async function apply(
 			project,
 			maker: current,
 			decision,
-			minutes: decision === 'approved' ? approvedMinutesFrom(delivery) : 0,
+			minutes,
 			noteToMaker: note.slice(0, 5000),
 			internalNote: audit ? `Ari reviewer note: ${audit}`.slice(0, 5000) : '',
 			justification: decision === 'approved' ? justificationFrom(delivery) : null,
@@ -119,6 +165,7 @@ async function apply(
 
 	if (event === 'review.reverted' || event === 'review.requeued') {
 		if (project.status === 'draft') return 'ignored';
+		if (await supersededByNewer(project.id, deliveryId)) return 'stale';
 		if (await isStale(project.id, null)) return 'stale';
 		await reopenForReview(
 			project,
@@ -165,6 +212,40 @@ const ARI_DECISION: Record<Decision, string> = {
 	rejected: 'rejected'
 };
 
+/** Outcomes where a delivery changed (or is waiting to change) the project's review state. */
+const ACTED = [
+	'applied',
+	'reopened',
+	'held_ineligible',
+	'bad_hours',
+	'tag_conflict',
+	'applied_after_hold',
+	'reopened_after_hold'
+];
+
+/**
+ * True when Ari made a newer decision for this project that was already handled here, so this
+ * delivery is an old retry that arrived late. A newer re-review (different hours, or rejected
+ * then approved, or the other way round) is always newer than what it replaces, so it still applies.
+ */
+async function supersededByNewer(projectId: string, deliveryId: string) {
+	const mine = deliveryCreatedAt(deliveryId);
+	if (mine === null) return false;
+	const rows = await db
+		.select({ deliveryId: ariDeliveries.deliveryId })
+		.from(ariDeliveries)
+		.where(
+			and(
+				eq(ariDeliveries.projectId, projectId),
+				inArray(ariDeliveries.event, STATE_EVENTS),
+				inArray(ariDeliveries.outcome, ACTED)
+			)
+		);
+	return rows.some(
+		(r) => r.deliveryId !== deliveryId && (deliveryCreatedAt(r.deliveryId) ?? 0) > mine
+	);
+}
+
 /**
  * Ari retries a delivery for hours, so an old one can arrive after a newer decision. Ask Ari what
  * the ship's current state is and skip a delivery that no longer matches it. If Ari can't be
@@ -190,7 +271,9 @@ export async function applyHeldApproval(adminId: string, projectId: string) {
 		throw new ProjectError('There is no held Ari approval for this project.');
 	const [project] = await db.select().from(projects).where(eq(projects.id, projectId));
 	if (!project) throw new ProjectError('Project not found.', 404);
-	const outcome = await apply(latest.event, latest.payload, project);
+	if (project.userId === adminId)
+		throw new ProjectError('You can not apply an approval to your own project.', 403);
+	const outcome = await apply(latest.event, latest.payload, project, latest.deliveryId);
 	if (outcome === 'held_ineligible')
 		throw new ProjectError('The maker is still not eligible, so the approval stays on hold.');
 	await db
@@ -207,24 +290,30 @@ export async function applyHeldApproval(adminId: string, projectId: string) {
 	return outcome;
 }
 
-/** The newest Ari delivery that decided or reopened this project. */
+const STATE_EVENTS = [...Object.keys(DECISIONS), 'review.reverted', 'review.requeued'];
+
+/**
+ * The newest Ari delivery that decided or reopened this project, by when Ari made the decision
+ * (falling back to when it arrived). Late retries that were skipped don't count.
+ */
 async function latestDecisionDelivery(projectId: string) {
-	const [latest] = await db
+	const rows = await db
 		.select()
 		.from(ariDeliveries)
 		.where(
 			and(
 				eq(ariDeliveries.projectId, projectId),
-				inArray(ariDeliveries.event, [
-					...Object.keys(DECISIONS),
-					'review.reverted',
-					'review.requeued'
-				])
+				inArray(ariDeliveries.event, STATE_EVENTS),
+				notInArray(ariDeliveries.outcome, ['stale', 'duplicate', 'ignored'])
 			)
 		)
-		.orderBy(desc(ariDeliveries.receivedAt))
-		.limit(1);
-	return latest ?? null;
+		.orderBy(desc(ariDeliveries.receivedAt));
+	const when = (r: (typeof rows)[number]) =>
+		deliveryCreatedAt(r.deliveryId) ?? r.receivedAt.getTime();
+	return rows.reduce<(typeof rows)[number] | null>(
+		(a, r) => (!a || when(r) > when(a) ? r : a),
+		null
+	);
 }
 
 export async function hasHeldApproval(projectId: string) {

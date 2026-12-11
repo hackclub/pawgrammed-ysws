@@ -83,12 +83,21 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 	const { startDate } = await getEventConfig();
 	const list = await fetchProjects(token, startDate);
 	if (me.trustLevel === 'red' || list === 'restricted') {
+		// Remember which account was flagged, so a clean second account can't be linked to dodge it.
+		// Not if that account already backs someone else's Pawgrammed account (it's unique).
+		const [owner] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(eq(users.hackatimeId, me.id), ne(users.id, user.id)));
+		if (!user.hackatimeId && !owner)
+			await db.update(users).set({ hackatimeId: me.id }).where(eq(users.id, user.id));
 		await ban(user.id, me.trustLevel);
 		return { ok: false, error: 'hackatime_banned' };
 	}
 	// A ban sticks to the person. Linking a different, clean Hackatime account must not lift it;
-	// only the sweep can, once Hackatime clears the account that was flagged.
-	if (user.hackatimeBannedAt && user.hackatimeId && user.hackatimeId !== me.id) {
+	// only the sweep can, once Hackatime clears the account that was flagged. With no flagged
+	// account on record, nothing else can be linked either.
+	if (user.hackatimeBannedAt && user.hackatimeId !== me.id) {
 		return { ok: false, error: 'hackatime_banned' };
 	}
 

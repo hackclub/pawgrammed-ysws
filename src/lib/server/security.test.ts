@@ -1,6 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
-import { isCrossSiteWrite } from './security';
+import { isCrossSiteWrite, rateLimitKey } from './security';
+import { safeReturnTo } from './validation';
 
 const site = 'https://pawgrammed.hackclub.com';
 function event(method: string, headers: Record<string, string> = {}) {
@@ -9,6 +10,32 @@ function event(method: string, headers: Record<string, string> = {}) {
 		url: new URL(`${site}/dashboard/shop`)
 	} as unknown as RequestEvent;
 }
+
+describe('rateLimitKey', () => {
+	it('keeps IPv4 as is and groups IPv6 by /64', () => {
+		expect(rateLimitKey('203.0.113.7')).toBe('203.0.113.7');
+		expect(rateLimitKey('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+		expect(rateLimitKey('2001:0DB8:0001:0002:ffff:1:2:3')).toBe('2001:db8:1:2::/64');
+		expect(rateLimitKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+		expect(rateLimitKey('::1')).toBe('0:0:0:0::/64');
+	});
+});
+
+describe('safeReturnTo', () => {
+	it('only allows plain paths on this site', () => {
+		expect(safeReturnTo('/dashboard/shop?x=1')).toBe('/dashboard/shop?x=1');
+		for (const bad of [
+			'//evil.com',
+			'/\\evil.com',
+			'/\t/evil.com',
+			'/\n/evil.com',
+			'https://evil.com',
+			'',
+			null
+		])
+			expect(safeReturnTo(bad)).toBe('/dashboard');
+	});
+});
 
 describe('isCrossSiteWrite', () => {
 	it('allows writes from this exact site', () => {

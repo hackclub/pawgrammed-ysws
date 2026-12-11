@@ -70,5 +70,7 @@ export function firstIssue(error: z.ZodError) {
 /** Redirect targets after login must stay on this site. */
 export function safeReturnTo(value: unknown, fallback = '/dashboard') {
 	const s = typeof value === 'string' ? value : '';
-	return s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\') ? s : fallback;
+	// Browsers drop tabs and newlines and treat \ as /, so "/\t/evil.com" would mean //evil.com.
+	const unsafe = [...s].some((c) => c.charCodeAt(0) < 0x20 || c === '\x7f' || c === '\\');
+	return s.startsWith('/') && !s.startsWith('//') && !unsafe ? s : fallback;
 }

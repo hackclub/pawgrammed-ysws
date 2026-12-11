@@ -106,6 +106,28 @@ describe('Hackatime', () => {
 		expect(after!.hackatimeId).toBe('7');
 	});
 
+	it('a ban on first connect sticks when a second, clean account is linked', async () => {
+		let user = await makeUser();
+		hackatime({ id: 7, trust: 'red' });
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
+		[user] = (await db.select().from(users).where(eq(users.id, user.id))) as [typeof user];
+		expect(user.hackatimeId).toBe('7');
+
+		vi.unstubAllGlobals();
+		hackatime({ id: 99, trust: 'green' });
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after).toMatchObject({ hackatimeId: '7', hackatimeToken: null });
+		expect(after!.hackatimeBannedAt).not.toBeNull();
+		expect(await sweepHackatimeBans()).toMatchObject({ unbanned: 0 });
+	});
+
+	it('a banned maker with no flagged account on record cannot link one', async () => {
+		const user = await makeUser({ hackatimeBannedAt: new Date() });
+		hackatime({ id: 99, trust: 'green' });
+		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
+	});
+
 	it('the sweep never lifts a ban for an account other than the flagged one', async () => {
 		const user = await makeUser({
 			hackatimeId: '7',

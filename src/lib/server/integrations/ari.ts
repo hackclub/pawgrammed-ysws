@@ -236,6 +236,21 @@ export function justificationFrom(delivery: AriDelivery): ReviewJustification | 
 	return Object.keys(out).length > 1 ? out : null;
 }
 
+/** Same ceiling as an admin review: anything above this is a mistake, not a real approval. */
+export const MAX_APPROVED_MINUTES = 1000 * 60;
+
+/**
+ * When Ari created a delivery, in ms. Ari's delivery ids are Prisma cuids ("c" + base36 creation
+ * time + counter and random parts) and stay the same across retries, so they order deliveries by
+ * when the decision was made, not when it got here. Null for anything that isn't a cuid.
+ */
+export function deliveryCreatedAt(deliveryId: string, now = Date.now()): number | null {
+	if (!/^c[0-9a-z]{24}$/.test(deliveryId)) return null;
+	const ms = parseInt(deliveryId.slice(1, 9), 36);
+	// Outside 2024 to a day from now means it isn't the format we think it is.
+	return ms >= Date.UTC(2024, 0, 1) && ms <= now + 86_400_000 ? ms : null;
+}
+
 /** Approved time in whole minutes. Ari settles in seconds; minutes/hours are older fallbacks. */
 export function approvedMinutesFrom(delivery: AriDelivery): number {
 	const r = delivery.review;
