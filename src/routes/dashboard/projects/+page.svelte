@@ -420,10 +420,12 @@
 				</div>
 			</div>
 
-			<div class="form-group" style="margin-top: 2px;">
-				<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+			<div class="form-group" style="margin-top: 12px;">
+				<div class="tags-head">
 					<span class="label" style="margin: 0;">Hackatime Projects</span>
-					<span class="hours-badge">{selectedHours.toFixed(1)}h</span>
+					<span class="hours-total" class:has-time={selectedHours > 0}>
+						{selectedHours.toFixed(1)}h tracked
+					</span>
 				</div>
 				{#if !viewer.hackatime.connected}
 					<div class="connect-box">
@@ -731,15 +733,22 @@
 		margin-bottom: 6px;
 		display: block;
 	}
-	.hours-badge {
+	.tags-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 8px;
+	}
+	.hours-total {
 		font-family: 'Fredoka', sans-serif;
-		font-weight: 700;
 		font-size: 13px;
-		color: #1e592f;
-		background: #eaf8ee;
-		border: 1.5px solid #3c824c;
-		border-radius: 8px;
-		padding: 1px 8px;
+		font-weight: 600;
+		color: #8a7d73;
+		font-variant-numeric: tabular-nums;
+	}
+	.hours-total.has-time {
+		color: #2f6b3d;
 	}
 	.connect-box {
 		background: #fff4ea;
