@@ -1,7 +1,14 @@
-// Short hostnames that should send visitors to the main site, keeping the path.
+/** The site's home. Old and short hostnames redirect here, keeping the path. */
+export const CANONICAL_ORIGIN = 'https://tailon.hackclub.com';
+
+// Hostnames the site used to live on (or short links), and where they now go.
 const ALIASES: Record<string, string> = {
-	'paw.hackclub.com': 'https://pawgrammed.hackclub.com'
+	'pawgrammed.hackclub.com': CANONICAL_ORIGIN,
+	'paw.hackclub.com': CANONICAL_ORIGIN
 };
+
+/** Our own former origins: links saved while the site lived there still count as ours. */
+export const LEGACY_ORIGINS = Object.keys(ALIASES).map((host) => `https://${host}`);
 
 /**
  * Where to redirect a request that arrived on an alias host, or null to serve it.

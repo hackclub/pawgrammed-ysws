@@ -266,7 +266,7 @@
 			</div>
 			<div class="info-card-body">
 				Ask away at <strong>
-					<a href={HELP} target="_blank" rel="noopener">#pawgrammed-help</a>
+					<a href={HELP} target="_blank" rel="noopener">#tailon-help</a>
 				</strong> on Slack! The costume isn't gonna fund itself.
 			</div>
 			<div style="margin-top: 4px;">

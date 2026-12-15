@@ -25,7 +25,7 @@ export const variables = defineEnvVars({
 	},
 	PUBLIC_URL: {
 		description:
-			'Public origin of the site, e.g. https://pawgrammed.hackclub.com. OAuth callbacks are built from it.',
+			'Public origin of the site, e.g. https://tailon.hackclub.com. OAuth callbacks are built from it.',
 		schema: (value) => {
 			const url = new URL(required('PUBLIC_URL')(value));
 			if (

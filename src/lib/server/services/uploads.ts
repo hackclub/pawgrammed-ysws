@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { CDN_TOKEN, PUBLIC_URL } from '$app/env/private';
+import { LEGACY_ORIGINS } from '#lib/server/domains.ts';
 import { db } from '../db';
 import { uploads } from '../db/schema';
 import { makeId } from '../crypto';
@@ -97,8 +98,8 @@ export function isAllowedScreenshotUrl(url: string) {
 	if (!url) return true;
 	try {
 		const u = new URL(url, PUBLIC_URL);
-		if (u.origin === PUBLIC_URL && /^\/uploads\/screenshots\/[\w.-]+$/.test(u.pathname))
-			return true;
+		const ours = u.origin === PUBLIC_URL || LEGACY_ORIGINS.includes(u.origin);
+		if (ours && /^\/uploads\/screenshots\/[\w.-]+$/.test(u.pathname)) return true;
 		return u.protocol === 'https:' && u.hostname === 'cdn.hackclub.com';
 	} catch {
 		return false;

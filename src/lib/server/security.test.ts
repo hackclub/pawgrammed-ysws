@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { isCrossSiteWrite, rateLimitKey } from './security';
 import { safeReturnTo } from './validation';
 
-const site = 'https://pawgrammed.hackclub.com';
+const site = 'https://tailon.hackclub.com';
 function event(method: string, headers: Record<string, string> = {}) {
 	return {
 		request: new Request(`${site}/dashboard/shop`, { method, headers }),

@@ -2,7 +2,7 @@
 
 Ship animal related projects, get animal related prizes. A Hack Club YSWS.
 
-Live at https://pawgrammed.hackclub.com. Deploys from `main` on Orchard.
+Live at https://tailon.hackclub.com (pawgrammed.hackclub.com and paw.hackclub.com redirect there). Deploys from `main` on Orchard.
 
 ## Stack
 

@@ -22,8 +22,10 @@ const aliases: Handle = async ({ event, resolve }) => {
 		event.request.headers.get('host'),
 		event.url.pathname + event.url.search
 	);
-	if (target) return new Response(null, { status: 301, headers: { Location: target } });
-	return resolve(event);
+	if (!target) return resolve(event);
+	// 308 keeps the method and body for anything that isn't a plain page load.
+	const status = ['GET', 'HEAD'].includes(event.request.method) ? 301 : 308;
+	return new Response(null, { status, headers: { Location: target } });
 };
 
 const securityHeaders: Handle = async ({ event, resolve }) => {

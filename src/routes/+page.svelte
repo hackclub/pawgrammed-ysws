@@ -680,7 +680,7 @@
 				<h4 class="footer-col-title">HELP</h4>
 				<ul class="footer-col-list">
 					<li>
-						<a href={SLACK} target="_blank" rel="noopener noreferrer">#pawgrammed on Slack</a>
+						<a href={SLACK} target="_blank" rel="noopener noreferrer">#tailon on Slack</a>
 					</li>
 					<li>
 						<a href="https://forms.hackclub.com/bounty" target="_blank" rel="noopener noreferrer">

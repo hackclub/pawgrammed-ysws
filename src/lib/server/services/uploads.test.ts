@@ -31,6 +31,10 @@ describe('isAllowedScreenshotUrl', () => {
 		expect(isAllowedScreenshotUrl('http://localhost:5173/uploads/screenshots/a.png')).toBe(true);
 		expect(isAllowedScreenshotUrl('/uploads/screenshots/a.png')).toBe(true);
 		expect(isAllowedScreenshotUrl('https://cdn.hackclub.com/abc/shot.png')).toBe(true);
+		expect(
+			isAllowedScreenshotUrl('https://pawgrammed.hackclub.com/uploads/screenshots/a.png')
+		).toBe(true);
+		expect(isAllowedScreenshotUrl('https://pawgrammed.hackclub.com/other/a.png')).toBe(false);
 		expect(isAllowedScreenshotUrl('https://evil.example/shot.png')).toBe(false);
 		expect(isAllowedScreenshotUrl('javascript:alert(1)')).toBe(false);
 	});

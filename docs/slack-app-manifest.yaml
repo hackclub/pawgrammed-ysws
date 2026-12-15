@@ -9,7 +9,7 @@ display_information:
   long_description: >-
     Tailon Updates DMs makers when their Tailon project is approved (with the paws they
     earned), rejected (with the reason) or needs changes (with what to change), plus the occasional
-    reminder from the organizers. It also uses makers' Slack profile pictures on pawgrammed.hackclub.com.
+    reminder from the organizers. It also uses makers' Slack profile pictures on tailon.hackclub.com.
     It can't read your messages, and replies to it aren't seen by anyone.
 features:
   app_home:
