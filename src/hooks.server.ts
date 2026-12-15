@@ -60,7 +60,7 @@ const limits: Handle = async ({ event, resolve }) => {
 		}
 	}
 	if (!webhook && isCrossSiteWrite(event)) {
-		return new Response('This request has to come from the Pawgrammed site itself.', {
+		return new Response('This request has to come from the Tailon site itself.', {
 			status: 403
 		});
 	}

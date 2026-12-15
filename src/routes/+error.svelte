@@ -16,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>{page.status} - PAWGRAMMED</title>
+	<title>{page.status} - TAILON</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 

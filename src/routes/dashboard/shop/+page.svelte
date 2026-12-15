@@ -287,7 +287,7 @@
 							From your Hack Club account. To ship somewhere else, update your address in
 							<a href="https://auth.hackclub.com/" target="_blank" rel="noopener">
 								Hack Club Auth
-							</a>, then log in to Pawgrammed again.
+							</a>, then log in to Tailon again.
 						</p>
 					</div>
 

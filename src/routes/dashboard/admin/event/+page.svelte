@@ -62,7 +62,7 @@
 		<div>
 			<h2 class="pane-heading">Event Controls</h2>
 			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Configure Pawgrammed dates, currency multipliers, submission gate, and announcement banners.
+				Configure Tailon dates, currency multipliers, submission gate, and announcement banners.
 			</p>
 		</div>
 		<button class="btn btn-primary" type="submit" disabled={busy}>
@@ -82,7 +82,7 @@
 				id="eventCtrlName"
 				name="eventName"
 				class="form-control"
-				placeholder="Pawgrammed Season 1"
+				placeholder="Tailon Season 1"
 				maxlength="100"
 				required
 				value={c.eventName}
@@ -177,8 +177,8 @@
 	<div>
 		<h2 class="pane-heading" id="slackHeading">Slack Reminders</h2>
 		<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-			Sent by the Pawgrammed Updates bot as a DM. Makers also get a DM automatically when a project
-			is approved, rejected or needs changes.
+			Sent by the Tailon Updates bot as a DM. Makers also get a DM automatically when a project is
+			approved, rejected or needs changes.
 		</p>
 	</div>
 
@@ -260,8 +260,8 @@
 				placeholder={'Hey {name}! Submissions close Friday, so ship your project before then 🐾'}
 				bind:value={reminder}></textarea>
 			<span class="hint">
-				{reminder.length}/2000. {'{name}'} becomes the maker's first name. A link to Pawgrammed is added
-				at the end. Slack formatting like *bold* works.
+				{reminder.length}/2000. {'{name}'} becomes the maker's first name. A link to Tailon is added at
+				the end. Slack formatting like *bold* works.
 			</span>
 		</div>
 

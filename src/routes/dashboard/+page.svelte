@@ -34,7 +34,7 @@
 		{
 			id: 2,
 			title: 'Set up Hackatime',
-			desc: 'Install the WakaTime extension in VS Code/editor and authorize Pawgrammed to track your coding hours.',
+			desc: 'Install the WakaTime extension in VS Code/editor and authorize Tailon to track your coding hours.',
 			icon: '/images/dash-icons/gear-icon.png',
 			action: {
 				kind: 'link',
@@ -282,8 +282,8 @@
 				<span>Announcements</span>
 			</div>
 			<div class="info-card-body">
-				Welcome to Pawgrammed! Build and ship animal-themed projects, track your hours, and claim
-				custom animal accessories.
+				Welcome to Tailon! Build and ship animal-themed projects, track your hours, and claim custom
+				animal accessories.
 			</div>
 		</div>
 	</div>

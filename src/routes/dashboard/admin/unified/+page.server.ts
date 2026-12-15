@@ -71,7 +71,7 @@ export const actions: Actions = {
 		const outcome = await pushSubmission(parsed.data.projectId);
 		return {
 			message: outcome.ok
-				? `Sent to Pawgrammed Airtable: now ${outcome.state.replace(/_/g, ' ')}.`
+				? `Sent to Tailon Airtable: now ${outcome.state.replace(/_/g, ' ')}.`
 				: `Not sent (${outcome.state.replace(/_/g, ' ')}): ${outcome.error ?? 'unknown error'}`,
 			ok: outcome.ok
 		};
@@ -91,7 +91,7 @@ export const actions: Actions = {
 		}
 		return {
 			message: pending.length
-				? `Tried ${pending.length}: ${ok} sent to Pawgrammed Airtable, ${failed} still failing.`
+				? `Tried ${pending.length}: ${ok} sent to Tailon Airtable, ${failed} still failing.`
 				: 'Nothing pending to send.',
 			ok: failed === 0
 		};
@@ -102,7 +102,7 @@ export const actions: Actions = {
 		if (!programAirtable()) return fail(400, { message: 'Airtable is not configured.' });
 		const changed = await syncSubmissionsFromAirtable();
 		return {
-			message: `Read back ${changed} Pawgrammed Airtable record${changed === 1 ? '' : 's'} from Airtable.`,
+			message: `Read back ${changed} Tailon Airtable record${changed === 1 ? '' : 's'} from Airtable.`,
 			ok: true
 		};
 	}

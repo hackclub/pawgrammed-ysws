@@ -463,7 +463,7 @@ export function ariShipFor(
 		track: 'software',
 		evidence: ['commits', 'elapsed', 'devlog'],
 		meta: {
-			'Pawgrammed admin page': `${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`,
+			'Tailon admin page': `${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`,
 			'Hackatime hours logged since the event started': String(
 				Math.round((project.secondsLogged / 3600) * 100) / 100
 			),
@@ -499,7 +499,7 @@ export type Decision = ReviewInput['decision'];
 
 const loggedMinutes = (p: Pick<Project, 'secondsLogged'>) => Math.round(p.secondsLogged / 60);
 
-/** An admin's decision on a project, made in Pawgrammed. Paws follow it through the ledger. */
+/** An admin's decision on a project, made in Tailon. Paws follow it through the ledger. */
 export async function reviewProject(admin: User, projectId: string, input: ReviewInput) {
 	if (ariConfig())
 		throw new ProjectError('Projects are reviewed in Ari, so decisions can not be made here.', 409);
@@ -721,16 +721,16 @@ function decisionDm(
 ) {
 	const name = slackEscape(maker.firstName || maker.name || 'there');
 	const project = `*${slackEscape(title)}*`;
-	const link = slackLink(`${PUBLIC_URL}/dashboard/projects`, 'Open your projects on Pawgrammed');
+	const link = slackLink(`${PUBLIC_URL}/dashboard/projects`, 'Open your projects on Tailon');
 	const feedback = note.trim() ? `\n\n${slackQuote(note)}` : '';
 	if (decision === 'approved') {
 		const h = Math.round(hours * 10) / 10;
-		return `🌟 *Your Pawgrammed project was approved!*\nHey ${name}, ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* and earned you *${paws} paws* 🐾${feedback}\n\nSpend them in the shop, and keep shipping! ${link}`;
+		return `🌟 *Your Tailon project was approved!*\nHey ${name}, ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* and earned you *${paws} paws* 🐾${feedback}\n\nSpend them in the shop, and keep shipping! ${link}`;
 	}
 	if (decision === 'changes_requested') {
-		return `🛠️ *Changes requested on your Pawgrammed project*\nHey ${name}, ${project} was reviewed and needs a few changes before it can be approved:${feedback || '\n\n>(No details were given. Ask the organizers what needs changing.)'}\n\nMake the changes, then resubmit it. ${link}`;
+		return `🛠️ *Changes requested on your Tailon project*\nHey ${name}, ${project} was reviewed and needs a few changes before it can be approved:${feedback || '\n\n>(No details were given. Ask the organizers what needs changing.)'}\n\nMake the changes, then resubmit it. ${link}`;
 	}
-	return `📋 *Update on your Pawgrammed project*\nHey ${name}, ${project} wasn't approved this time.${feedback ? `\n\nWhy:${feedback}` : ''}\n\n${link}`;
+	return `📋 *Update on your Tailon project*\nHey ${name}, ${project} wasn't approved this time.${feedback ? `\n\nWhy:${feedback}` : ''}\n\n${link}`;
 }
 
 export async function listForReview(status: string | null) {

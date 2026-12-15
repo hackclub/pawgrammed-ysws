@@ -50,7 +50,7 @@
 		<div>
 			<h2 class="pane-heading">People &amp; Makers</h2>
 			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Users signed into Pawgrammed via Hack Club Auth (Admin Only). {data.people.length} total.
+				Users signed into Tailon via Hack Club Auth (Admin Only). {data.people.length} total.
 			</p>
 		</div>
 		<div style="display: flex; gap: 8px; align-items: center;">

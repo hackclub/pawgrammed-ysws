@@ -54,7 +54,7 @@ describe('legacy import', () => {
 			{ id: 'cat-ears', name: 'cat ears', price: 2, hours: 2, variants: ['Pink'], in_stock: true }
 		]);
 		await put('event_config', {
-			event_name: 'Pawgrammed',
+			event_name: 'Tailon',
 			start_date: '2026-12-15',
 			end_date: '2027-01-31',
 			multiplier: 1,

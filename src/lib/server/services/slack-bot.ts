@@ -113,7 +113,7 @@ export async function audienceCounts() {
 export function reminderText(message: string, r: Pick<Recipient, 'firstName' | 'name'>) {
 	const name = slackEscape(r.firstName || r.name || 'there');
 	const body = slackEscape(message).replace(/\{name\}/g, name);
-	return `🐾 *Pawgrammed reminder*\n${body}\n\n${slackLink(`${PUBLIC_URL}/dashboard`, 'Open Pawgrammed')}`;
+	return `🐾 *Tailon reminder*\n${body}\n\n${slackLink(`${PUBLIC_URL}/dashboard`, 'Open Tailon')}`;
 }
 
 export class ReminderError extends Error {}

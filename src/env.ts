@@ -58,7 +58,7 @@ export const variables = defineEnvVars({
 	},
 	HCA_SCOPE: {
 		description:
-			'Space-separated Hack Club Auth scopes. birthdate/address need an HQ Official app (Pawgrammed has one).',
+			'Space-separated Hack Club Auth scopes. birthdate/address need an HQ Official app (Tailon has one).',
 		schema: (value) =>
 			optional(value) ?? 'openid profile email slack_id verification_status birthdate address'
 	},

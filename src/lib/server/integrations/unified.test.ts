@@ -29,7 +29,7 @@ describe('formulaString', () => {
 describe('findUnifiedDuplicates', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('reports matches from other programs and ignores Pawgrammed itself', async () => {
+	it('reports matches from other programs and ignores Tailon itself', async () => {
 		const fetchMock = vi.fn(() =>
 			Promise.resolve(
 				Response.json({
@@ -45,7 +45,7 @@ describe('findUnifiedDuplicates', () => {
 						},
 						{
 							id: 'rec2',
-							fields: { 'Code URL': 'https://github.com/rex/paws', 'YSWS–Name': 'Pawgrammed' }
+							fields: { 'Code URL': 'https://github.com/rex/paws', 'YSWS–Name': 'Tailon' }
 						},
 						{
 							id: 'rec3',

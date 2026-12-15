@@ -99,7 +99,7 @@
 	const HACKATIME_MESSAGES: Record<string, string> = {
 		connected: 'Hackatime is connected.',
 		account_already_linked:
-			'That Hackatime account is already connected to another Pawgrammed account. Each Hackatime account can only be used by one person.',
+			'That Hackatime account is already connected to another Tailon account. Each Hackatime account can only be used by one person.',
 		hackatime_banned: 'Hackatime has flagged this account, so it can not be connected.',
 		profile_unavailable: 'Could not read your Hackatime profile. Please try connecting again.',
 		token_exchange_failed: 'Hackatime did not accept the connection. Please try again.',
@@ -136,7 +136,7 @@
 </script>
 
 <svelte:head>
-	<title>{heading} · Pawgrammed</title>
+	<title>{heading} · Tailon</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -437,7 +437,7 @@
 		</div>
 		<div style="font-size: 11.5px; color: #7a6e66; line-height: 1.4; margin-top: 3px;">
 			This comes from your Hack Club account, and prizes ship here. To use a different address,
-			update it in Hack Club Auth, then log in to Pawgrammed again.
+			update it in Hack Club Auth, then log in to Tailon again.
 			<a
 				href="https://auth.hackclub.com/"
 				target="_blank"
@@ -491,7 +491,7 @@
 				style="background: #fffaf2; border: 2px dashed #cca98b; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px;"
 			>
 				<div style="font-size: 13px; color: #4f4742; line-height: 1.35;">
-					Connect Hackatime so Pawgrammed can count your coding hours.
+					Connect Hackatime so Tailon can count your coding hours.
 				</div>
 				<div>
 					<a

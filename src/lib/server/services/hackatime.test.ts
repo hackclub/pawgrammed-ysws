@@ -62,7 +62,7 @@ describe('Hackatime', () => {
 		expect(await connectHackatime(user, 'code')).toEqual({ ok: false, error: 'hackatime_banned' });
 	});
 
-	it('allows one Pawgrammed account per Hackatime account', async () => {
+	it('allows one Tailon account per Hackatime account', async () => {
 		await makeUser({ hackatimeId: '42' });
 		const user = await makeUser();
 		hackatime({ id: 42 });

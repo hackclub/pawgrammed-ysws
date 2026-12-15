@@ -12,7 +12,7 @@ import { fetchWithTimeout, readJson } from '../http';
 
 export type AriConfig = { baseUrl: string; programId: string; ingestSecret: string };
 
-/** Set when shipped projects should go to Ari. Without it, admins review in Pawgrammed. */
+/** Set when shipped projects should go to Ari. Without it, admins review in Tailon. */
 export function ariConfig(): AriConfig | null {
 	return ARI_PROGRAM_ID && ARI_INGEST_SECRET
 		? { baseUrl: ARI_BASE_URL, programId: ARI_PROGRAM_ID, ingestSecret: ARI_INGEST_SECRET }

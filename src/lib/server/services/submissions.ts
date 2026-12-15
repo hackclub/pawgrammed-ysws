@@ -104,7 +104,7 @@ export function buildPayload(
 		opts.otherProjects.some((p) => p.id !== project.id && normalizeLink(p.repoUrl) === repo);
 	if (shared && !project.duplicateJustification) {
 		errors.push(
-			'Code URL is also used by another Pawgrammed project and there is no duplicate justification'
+			'Code URL is also used by another Tailon project and there is no duplicate justification'
 		);
 	}
 
@@ -129,7 +129,7 @@ export function buildPayload(
 	set('GitHub Username', githubUsername(project.repoUrl, maker?.hackatimeGithub ?? null));
 	const review = project.reviewJustification;
 	const viaAri = review?.source === 'ari';
-	const reviewedIn = viaAri ? 'Ari' : 'Pawgrammed';
+	const reviewedIn = viaAri ? 'Ari' : 'Tailon';
 	const logged = hoursOf(Math.round(project.secondsLogged / 60));
 	const hackatimeRanges = review?.hackatimeProjects || (tags ? `${tags} (${dateRange})` : '');
 	const features = review?.technicalFeatures || project.description;

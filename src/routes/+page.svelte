@@ -45,7 +45,12 @@
 		{ img: '/images/cat-ears.webp', alt: 'Cat ears', name: 'cat ears', hours: 6 },
 		{ img: '/images/furtail.webp', alt: 'Animal tails', name: 'furtail', hours: 6 },
 		{ img: '/images/paws.webp', alt: 'Animal paws', name: 'paws', hours: 6 },
-		{ img: '/images/protobean-plush.webp', alt: 'Protobean plush', name: 'protobean plush', hours: 10 }
+		{
+			img: '/images/protobean-plush.webp',
+			alt: 'Protobean plush',
+			name: 'protobean plush',
+			hours: 10
+		}
 	];
 
 	// ---------- intro: the paw appears, then zooms in on its own ----------
@@ -318,7 +323,7 @@
 </script>
 
 <svelte:head>
-	<title>PAWGRAMMED</title>
+	<title>TAILON</title>
 	<meta
 		name="description"
 		content="Ship animal related projects. Get animal related prizes. A Hack Club You Ship, We Ship program."
@@ -348,7 +353,7 @@
 
 	<header class="topbar" id="top">
 		<div class="hero-brand">
-			<a href="#top" class="pawgrammed">PAWGRAMMED</a>
+			<a href="#top" class="pawgrammed">TAILON</a>
 			<p class="hero-subtext">
 				Ship animal related projects.<br />
 				Get animal related prizes.
@@ -581,7 +586,7 @@
 	<footer class="site-footer">
 		<div class="footer-inner">
 			<div class="footer-brand">
-				<a href="#top" class="footer-logo">PAWGRAMMED</a>
+				<a href="#top" class="footer-logo">TAILON</a>
 				<p class="footer-desc">
 					Hack Club is a 501(c)(3) nonprofit and network of 100k+ technical high schoolers. We
 					believe you learn best by building, so we're creating community and providing grants so
@@ -641,7 +646,7 @@
 				</p>
 			</div>
 			<div class="footer-col">
-				<h4 class="footer-col-title">PAWGRAMMED</h4>
+				<h4 class="footer-col-title">TAILON</h4>
 				<ul class="footer-col-list">
 					<li><a href="#howItWorks">How it works</a></li>
 					<li><a href="#shop">The shop</a></li>

@@ -75,8 +75,8 @@
 		<div>
 			<h2 class="pane-heading">Unified Dashboard</h2>
 			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Approved projects are sent to the Pawgrammed Airtable base. Hack Club's own automation
-				forwards them to Unified YSWS; nothing here writes to Unified directly.
+				Approved projects are sent to the Tailon Airtable base. Hack Club's own automation forwards
+				them to Unified YSWS; nothing here writes to Unified directly.
 			</p>
 		</div>
 		<div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -87,7 +87,7 @@
 					disabled={busy !== null || !data.airtableConfigured}
 					title={data.airtableConfigured ? undefined : 'Airtable is not configured'}
 				>
-					{busy === 'sync' ? 'Syncing…' : 'Read back from Pawgrammed Airtable'}
+					{busy === 'sync' ? 'Syncing…' : 'Read back from Tailon Airtable'}
 				</button>
 			</form>
 			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
@@ -95,7 +95,7 @@
 			</button>
 			<form method="POST" action="?/pushAll" use:enhance={run('pushAll')}>
 				<button class="btn btn-primary" type="submit" disabled={busy !== null || pending === 0}>
-					{busy === 'pushAll' ? 'Sending…' : `Send All Pending to Pawgrammed Airtable (${pending})`} &rarr;
+					{busy === 'pushAll' ? 'Sending…' : `Send All Pending to Tailon Airtable (${pending})`} &rarr;
 				</button>
 			</form>
 		</div>
@@ -124,7 +124,7 @@
 		</div>
 		<div class="fulfil-stat-card">
 			<span class="fulfil-stat-num" style="color: #1e7e34;">{data.counts.sent}</span>
-			<span class="fulfil-stat-label">Sent to Pawgrammed Airtable</span>
+			<span class="fulfil-stat-label">Sent to Tailon Airtable</span>
 		</div>
 		<div class="fulfil-stat-card">
 			<span class="fulfil-stat-num" style="color: #2b6cb0;">{data.counts.unified_synced}</span>
@@ -225,7 +225,7 @@
 									style="font-size: 11px; padding: 3px 8px; white-space: nowrap;"
 									disabled={busy !== null || s.state === 'revoked'}
 								>
-									{busy === s.projectId ? 'Sending…' : 'Send to Pawgrammed Airtable'}
+									{busy === s.projectId ? 'Sending…' : 'Send to Tailon Airtable'}
 								</button>
 							</form>
 						</td>

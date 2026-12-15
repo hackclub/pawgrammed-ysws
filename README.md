@@ -1,4 +1,4 @@
-# Pawgrammed
+# Tailon
 
 Ship animal related projects, get animal related prizes. A Hack Club YSWS.
 

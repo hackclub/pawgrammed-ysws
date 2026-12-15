@@ -38,12 +38,12 @@ export function eligibilityProblem(
 		return 'Reconnect Hackatime (in Settings) to ship projects or order prizes.';
 	if (!user.yswsEligible) {
 		return user.verificationStatus === 'verified_but_over_18'
-			? 'Pawgrammed is only open to people aged 18 or under.'
+			? 'Tailon is only open to people aged 18 or under.'
 			: 'You need a verified Hack Club account (ages 13 to 18) to ship. Finish verification at auth.hackclub.com, then log in again.';
 	}
 	const age = ageOn(user.birthday);
-	if (age !== null && age > 18) return 'Pawgrammed is only open to people aged 18 or under.';
-	if (age !== null && age < 13) return 'Pawgrammed is only open to people aged 13 or over.';
+	if (age !== null && age > 18) return 'Tailon is only open to people aged 18 or under.';
+	if (age !== null && age < 13) return 'Tailon is only open to people aged 13 or over.';
 	return null;
 }
 

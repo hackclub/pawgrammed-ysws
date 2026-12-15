@@ -31,7 +31,7 @@ async function waitFor(check: () => Promise<boolean>) {
 	throw new Error('timed out');
 }
 
-describe('Pawgrammed Updates bot', () => {
+describe('Tailon Updates bot', () => {
 	beforeEach(resetDatabase);
 	afterEach(() => vi.unstubAllGlobals());
 
@@ -63,7 +63,7 @@ describe('Pawgrammed Updates bot', () => {
 			name: 'Ana B'
 		});
 		expect(text).toContain('Hi Ana! &lt;!channel&gt; ship by Friday &amp; win');
-		expect(text).toContain('/dashboard|Open Pawgrammed>');
+		expect(text).toContain('/dashboard|Open Tailon>');
 		expect(slackQuote('line one\nline two')).toBe('>line one\n>line two');
 	});
 

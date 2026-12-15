@@ -322,7 +322,7 @@ export async function importLegacyStore() {
 		if (cfg) {
 			const values = {
 				id: 1,
-				eventName: str(cfg.event_name, 100) || 'Pawgrammed',
+				eventName: str(cfg.event_name, 100) || 'Tailon',
 				submissionsOpen: cfg.submissions_open !== false,
 				resubmissionsOpen: cfg.resubmissions_open !== false,
 				startDate: dateOnly(cfg.start_date) ?? '2026-12-15',

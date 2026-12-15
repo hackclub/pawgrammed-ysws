@@ -194,7 +194,7 @@ async function applyFor(
 	return 'ignored';
 }
 
-/** The Pawgrammed account of the Ari reviewer, matched by email, if they have one. */
+/** The Tailon account of the Ari reviewer, matched by email, if they have one. */
 async function reviewerFor(delivery: AriDelivery) {
 	const email = delivery.review?.reviewer?.email?.trim().toLowerCase();
 	if (!email) return null;

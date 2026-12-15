@@ -19,7 +19,7 @@
 	};
 	const DECISION_DONE: Record<string, string> = {
 		approved:
-			'Approved and paws awarded. The Unified page shows whether it reached the Pawgrammed Airtable.',
+			'Approved and paws awarded. The Unified page shows whether it reached the Tailon Airtable.',
 		changes_requested: 'Changes requested. The maker has been notified.',
 		rejected: 'Rejected. The maker has been notified.'
 	};

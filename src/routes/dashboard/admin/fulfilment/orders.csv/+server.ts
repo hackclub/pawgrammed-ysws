@@ -8,7 +8,7 @@ export const GET: RequestHandler = async ({ locals }) => {
 	return new Response(await ordersCsv(), {
 		headers: {
 			'Content-Type': 'text/csv; charset=utf-8',
-			'Content-Disposition': `attachment; filename="pawgrammed-orders-${date}.csv"`,
+			'Content-Disposition': `attachment; filename="tailon-orders-${date}.csv"`,
 			'Cache-Control': 'no-store'
 		}
 	});

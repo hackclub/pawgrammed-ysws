@@ -110,7 +110,8 @@ export async function findUnifiedDuplicates(links: {
 			const codeUrl = asString(r.fields['Code URL']);
 			const playableUrl = asString(r.fields['Playable URL']);
 			const program = asString(r.fields['YSWS–Name'] ?? r.fields['YSWS'] ?? r.fields['YSWS Name']);
-			if (program.toLowerCase().includes('pawgrammed')) continue;
+			// Our own ships, under the old name and the new one.
+			if (/pawgrammed|tailon/i.test(program)) continue;
 			const nc = normalizeLink(codeUrl);
 			const np = normalizeLink(playableUrl);
 			const matchedOn: UnifiedMatch['matchedOn'] = [];

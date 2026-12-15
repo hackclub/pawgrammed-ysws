@@ -246,7 +246,7 @@ export async function updateOrderAsAdmin(
 			: '';
 		void sendDm(
 			maker?.slackId,
-			`📦 *Your Pawgrammed order has shipped!*\nHey ${slackEscape(maker?.firstName || 'there')}, your *${order.quantity}× ${slackEscape(order.itemName)}* is on its way!${tracking}`
+			`📦 *Your Tailon order has shipped!*\nHey ${slackEscape(maker?.firstName || 'there')}, your *${order.quantity}× ${slackEscape(order.itemName)}* is on its way!${tracking}`
 		);
 	}
 	return updated!;

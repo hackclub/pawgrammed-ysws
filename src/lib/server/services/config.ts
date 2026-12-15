@@ -4,7 +4,7 @@ import { eventConfig, type EventConfig } from '../db/schema';
 
 export const DEFAULT_EVENT_CONFIG = {
 	id: 1,
-	eventName: 'Pawgrammed',
+	eventName: 'Tailon',
 	submissionsOpen: true,
 	resubmissionsOpen: true,
 	startDate: '2026-12-15',

@@ -84,7 +84,7 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 	const list = await fetchProjects(token, startDate);
 	if (me.trustLevel === 'red' || list === 'restricted') {
 		// Remember which account was flagged, so a clean second account can't be linked to dodge it.
-		// Not if that account already backs someone else's Pawgrammed account (it's unique).
+		// Not if that account already backs someone else's Tailon account (it's unique).
 		const [owner] = await db
 			.select({ id: users.id })
 			.from(users)
@@ -101,7 +101,7 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 		return { ok: false, error: 'hackatime_banned' };
 	}
 
-	// One Hackatime account can back one Pawgrammed account, or two people could be paid for the same hours.
+	// One Hackatime account can back one Tailon account, or two people could be paid for the same hours.
 	const [other] = await db
 		.select({ id: users.id })
 		.from(users)

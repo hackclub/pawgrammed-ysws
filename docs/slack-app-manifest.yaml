@@ -1,13 +1,13 @@
-# Slack app for the "Pawgrammed Updates" bot.
+# Slack app for the "Tailon Updates" bot.
 # Create it at https://api.slack.com/apps → Create New App → From a manifest → Hack Club workspace,
 # paste this file, then install it and put the Bot User OAuth Token (xoxb-…) in SLACK_BOT_TOKEN.
 # The bot only sends DMs and reads profile pictures; it never reads messages.
 display_information:
-  name: Pawgrammed Updates
-  description: Project reviews, paws and reminders from Pawgrammed 🐾
+  name: Tailon Updates
+  description: Project reviews, paws and reminders from Tailon 🐾
   background_color: '#2b211c'
   long_description: >-
-    Pawgrammed Updates DMs makers when their Pawgrammed project is approved (with the paws they
+    Tailon Updates DMs makers when their Tailon project is approved (with the paws they
     earned), rejected (with the reason) or needs changes (with what to change), plus the occasional
     reminder from the organizers. It also uses makers' Slack profile pictures on pawgrammed.hackclub.com.
     It can't read your messages, and replies to it aren't seen by anyone.
@@ -17,7 +17,7 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: true
   bot_user:
-    display_name: Pawgrammed Updates
+    display_name: Tailon Updates
     always_online: false
 oauth_config:
   scopes:
