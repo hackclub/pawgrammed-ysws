@@ -18,6 +18,7 @@ import {
 } from '#lib/server/security.ts';
 import { cookieName, userForSession } from '#lib/server/services/sessions.ts';
 import { isAdminIdentity } from '#lib/server/services/users.ts';
+import { getEventConfig } from '#lib/server/services/config.ts';
 
 export const init: ServerInit = async () => {
 	await migrateDatabase();
@@ -91,7 +92,7 @@ const under = (path: string, prefix: string) => path === prefix || path.startsWi
 
 // Form actions and +server routes don't run layout loads, so the login and admin
 // checks are repeated here as a backstop. Pages and actions still check for themselves.
-const guard: Handle = ({ event, resolve }) => {
+const guard: Handle = async ({ event, resolve }) => {
 	// Check the route Kit actually matched, not the raw path: Kit decodes "%61dmin" to "admin"
 	// when routing, so comparing the encoded pathname could be sidestepped.
 	let path = event.route.id ?? event.url.pathname;
@@ -116,8 +117,33 @@ const guard: Handle = ({ event, resolve }) => {
 	if (write && under(path, '/dashboard') && !event.locals.user) {
 		return new Response('Log in again.', { status: 401 });
 	}
+	if (
+		write &&
+		under(path, '/dashboard') &&
+		!event.locals.isAdmin &&
+		!READ_ONLY_OK.some((p) => under(path, p))
+	) {
+		if ((await getEventConfig()).readOnly) return paused(event.request);
+	}
 	return resolve(event);
 };
+
+// Still allowed while Tailon is read-only: they change nothing anyone else sees.
+const READ_ONLY_OK = ['/dashboard/notifications', '/dashboard/hackatime'];
+const PAUSED = 'Tailon is read-only right now, so changes are paused. Try again once it reopens.';
+
+/** A form action gets a normal failure (shown in the form); anything else gets plain text. */
+function paused(request: Request) {
+	if (request.headers.get('x-sveltekit-action') === 'true') {
+		// The body of an action `fail(503, { message })`: data is devalue-encoded.
+		const data = JSON.stringify([{ message: 1 }, PAUSED]);
+		return Response.json({ type: 'failure', status: 503, data });
+	}
+	return new Response(PAUSED, {
+		status: 503,
+		headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+	});
+}
 
 export const handle = sequence(aliases, securityHeaders, limits, session, guard);
 

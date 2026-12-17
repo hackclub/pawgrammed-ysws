@@ -57,6 +57,21 @@ describe('Tailon Updates bot', () => {
 		expect(await ids('one', 'UBAN')).toEqual([]);
 	});
 
+	it('finds makers without Hackatime, and makers who never shipped', async () => {
+		const shipper = await makeUser({ slackId: 'USHIP', hackatimeId: '1' });
+		const stuck = await makeUser({ slackId: 'USTUCK', hackatimeId: '2' });
+		await makeUser({ slackId: 'UNEW' });
+		await db.insert(projects).values([
+			{ id: 's1', userId: shipper.id, title: 'Shipped', status: 'submitted' },
+			{ id: 's2', userId: shipper.id, title: 'Another', status: 'draft' },
+			{ id: 'k1', userId: stuck.id, title: 'Stuck', status: 'draft' }
+		]);
+		const ids = async (a: Parameters<typeof reminderRecipients>[0]) =>
+			(await reminderRecipients(a)).map((r) => r.slackId).sort();
+		expect(await ids('no_hackatime')).toEqual(['UNEW']);
+		expect(await ids('never_shipped')).toEqual(['USTUCK']);
+	});
+
 	it('fills in names and keeps maker text from becoming links or pings', () => {
 		const text = reminderText('Hi {name}! <!channel> ship by Friday & win', {
 			firstName: 'Ana',

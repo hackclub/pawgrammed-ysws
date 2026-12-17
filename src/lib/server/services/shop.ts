@@ -7,6 +7,7 @@ import { checkbox, text } from '../validation';
 import type { OrderView, ShopItemView } from '#lib/types.ts';
 import { addEntry, balanceOf, hoursForPaws, lockUser } from './paws';
 import { eligibilityProblem } from './eligibility';
+import { featureOn } from './config';
 import { notify } from './notifications';
 import { formatAddress } from './users';
 import { sendDm, slackEscape } from '../integrations/slack';
@@ -77,6 +78,7 @@ export const orderInput = z.object({
  * transaction, so the balance check and the spend can't be split by a parallel request.
  */
 export async function placeOrder(user: User, input: z.infer<typeof orderInput>) {
+	if (!(await featureOn('shop'))) throw new ShopError('The shop is closed for orders right now.');
 	const problem = eligibilityProblem(user);
 	if (problem) throw new ShopError(problem, 403);
 

@@ -2,7 +2,6 @@ import { error, fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { getEventConfig, updateEventConfig } from '#lib/server/services/config.ts';
 import { checkbox, firstIssue, formToObject, text } from '#lib/server/validation.ts';
-import { slackReady } from '#lib/server/integrations/slack.ts';
 import {
 	AUDIENCES,
 	ReminderError,
@@ -11,6 +10,8 @@ import {
 	reminderInput,
 	sendReminder
 } from '#lib/server/services/slack-bot.ts';
+import { slackReady, isChannelId } from '#lib/server/integrations/slack.ts';
+import { FEATURES, featureSet, type Feature } from '#lib/features.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -24,7 +25,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 			startDate: c.startDate,
 			endDate: c.endDate,
 			multiplier: c.multiplier,
-			announcement: c.announcement
+			announcement: c.announcement,
+			readOnly: c.readOnly,
+			features: featureSet(c.features),
+			slackReviewChannel: c.slackReviewChannel,
+			slackMakersChannel: c.slackMakersChannel
 		},
 		slack: {
 			ready: slackReady(),
@@ -46,6 +51,16 @@ const isoDate = (label: string) =>
 		.regex(/^\d{4}-\d{2}-\d{2}$/, `${label} must be a date (YYYY-MM-DD).`)
 		.refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), `${label} is not a real date.`);
 
+const channel = (label: string) =>
+	z
+		.string()
+		.optional()
+		.transform((v) => (v ?? '').trim().toUpperCase())
+		.refine(
+			(v) => v === '' || isChannelId(v),
+			`${label} must be a Slack channel ID, like C0123ABCDEF (in Slack: channel details, at the bottom).`
+		);
+
 const eventInput = z
 	.object({
 		eventName: text(100).refine((v) => v.length > 0, 'Give the event a name.'),
@@ -57,6 +72,9 @@ const eventInput = z
 			.max(100, 'The multiplier is too large.'),
 		submissionsOpen: checkbox,
 		resubmissionsOpen: checkbox,
+		readOnly: checkbox,
+		slackReviewChannel: channel('The review channel'),
+		slackMakersChannel: channel('The makers channel'),
 		announcement: z
 			.string()
 			.optional()
@@ -71,9 +89,14 @@ const eventInput = z
 export const actions: Actions = {
 	save: async ({ request, locals }) => {
 		if (!locals.isAdmin) error(404, 'Not found');
-		const parsed = eventInput.safeParse(formToObject(await request.formData()));
+		const form = formToObject(await request.formData());
+		const parsed = eventInput.safeParse(form);
 		if (!parsed.success) return fail(400, { message: firstIssue(parsed.error) });
-		await updateEventConfig(parsed.data);
+		// Unticked checkboxes aren't sent, so every feature is set from the form, on or off.
+		const features = Object.fromEntries(
+			(Object.keys(FEATURES) as Feature[]).map((f) => [f, form[`feature_${f}`] === 'on'])
+		);
+		await updateEventConfig({ ...parsed.data, features });
 		return { saved: true };
 	},
 	remind: async ({ request, locals }) => {

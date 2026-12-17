@@ -311,6 +311,12 @@ export const eventConfig = pgTable(
 		multiplier: doublePrecision('multiplier').notNull().default(1),
 		maxPawsCap: integer('max_paws_cap').notNull().default(25),
 		announcement: text('announcement').notNull().default(''),
+		// Pauses every maker write (projects, shop, orders); admins and Ari keep working.
+		readOnly: boolean('read_only').notNull().default(false),
+		// Feature switches by name (see FEATURES); a missing key means the feature's default.
+		features: jsonb('features').$type<Partial<Record<string, boolean>>>().notNull().default({}),
+		slackReviewChannel: text('slack_review_channel').notNull().default(''),
+		slackMakersChannel: text('slack_makers_channel').notNull().default(''),
 		updatedAt: updatedAt()
 	},
 	(t) => [

@@ -341,6 +341,11 @@
 						Learn more at fraud.hackclub.com
 					</a>
 				</div>
+			{:else if data.event.readOnly}
+				<div class="notice-banner" role="status">
+					Tailon is read-only for now. You can look around, but projects, the shop and orders are
+					paused.{#if data.event.announcement}&nbsp;{data.event.announcement}{/if}
+				</div>
 			{:else if data.event.announcement}
 				<div class="notice-banner">{data.event.announcement}</div>
 			{/if}

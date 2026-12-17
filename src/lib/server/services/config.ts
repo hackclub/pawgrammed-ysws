@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { db, type Executor } from '../db';
 import { eventConfig, type EventConfig } from '../db/schema';
+import { featureSet, type Feature } from '#lib/features.ts';
 
 export const DEFAULT_EVENT_CONFIG = {
 	id: 1,
@@ -36,8 +37,17 @@ export type EventConfigUpdate = Partial<
 		| 'multiplier'
 		| 'maxPawsCap'
 		| 'announcement'
+		| 'readOnly'
+		| 'features'
+		| 'slackReviewChannel'
+		| 'slackMakersChannel'
 	>
 >;
+
+/** Whether an admin-switchable feature is on right now. */
+export async function featureOn(feature: Feature, exec: Executor = db) {
+	return featureSet((await getEventConfig(exec)).features)[feature];
+}
 
 export async function updateEventConfig(update: EventConfigUpdate) {
 	await getEventConfig();

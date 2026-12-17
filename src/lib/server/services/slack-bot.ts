@@ -47,6 +47,8 @@ export const AUDIENCES = {
 	drafting: 'Makers with an unshipped (draft) project',
 	changes: 'Makers with a project that needs changes',
 	no_projects: 'Makers who haven’t started a project',
+	no_hackatime: 'Makers who haven’t connected Hackatime',
+	never_shipped: 'Makers who have a project but never shipped one',
 	one: 'One maker'
 } as const;
 export type Audience = keyof typeof AUDIENCES;
@@ -87,9 +89,13 @@ export async function reminderRecipients(audience: Audience, who = ''): Promise<
 				? hasProjectWith('changes_requested')
 				: audience === 'no_projects'
 					? sql`not exists (select 1 from ${projects} where ${projects.userId} = ${users.id})`
-					: audience === 'one'
-						? sql`(lower(${users.email}) = lower(${who}) or ${users.slackId} = ${who})`
-						: undefined;
+					: audience === 'no_hackatime'
+						? isNull(users.hackatimeId)
+						: audience === 'never_shipped'
+							? sql`exists (select 1 from ${projects} where ${projects.userId} = ${users.id}) and not exists (select 1 from ${projects} where ${projects.userId} = ${users.id} and ${projects.status} <> 'draft')`
+							: audience === 'one'
+								? sql`(lower(${users.email}) = lower(${who}) or ${users.slackId} = ${who})`
+								: undefined;
 	const rows = await db
 		.select({
 			id: users.id,
@@ -104,7 +110,14 @@ export async function reminderRecipients(audience: Audience, who = ''): Promise<
 
 export async function audienceCounts() {
 	const counts = {} as Record<Exclude<Audience, 'one'>, number>;
-	for (const a of ['all', 'drafting', 'changes', 'no_projects'] as const)
+	for (const a of [
+		'all',
+		'drafting',
+		'changes',
+		'no_projects',
+		'no_hackatime',
+		'never_shipped'
+	] as const)
 		counts[a] = (await reminderRecipients(a)).length;
 	return counts;
 }

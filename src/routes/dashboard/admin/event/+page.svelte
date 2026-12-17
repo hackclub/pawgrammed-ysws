@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { applyAction, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { FEATURES, type Feature } from '#lib/features.ts';
 	import type { PageProps } from './$types';
+
+	const featureKeys = Object.keys(FEATURES) as Feature[];
 
 	let { data }: PageProps = $props();
 	const c = $derived(data.config);
@@ -154,6 +157,58 @@
 				/>
 				Resubmissions Open
 			</label>
+		</div>
+
+		<div class="toggle-group">
+			<label class="check">
+				<input type="checkbox" id="eventCtrlReadOnly" name="readOnly" checked={c.readOnly} />
+				Read-only mode
+			</label>
+			<span class="hint">
+				Pauses every maker change: projects, shipping, the shop and orders. Admins, Ari decisions
+				and Airtable keep working. Use it once the event is over, or while something is being fixed.
+			</span>
+		</div>
+
+		<fieldset class="toggle-group">
+			<legend>Features</legend>
+			{#each featureKeys as key (key)}
+				<label class="check feature">
+					<input type="checkbox" name="feature_{key}" checked={c.features[key]} />
+					<span>
+						{FEATURES[key].label}
+						<span class="hint">{FEATURES[key].hint}</span>
+					</span>
+				</label>
+			{/each}
+		</fieldset>
+
+		<div class="two">
+			<div class="form-group">
+				<label for="eventCtrlReviewChannel">Review channel ID</label>
+				<input
+					id="eventCtrlReviewChannel"
+					name="slackReviewChannel"
+					class="form-control"
+					placeholder="C0123ABCDEF"
+					value={c.slackReviewChannel}
+				/>
+				<span class="hint">The Tailon bot has to be in the channel to post there.</span>
+			</div>
+			<div class="form-group">
+				<label for="eventCtrlMakersChannel">Makers channel ID</label>
+				<input
+					id="eventCtrlMakersChannel"
+					name="slackMakersChannel"
+					class="form-control"
+					placeholder="C0123ABCDEF"
+					value={c.slackMakersChannel}
+				/>
+				<span class="hint">
+					Inviting needs the bot in the channel and the channels:manage scope (groups:write for a
+					private channel).
+				</span>
+			</div>
 		</div>
 
 		<div class="form-group">
@@ -369,6 +424,32 @@
 	.check input {
 		width: 18px;
 		height: 18px;
+		flex: none;
+	}
+	.toggle-group {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		border: none;
+		padding: 0;
+		margin: 0;
+	}
+	.toggle-group legend {
+		font-weight: 700;
+		font-size: 13px;
+		margin-bottom: 8px;
+		padding: 0;
+	}
+	.check.feature {
+		align-items: flex-start;
+	}
+	.check.feature > span {
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
+	}
+	.check.feature .hint {
+		font-weight: 400;
 	}
 	.form-message {
 		font-size: 12.5px;

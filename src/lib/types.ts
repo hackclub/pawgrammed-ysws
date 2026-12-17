@@ -69,6 +69,8 @@ export type ProjectView = {
 };
 
 export type EventConfigView = {
+	readOnly: boolean;
+	features: import('#lib/features.ts').FeatureSet;
 	eventName: string;
 	submissionsOpen: boolean;
 	resubmissionsOpen: boolean;

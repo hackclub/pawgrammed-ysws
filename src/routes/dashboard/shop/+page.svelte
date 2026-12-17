@@ -32,8 +32,9 @@
 	const total = $derived(item ? item.price * quantity : 0);
 	const needed = $derived(Math.max(0, total - paws));
 	const stockLeft = $derived(item?.stock ?? null);
+	const shopOpen = $derived(data.event.features.shop);
 	const canOrder = $derived(
-		!!item && item.inStock && needed === 0 && !viewer.eligibilityProblem && !busy
+		!!item && item.inStock && needed === 0 && !viewer.eligibilityProblem && shopOpen && !busy
 	);
 
 	function openItem(it: ShopItemView) {
@@ -89,7 +90,11 @@
 		</p>
 	</div>
 
-	{#if viewer.eligibilityProblem}
+	{#if !shopOpen}
+		<div class="banner" role="status">
+			The shop is closed for orders right now. Your paws stay safe until it reopens.
+		</div>
+	{:else if viewer.eligibilityProblem}
 		<div class="banner bad" role="status">
 			<strong>Ordering is unavailable right now:</strong>
 			{viewer.eligibilityProblem}

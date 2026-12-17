@@ -3,6 +3,7 @@ import { listApprovedForExplore, pawsByProject } from '#lib/server/services/proj
 import { httpUrlOr } from '#lib/server/validation.ts';
 import { isAllowedScreenshotUrl } from '#lib/server/services/uploads.ts';
 import { avatarOrNull, publicName } from '#lib/server/services/users.ts';
+import { featureOn } from '#lib/server/services/config.ts';
 import type { PageServerLoad } from './$types';
 
 export type ExploreProject = {
@@ -19,7 +20,10 @@ export type ExploreProject = {
 	hackatimeProjects: string[];
 };
 
-export const load: PageServerLoad = async () => {
+export const load: PageServerLoad = async ({ locals }) => {
+	// Admins still see it while it's switched off, to check what makers will see.
+	if (!locals.isAdmin && !(await featureOn('explore')))
+		return { projects: [] as ExploreProject[], closed: true };
 	const rows = await listApprovedForExplore();
 	const paws = await pawsByProject(
 		db,
@@ -39,5 +43,5 @@ export const load: PageServerLoad = async () => {
 		paws: paws.get(p.id) ?? 0,
 		hackatimeProjects: p.hackatimeProjects
 	}));
-	return { projects };
+	return { projects, closed: false };
 };

@@ -5,7 +5,7 @@ import { projects, users, yswsSubmissions } from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { handleAriDelivery } from './ari';
-import { getEventConfig } from './config';
+import { getEventConfig, updateEventConfig } from './config';
 import { balanceOf, pawsForMinutes } from './paws';
 import { projectInput, submitProject, withdrawProject } from './projects';
 
@@ -150,6 +150,14 @@ describe('Re-shipping an approved project', () => {
 			/^\[UPDATE SHIP - NOT A DUPLICATE\]\nUpdate ship 2 .* 2\.5h .*\nWhat's new: Added dog facts/
 		);
 		expect(fields['Optional - Override Duplicate Justification']).toMatch(/Update ship 2/);
+	});
+
+	it('refuses updates while update ships are switched off', async () => {
+		services();
+		const maker = await approvedProject();
+		await logNewWork(2 * 3600);
+		await updateEventConfig({ features: { updateShips: false } });
+		await expect(submitProject(maker, 'p1', updateInput())).rejects.toThrow(/paused/);
 	});
 
 	it('keeps the earlier approval when an update is rejected', async () => {

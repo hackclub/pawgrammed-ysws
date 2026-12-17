@@ -116,7 +116,10 @@
 		{:else}
 			<div class="empty-state">
 				<img src="/images/rex-tired.png" alt="" />
-				{#if data.projects.length}
+				{#if data.closed}
+					<h3>explore is closed</h3>
+					<p>Approved projects will show up here again soon.</p>
+				{:else if data.projects.length}
 					<h3>no matches</h3>
 					<p>Nothing matches “{query}”. Try a project name or a maker.</p>
 				{:else}

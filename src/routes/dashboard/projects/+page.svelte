@@ -286,7 +286,7 @@
 						>
 							{editable ? 'Edit' : 'View'}
 						</button>
-						{#if p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS}
+						{#if p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS && data.event.features.updateShips}
 							<button
 								type="button"
 								class="btn btn-primary btn-small"

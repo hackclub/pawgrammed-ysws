@@ -15,7 +15,12 @@ async function slack(method: string, body: Record<string, unknown>) {
 		5_000
 	);
 	return res.ok
-		? readJson<{ ok?: boolean; channel?: { id?: string }; user?: Record<string, unknown> }>(res)
+		? readJson<{
+				ok?: boolean;
+				error?: string;
+				channel?: { id?: string };
+				user?: Record<string, unknown>;
+			}>(res)
 		: null;
 }
 
@@ -58,6 +63,45 @@ export async function sendDm(slackId: string | null | undefined, text: string) {
 		return Boolean(posted?.ok);
 	} catch {
 		return false;
+	}
+}
+
+/** Slack channel IDs look like C0123ABCD (public) or G0123ABCD (private). */
+export const isChannelId = (v: string) => /^[CG][A-Z0-9]{6,20}$/.test(v);
+
+/**
+ * Posts to a channel the bot is in (or any public one, with chat:write.public). Best effort:
+ * returns Slack's error code instead of throwing, so the action that triggered it still succeeds.
+ */
+export async function postToChannel(channel: string, text: string) {
+	if (!SLACK_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured' };
+	if (!isChannelId(channel)) return { ok: false, error: 'invalid_channel' };
+	try {
+		const res = await slack('chat.postMessage', {
+			channel,
+			text,
+			mrkdwn: true,
+			unfurl_links: false
+		});
+		return { ok: Boolean(res?.ok), error: res?.ok ? null : (res?.error ?? 'request_failed') };
+	} catch {
+		return { ok: false, error: 'request_failed' };
+	}
+}
+
+/**
+ * Adds someone to a channel. Needs channels:manage (public) or groups:write (private), and the
+ * bot must be in the channel. Someone already there counts as done.
+ */
+export async function inviteToChannel(channel: string, slackId: string) {
+	if (!SLACK_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured' };
+	if (!isChannelId(channel)) return { ok: false, error: 'invalid_channel' };
+	try {
+		const res = await slack('conversations.invite', { channel, users: slackId });
+		if (res?.ok || res?.error === 'already_in_channel') return { ok: true, error: null };
+		return { ok: false, error: res?.error ?? 'request_failed' };
+	} catch {
+		return { ok: false, error: 'request_failed' };
 	}
 }
 

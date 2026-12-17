@@ -13,6 +13,7 @@ import {
 import { makeId } from '../crypto';
 import { checkbox, httpUrlOr, optionalHttpUrl, text, uniqueList } from '../validation';
 import type { ProjectView } from '#lib/types.ts';
+import { featureSet } from '#lib/features.ts';
 import { getEventConfig } from './config';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
 import { secondsForTags, syncHackatime } from './hackatime';
@@ -20,6 +21,7 @@ import { notify } from './notifications';
 import { lockUser, pawsForMinutes, reconcileProjectPaws } from './paws';
 import { isAllowedScreenshotUrl } from './uploads';
 import { shipProblems } from './ship-checks';
+import { announceShip, inviteApprovedMaker } from './slack-channels';
 import {
 	absoluteUrl,
 	DEFLATION_SLACK_MINUTES,
@@ -406,6 +408,8 @@ export async function submitProject(user: User, projectId: string, update?: Proj
 	if (!project) throw new ProjectError('Project not found.', 404);
 	const reship = project.status === 'approved';
 	if (reship && !update) throw new ProjectError('This project has already been approved.');
+	if (reship && !featureSet(config.features).updateShips)
+		throw new ProjectError('Update ships are paused right now.');
 	// Hackatime projects stay as they were: new work is counted on the same ones.
 	const withUpdate = (p: Project): Project =>
 		reship && update ? { ...p, ...updateFieldsOf(update) } : p;
@@ -527,11 +531,17 @@ export async function submitProject(user: User, projectId: string, update?: Proj
 		});
 		return updated;
 	});
-	if (!ari) return shipped;
+	if (!ari) {
+		void announceShip(shipped, current);
+		return shipped;
+	}
 
 	// Reviews happen in Ari: hand the ship over, or undo the ship if Ari can't take it.
 	const sent = await sendToAri(shipped, current, previous.status, user.id);
-	if (sent.ok) return sent.project;
+	if (sent.ok) {
+		void announceShip(sent.project, current);
+		return sent.project;
+	}
 	await db
 		.update(projects)
 		.set(previous)
@@ -830,6 +840,7 @@ export async function applyDecision(d: {
 			console.error('Airtable revoke failed:', err)
 		);
 	void sendDm(maker.slackId, decisionDm(maker, outcome.news));
+	if (decision === 'approved') void inviteApprovedMaker(projectId, maker);
 	return outcome.project;
 }
 

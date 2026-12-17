@@ -3,6 +3,7 @@ import { getEventConfig } from '#lib/server/services/config.ts';
 import { listNotifications } from '#lib/server/services/notifications.ts';
 import { toViewer } from '#lib/server/services/users.ts';
 import type { EventConfigView } from '#lib/types.ts';
+import { featureSet } from '#lib/features.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, url }) => {
@@ -15,6 +16,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	]);
 	viewer.isAdmin = locals.isAdmin;
 	const event: EventConfigView = {
+		readOnly: config.readOnly,
+		features: featureSet(config.features),
 		eventName: config.eventName,
 		submissionsOpen: config.submissionsOpen,
 		resubmissionsOpen: config.resubmissionsOpen,

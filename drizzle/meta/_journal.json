@@ -43,6 +43,13 @@
       "when": 1797538186153,
       "tag": "0005_reships",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797538915153,
+      "tag": "0006_read_only_and_features",
+      "breakpoints": true
     }
   ]
 }
