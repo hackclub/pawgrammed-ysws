@@ -100,7 +100,7 @@
 						</td>
 						<td>{p.email || '—'}</td>
 						<td>
-							<span class="role-badge {p.isAdmin ? 'admin' : 'maker'}">
+							<span class="tag-chip">
 								{p.isAdmin ? 'Admin' : 'Maker'}
 							</span>
 						</td>

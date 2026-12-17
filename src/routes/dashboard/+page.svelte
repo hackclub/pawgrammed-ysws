@@ -15,148 +15,124 @@
 
 	type Step = {
 		id: number;
+		name: string;
 		title: string;
 		desc: string;
-		icon: string;
-		action: { kind: 'done' } | { kind: 'link'; href: string; label: string; cls: string };
+		action: { href: string; label: string } | null;
 		done: boolean;
 	};
 
-	const steps: Step[] = $derived([
+	const raw: Step[] = $derived([
 		{
 			id: 1,
-			title: 'Log in',
-			desc: 'You are signed in! Your account is connected and ready to ship projects.',
-			icon: '/images/dash-icons/home-icon.png',
-			action: { kind: 'done' },
+			name: 'Log in',
+			title: "You're in",
+			desc: "You're logged in with your Hack Club account.",
+			action: null,
 			done: true
 		},
 		{
 			id: 2,
+			name: 'Hackatime',
 			title: 'Set up Hackatime',
-			desc: 'Install the WakaTime extension in VS Code/editor and authorize Tailon to track your coding hours.',
-			icon: '/images/dash-icons/gear-icon.png',
-			action: {
-				kind: 'link',
-				href: resolve('/auth/hackatime'),
-				label: 'Connect Hackatime →',
-				cls: 'btn-orange'
-			},
+			desc: 'Install the Hackatime extension in your code editor, then connect it here so we can count your hours.',
+			action: { href: resolve('/auth/hackatime'), label: 'Connect Hackatime' },
 			done: viewer.hackatime.connected
 		},
 		{
 			id: 3,
-			title: 'Create a Project',
-			desc: 'Create your project card. Any animal-themed code: web toys, bots, games, or VR accessories count!',
-			icon: '/images/dash-icons/projects-icon.png',
-			action: {
-				kind: 'link',
-				href: resolve('/dashboard/projects'),
-				label: 'Go to Projects',
-				cls: 'btn-primary'
-			},
+			name: 'Start a project',
+			title: 'Start a project',
+			desc: 'Anything with an animal in it counts: a web toy, a bot, a game, a gadget for your tail.',
+			action: { href: resolve('/dashboard/projects'), label: 'New project' },
 			done: progress.projectCount > 0
 		},
 		{
 			id: 4,
-			title: 'Track time',
-			desc: 'Work on your project with Hackatime running. Log at least 5 minutes in a selected Hackatime project.',
-			icon: '/images/clock.png',
-			action: {
-				kind: 'link',
-				href: resolve('/dashboard/projects'),
-				label: 'View Projects →',
-				cls: 'btn-primary'
-			},
+			name: 'Code',
+			title: 'Get coding',
+			desc: 'Work on it with Hackatime running. Once a few minutes are logged, they show up on your project.',
+			action: { href: resolve('/dashboard/projects'), label: 'Your projects' },
 			done: progress.hasTrackedTime
 		},
 		{
 			id: 5,
+			name: 'Ship it',
 			title: 'Ship it',
-			desc: 'Submit your completed project for review, earn Pawprints currency, and order custom animal gear!',
-			icon: '/images/paw-prize.png',
-			action: {
-				kind: 'link',
-				href: resolve('/dashboard/projects'),
-				label: 'Ship Project →',
-				cls: 'btn-orange'
-			},
+			desc: 'Send it in for review. Approved hours turn into paws for the shop.',
+			action: { href: resolve('/dashboard/projects'), label: 'Ship a project' },
 			done: progress.shippedCount > 0
 		}
 	]);
 
-	const current = $derived(steps.find((s) => !s.done) ?? steps[steps.length - 1]!);
+	/** The steps are a path: one only counts as done once every step before it is done too. */
+	const steps = $derived.by(() => {
+		let walked = true;
+		return raw.map((s) => {
+			walked = walked && s.done;
+			return { ...s, done: walked };
+		});
+	});
+	const current = $derived(steps.find((s) => !s.done) ?? null);
 	/** Only the shipping step is blocked outright; earlier steps can still be done. */
-	const blocked = $derived(Boolean(viewer.eligibilityProblem) && current.id === 5 && !current.done);
+	const blocked = $derived(Boolean(viewer.eligibilityProblem) && current?.id === 5);
 	const unread = $derived(data.notifications.filter((n) => !n.read).length);
 
 	let markingRead = $state(false);
 
 	const fmtDate = (iso: string) =>
 		new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	const pad = (n: number) => String(n).padStart(2, '0');
 </script>
 
-<div class="stepper-card">
-	<div class="stepper-bubbles-row" role="list" aria-label="Your progress">
-		{#each steps as step (step.id)}
-			<div
-				class="step-bubble"
-				class:completed={step.done}
-				title={step.title}
-				role="listitem"
-				aria-label="{step.title}: {step.done ? 'done' : 'not done yet'}"
+<section class="stepper-card" aria-labelledby="step-title">
+	<ol class="step-trail" aria-label="Your progress">
+		{#each steps as step, i (step.id)}
+			{#if i > 0}
+				<li class="step-paws" class:walked={step.done} aria-hidden="true"></li>
+			{/if}
+			<li
+				class="step-stop"
+				class:done={step.done}
+				class:current={step.id === current?.id}
+				aria-current={step.id === current?.id ? 'step' : undefined}
 			>
-				<img
-					src={step.done ? '/images/tick-circular-icon.png' : '/images/circular-bg-3.png'}
-					class="step-bubble-bg"
-					alt=""
-				/>
-				{#if !step.done}<img src={step.icon} class="step-bubble-glyph" alt="" />{/if}
-			</div>
+				<span class="step-num" aria-hidden="true">{pad(step.id)}</span>
+				<span class="step-name">
+					{step.name}<span class="visually-hidden">{step.done ? ', done' : ''}</span>
+				</span>
+			</li>
 		{/each}
-	</div>
+	</ol>
 
-	<div class="step-card-content">
-		<div class="step-card-main">
-			<div class="step-large-icon-wrap">
-				{#if current.done}
-					<img src="/images/tick-circular-icon.png" class="step-large-bg" alt="" />
-				{:else}
-					<img src="/images/circular-bg-3.png" class="step-large-bg" alt="" />
-					<img src={current.icon} class="step-large-icon" alt="" style="display: block;" />
-				{/if}
-			</div>
-			<div class="step-info-block">
-				{#if blocked}
-					<div class="step-next-up-label" style="color: #a33;">Hold up...</div>
-					<h3 class="step-heading">You can't ship yet</h3>
-					<p class="step-subtext">{viewer.eligibilityProblem}</p>
-				{:else}
-					<div class="step-next-up-label" style:color={current.done ? '#1a5725' : '#8c6b4e'}>
-						{current.done ? 'All caught up!' : 'Next up...'}
-					</div>
-					<h3 class="step-heading">{current.title}</h3>
-					<p class="step-subtext">{current.desc}</p>
-					{#if viewer.eligibilityProblem}
-						<p class="step-subtext eligibility-note">
-							Heads up: {viewer.eligibilityProblem} You can keep building, but you can't ship until this
-							is sorted.
-						</p>
-					{/if}
-					{#if missing.length}
-						<p class="step-subtext eligibility-note">
-							Heads up: we still need your {missing.join(' and ')} from Hack Club Auth before your shipped
-							projects can be counted.
-							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- relogin is built with resolve() above -->
-							<a href={relogin}>Log in again</a> to share {them}. If
-							{missing.length > 1 ? "they're" : "it's"} still missing after that, add {them} at
-							<a href="https://auth.hackclub.com" target="_blank" rel="noopener">
-								auth.hackclub.com
-							</a>.
-						</p>
-					{/if}
-				{/if}
-			</div>
+	<div class="step-now">
+		<div class="step-info-block">
+			{#if blocked}
+				<h2 class="step-heading" id="step-title">You can't ship yet</h2>
+				<p class="step-subtext">{viewer.eligibilityProblem}</p>
+			{:else if current}
+				<h2 class="step-heading" id="step-title">{current.title}</h2>
+				<p class="step-subtext">{current.desc}</p>
+			{:else}
+				<h2 class="step-heading" id="step-title">You've shipped!</h2>
+				<p class="step-subtext">
+					Keep going: every approved hour is more paws. Start another project whenever you like.
+				</p>
+			{/if}
+			{#if !blocked && viewer.eligibilityProblem}
+				<p class="step-subtext eligibility-note">
+					{viewer.eligibilityProblem} You can keep building, but you can't ship until that's sorted.
+				</p>
+			{/if}
+			{#if missing.length}
+				<p class="step-subtext eligibility-note">
+					We still need your {missing.join(' and ')} from Hack Club Auth before shipped projects can count.
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- relogin is built with resolve() above -->
+					<a href={relogin}>Log in again</a> to share {them}. If
+					{missing.length > 1 ? "they're" : "it's"} still missing after that, add {them} at
+					<a href="https://auth.hackclub.com" target="_blank" rel="noopener">auth.hackclub.com</a>.
+				</p>
+			{/if}
 		</div>
 		<div class="step-action-wrap">
 			{#if blocked}
@@ -167,7 +143,7 @@
 						rel="noopener"
 						class="btn btn-secondary"
 					>
-						Learn more &rarr;
+						Why was I flagged?
 					</a>
 				{:else}
 					<a
@@ -176,40 +152,25 @@
 						rel="noopener"
 						class="btn btn-secondary"
 					>
-						Open Hack Club account &rarr;
+						Open Hack Club Auth
 					</a>
 				{/if}
-			{:else if current.done || current.action.kind === 'done'}
-				<span style="font-weight: 700; color: #1a5725;">&#10003; Done</span>
-			{:else}
+			{:else if current?.action}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefs are built with resolve() above -->
-				<a href={current.action.href} class="btn {current.action.cls}">{current.action.label}</a>
+				<a href={current.action.href} class="btn btn-primary">{current.action.label}</a>
+			{:else if !current}
+				<a href={resolve('/dashboard/shop')} class="btn btn-primary">Spend paws</a>
 			{/if}
 		</div>
 	</div>
-</div>
+</section>
 
 <div class="home-lower-grid">
-	<div class="info-card">
+	<section class="info-card" aria-labelledby="notif-title">
 		<div class="info-card-header">
-			<svg
-				class="info-card-icon"
-				viewBox="0 0 24 24"
-				width="22"
-				height="22"
-				fill="none"
-				stroke="#211d1b"
-				stroke-width="2.2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-				aria-hidden="true"
-			>
-				<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-				<path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-			</svg>
-			<span>Notifications</span>
+			<h2 class="card-title" id="notif-title">Notifications</h2>
 			{#if unread > 0}
-				<span class="unread-count" aria-label="{unread} unread">{unread}</span>
+				<span class="unread-count">{unread} new</span>
 				<form
 					method="POST"
 					action="/dashboard/notifications?/read"
@@ -222,106 +183,106 @@
 						};
 					}}
 				>
-					<button
-						type="submit"
-						class="btn btn-secondary"
-						style="font-size: 11px; padding: 3px 8px;"
-						disabled={markingRead}
-					>
+					<button type="submit" class="btn btn-secondary btn-small" disabled={markingRead}>
 						Mark all read
 					</button>
 				</form>
 			{/if}
 		</div>
-		<div class="info-card-subtitle">Hey, listen!</div>
 		<div class="info-card-body notif-list">
 			{#each data.notifications as n (n.id)}
-				<div class="notif" class:unread={!n.read}>
-					<div
-						style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 3px;"
-					>
-						<span
-							style="font-weight: 700; font-size: 12px;"
-							style:color={n.type === 'order_cancelled' ? '#a33' : '#ff8c37'}
-						>
-							{n.title || 'Notice'}
-						</span>
-						<span style="font-size: 10px; color: #8c7f76;">{fmtDate(n.createdAt)}</span>
+				<div class="notif" class:unread={!n.read} class:bad={n.type === 'order_cancelled'}>
+					<div class="notif-top">
+						<strong>{n.title || 'Notice'}</strong>
+						<time datetime={n.createdAt}>{fmtDate(n.createdAt)}</time>
 					</div>
-					<div style="font-size: 12px; color: #3b322e; line-height: 1.35;">{n.message}</div>
+					<div>{n.message}</div>
 				</div>
 			{:else}
-				Nothing yet. Ship reviews, paw grants, and order updates will show up here.
+				<p class="quiet">nothing yet. reviews, paws and order updates land here.</p>
 			{/each}
 		</div>
-	</div>
-
-	<img src="/images/rex-studious.png" class="home-rex-mascot" alt="Rex mascot" />
+	</section>
 
 	<div class="right-stack">
-		<div class="info-card">
-			<div class="info-card-header">
-				<img src="/images/dash-icons/cloud-bubble-icon.png" class="info-card-icon" alt="" />
-				<span>Need any help?</span>
+		<section class="info-card" aria-labelledby="help-title">
+			<div class="info-card-header"><h2 class="card-title" id="help-title">Need any help?</h2></div>
+			<p class="info-card-body">
+				Ask in <a href={HELP} target="_blank" rel="noopener">#tailon-help</a> on Slack. no question is
+				too small, promise.
+			</p>
+			<div>
+				<a href={HELP} target="_blank" rel="noopener" class="btn btn-secondary">Open Slack ↗</a>
 			</div>
-			<div class="info-card-body">
-				Ask away at <strong>
-					<a href={HELP} target="_blank" rel="noopener">#tailon-help</a>
-				</strong> on Slack! The costume isn't gonna fund itself.
-			</div>
-			<div style="margin-top: 4px;">
-				<a href={HELP} target="_blank" rel="noopener" class="btn btn-secondary">
-					Open Slack &rarr;
-				</a>
-			</div>
-		</div>
+		</section>
 
-		<div class="info-card">
-			<div class="info-card-header">
-				<img src="/images/dash-icons/newsletter-icon.png" class="info-card-icon" alt="" />
-				<span>Announcements</span>
-			</div>
-			<div class="info-card-body">
-				Welcome to Tailon! Build and ship animal-themed projects, track your hours, and claim custom
-				animal accessories.
-			</div>
-		</div>
+		<section class="info-card" aria-labelledby="news-title">
+			<div class="info-card-header"><h2 class="card-title" id="news-title">Announcements</h2></div>
+			<p class="info-card-body">
+				Welcome to Tailon! Make something with an animal in it, ship it, and trade your hours for
+				ears, tails and paws.
+			</p>
+		</section>
 	</div>
 </div>
 
 <style>
+	.card-title {
+		font: inherit;
+		margin: 0;
+	}
 	.notif-list {
 		max-height: 260px;
 		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 	.notif {
-		padding: 8px 10px;
-		background: #fffdf9;
-		border: 1.5px solid #211d1b;
-		border-radius: 12px;
-		margin-bottom: 6px;
+		padding: 8px 10px 8px 12px;
+		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border-radius: 10px;
+		font-size: 13px;
+		color: #3b322e;
+		line-height: 1.4;
 	}
 	.notif.unread {
-		background: #fff4ea;
-		border-color: #ff8c37;
+		border-color: #211d1b;
+		box-shadow: inset 4px 0 0 #ff8c37;
+	}
+	.notif-top {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 6px;
+		margin-bottom: 2px;
+		color: #211d1b;
+	}
+	.notif.bad .notif-top strong {
+		color: #a33;
+	}
+	.notif time {
+		font-size: 11.5px;
+		color: #6b5e55;
+		flex-shrink: 0;
 	}
 	.unread-count {
-		background: #ff8c37;
-		color: #fff;
-		border-radius: 999px;
-		font-size: 11px;
-		font-weight: 700;
-		min-width: 20px;
-		padding: 1px 6px;
-		text-align: center;
+		font-family: 'Fredoka', sans-serif;
+		font-size: 13px;
+		font-weight: 600;
+		color: #c25e10;
+	}
+	.quiet {
+		margin: 0;
+		color: #6b5e55;
+		font-style: italic;
 	}
 	.eligibility-note {
 		color: #a33;
 		font-weight: 600;
-		font-size: 0.85em;
+		font-size: 0.9em;
 		margin-top: 4px;
 	}
-
 	.eligibility-note a {
 		color: inherit;
 		text-decoration: underline;

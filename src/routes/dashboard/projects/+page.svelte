@@ -4,7 +4,7 @@
 	import Modal from '#lib/components/Modal.svelte';
 	import type { ProjectView } from '#lib/types.ts';
 	import { resolve } from '$app/paths';
-	import { textOr } from '#lib/forms.ts';
+	import { fmtHours, textOr } from '#lib/forms.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -12,9 +12,9 @@
 
 	const STATUS: Record<ProjectView['status'], { label: string; cls: string }> = {
 		draft: { label: 'Draft', cls: 'draft' },
-		submitted: { label: 'Pending Review', cls: 'submitted' },
+		submitted: { label: 'In review', cls: 'submitted' },
 		approved: { label: 'Approved', cls: 'approved' },
-		changes_requested: { label: 'Changes Requested', cls: 'changes_requested' },
+		changes_requested: { label: 'Changes requested', cls: 'changes_requested' },
 		rejected: { label: 'Rejected', cls: 'rejected' }
 	};
 
@@ -156,25 +156,19 @@
 
 <svelte:window {onpaste} />
 
-<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
-	<div
-		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
-	>
-		<div>
-			<h2 class="pane-heading">Your Projects</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Build and ship animal-themed creations. Log your hours with Hackatime and ship them to earn
-				paws.
-			</p>
+<div style="display: flex; flex-direction: column; gap: 14px; width: 100%;">
+	{#if data.projects.length}
+		<div class="pane-actions">
+			<button type="button" class="btn btn-primary" onclick={() => openProject(null)}>
+				New project
+			</button>
 		</div>
-		<button type="button" class="btn btn-primary" onclick={() => openProject(null)}>
-			+ New Project
-		</button>
-	</div>
+	{/if}
 
 	<div class="project-grid">
 		{#each data.projects as p (p.id)}
 			{@const st = STATUS[p.status]}
+			{@const editable = p.status === 'draft' || p.status === 'changes_requested'}
 			<article class="project-card">
 				<button
 					type="button"
@@ -186,38 +180,37 @@
 					{#if p.screenshotUrl}
 						<img src={p.screenshotUrl} alt="" loading="lazy" />
 					{:else}
-						<img src="/images/gallery-plus.png" alt="" />
+						<span class="shot-letter" aria-hidden="true">{(p.title || '?').trim().charAt(0)}</span>
 					{/if}
 				</button>
 				<div class="card-body">
 					<div class="card-head">
 						<h3 class="card-title">{p.title}</h3>
-						<span class="card-status {st.cls}">
-							{p.status === 'approved' ? `Approved · ${p.paws} paws` : st.label}
-						</span>
+						<span class="status-pill {st.cls}">{st.label}</span>
 					</div>
 					<p class="clamp" class:muted={!p.description}>
 						{p.description || 'No description yet.'}
 					</p>
 					<div class="card-meta">
-						<span>{p.hoursLogged.toFixed(1)}h logged</span>
+						<span>
+							{p.hoursLogged > 0 ? `${fmtHours(p.hoursLogged)} logged` : 'No time logged yet'}
+						</span>
+						{#if p.status === 'approved' && p.paws > 0}<span>{p.paws} paws earned</span>{/if}
 						{#each p.hackatimeProjects as tag (tag)}<span>{tag}</span>{/each}
 					</div>
 				</div>
 				{#if p.noteToMaker && p.status !== 'draft'}
-					<div class="feedback"><strong>Review feedback:</strong> {p.noteToMaker}</div>
+					<div class="feedback"><strong>From the reviewers:</strong> {p.noteToMaker}</div>
 				{/if}
-				<div
-					style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: auto; padding-top: 6px; border-top: 1px dashed #e2d2c3;"
-				>
-					<div style="display: flex; gap: 8px;">
+				<div class="card-foot">
+					<div style="display: flex; gap: 12px;">
 						{#if p.repoUrl}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link --><a
 								href={p.repoUrl}
 								target="_blank"
 								rel="noopener noreferrer"
 								class="link"
 							>
-								Repo
+								Code ↗
 							</a>{/if}
 						{#if p.demoUrl}<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external link --><a
 								href={p.demoUrl}
@@ -225,13 +218,10 @@
 								rel="noopener noreferrer"
 								class="link"
 							>
-								Live Demo
+								Demo ↗
 							</a>{/if}
 					</div>
 					<div style="display: flex; gap: 6px;">
-						<button type="button" class="btn btn-secondary small" onclick={() => openProject(p)}>
-							{p.status === 'draft' || p.status === 'changes_requested' ? 'Edit' : 'View Details'}
-						</button>
 						{#if p.status !== 'approved' && p.status !== 'submitted'}
 							<form
 								method="POST"
@@ -242,28 +232,30 @@
 								<input type="hidden" name="id" value={p.id} />
 								<button
 									type="submit"
-									class="btn btn-secondary small"
-									style="color: #a33;"
+									class="btn btn-secondary btn-small danger"
 									aria-label="Delete {p.title}"
-									title="Delete project"
 								>
-									✕
+									Delete
 								</button>
 							</form>
 						{/if}
+						<button
+							type="button"
+							class="btn btn-secondary btn-small"
+							onclick={() => openProject(p)}
+						>
+							{editable ? 'Edit' : 'View'}
+						</button>
 					</div>
 				</div>
 			</article>
 		{:else}
-			<div class="empty">
-				<p style="font-size: 16px; font-weight: 700; color: #211d1b; margin: 0 0 6px;">
-					No projects yet!
-				</p>
-				<p style="font-size: 13px; color: #7a6e66; margin: 0 0 14px;">
-					Start by drafting your animal hack, bot, or costume electronics project.
-				</p>
+			<div class="empty-state">
+				<img src="/images/rex-studious.png" alt="" />
+				<h3>no projects yet</h3>
+				<p>Start one now and add the details as you go. Nothing is sent in until you ship it.</p>
 				<button type="button" class="btn btn-primary" onclick={() => openProject(null)}>
-					+ Create Your First Project
+					Start a project
 				</button>
 			</div>
 		{/each}
@@ -273,7 +265,7 @@
 <Modal
 	{open}
 	onclose={() => (open = false)}
-	title={editing ? (readOnly ? editing.title : 'Edit Project') : 'Create Project'}
+	title={editing ? (readOnly ? editing.title : 'Edit project') : 'New project'}
 	maxWidth="540px"
 >
 	<form
@@ -298,77 +290,93 @@
 			disabled={readOnly || busy}
 			style="border: none; padding: 0; margin: 0; display: contents;"
 		>
-			<div class="form-group" style="margin-bottom: 2px;">
+			{#if readOnly && editing}
+				<p class="readonly-note">
+					{editing.status === 'submitted'
+						? "This project is in review, so it can't be changed right now."
+						: editing.status === 'approved'
+							? 'This project was approved, so it stays as it was shipped.'
+							: "This project was rejected, so it can't be changed."}
+				</p>
+			{/if}
+			<div class="form-group">
 				<span class="label">Screenshot</span>
-				<div
-					class="screenshot-dropzone"
-					class:field-bad={badField === 'shot'}
-					class:dragover={dragging}
-					class:drop-empty={!screenshotUrl}
-					role="button"
-					tabindex="0"
-					aria-label="Upload a screenshot"
-					onclick={() => fileInput?.click()}
-					onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput?.click()}
-					ondragenter={(e) => {
-						e.preventDefault();
-						dragging = true;
-					}}
-					ondragover={(e) => {
-						e.preventDefault();
-						dragging = true;
-					}}
-					ondragleave={() => (dragging = false)}
-					ondrop={(e) => {
-						e.preventDefault();
-						dragging = false;
-						void upload(e.dataTransfer?.files[0]);
-					}}
-				>
-					<input
-						bind:this={fileInput}
-						type="file"
-						accept="image/png,image/jpeg,image/gif,image/webp"
-						hidden
-						onchange={(e) => void upload(e.currentTarget.files?.[0])}
-					/>
+				{#if readOnly}
 					{#if screenshotUrl}
-						<div style="position: relative; width: 100%; text-align: center;">
-							<img class="preview" src={screenshotUrl} alt="Screenshot preview" />
-							{#if !readOnly}
-								<button
-									type="button"
-									class="btn btn-secondary remove"
-									onclick={(e) => {
-										e.stopPropagation();
-										screenshotUrl = '';
-									}}
-								>
-									Remove
-								</button>
-							{/if}
-						</div>
+						<img class="readonly-shot" src={screenshotUrl} alt="Screenshot of {editing?.title}" />
 					{:else}
-						<div
-							style="display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;"
-						>
-							<img class="drop-icon" src="/images/gallery-plus.png" alt="" />
-							<div
-								style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: #211d1b;"
-							>
-								{uploading ? 'Uploading…' : 'Upload screenshot'}
-							</div>
-							<div style="font-size: 11.5px; color: #5c4632;">
-								Click to browse, drag &amp; drop, or paste (Ctrl+V). PNG, JPG, GIF or WebP, up to 5
-								MB.
-							</div>
-						</div>
+						<p class="hint">No screenshot.</p>
 					{/if}
-				</div>
+				{:else}
+					<div
+						class="screenshot-dropzone"
+						class:field-bad={badField === 'shot'}
+						class:dragover={dragging}
+						class:drop-empty={!screenshotUrl}
+						role="button"
+						tabindex="0"
+						aria-label="Upload a screenshot"
+						onclick={() => fileInput?.click()}
+						onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput?.click()}
+						ondragenter={(e) => {
+							e.preventDefault();
+							dragging = true;
+						}}
+						ondragover={(e) => {
+							e.preventDefault();
+							dragging = true;
+						}}
+						ondragleave={() => (dragging = false)}
+						ondrop={(e) => {
+							e.preventDefault();
+							dragging = false;
+							void upload(e.dataTransfer?.files[0]);
+						}}
+					>
+						<input
+							bind:this={fileInput}
+							type="file"
+							accept="image/png,image/jpeg,image/gif,image/webp"
+							hidden
+							onchange={(e) => void upload(e.currentTarget.files?.[0])}
+						/>
+						{#if screenshotUrl}
+							<div style="position: relative; width: 100%; text-align: center;">
+								<img class="preview" src={screenshotUrl} alt="Screenshot preview" />
+								{#if !readOnly}
+									<button
+										type="button"
+										class="btn btn-secondary remove"
+										onclick={(e) => {
+											e.stopPropagation();
+											screenshotUrl = '';
+										}}
+									>
+										Remove
+									</button>
+								{/if}
+							</div>
+						{:else}
+							<div
+								style="display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;"
+							>
+								<img class="drop-icon" src="/images/gallery-plus.png" alt="" />
+								<div
+									style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: #211d1b;"
+								>
+									{uploading ? 'Uploading…' : 'Add a screenshot'}
+								</div>
+								<div style="font-size: 11.5px; color: #5c4632;">
+									Click, drop a file here, or paste one. PNG, JPG, GIF or WebP, up to 5 MB.
+								</div>
+							</div>
+						{/if}
+					</div>
+				{/if}
 			</div>
 
 			<div class="form-group">
-				<label for="p-title">Project Title <span style="color: #e53e3e;">*</span></label>
+				<label for="p-title">Title <span class="req">*</span></label>
 				<input
 					id="p-title"
 					aria-invalid={badField === 'title' || undefined}
@@ -395,7 +403,7 @@
 			</div>
 			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
 				<div class="form-group">
-					<label for="p-repo">GitHub Repo URL</label>
+					<label for="p-repo">Code link</label>
 					<input
 						id="p-repo"
 						aria-invalid={badField === 'repo' || undefined}
@@ -407,7 +415,7 @@
 					/>
 				</div>
 				<div class="form-group">
-					<label for="p-demo">Live Demo / Video URL</label>
+					<label for="p-demo">Demo or video link</label>
 					<input
 						id="p-demo"
 						aria-invalid={badField === 'demo' || undefined}
@@ -420,85 +428,69 @@
 				</div>
 			</div>
 
-			<div class="form-group" style="margin-top: 12px;">
+			<div class="form-group">
 				<div class="tags-head">
-					<span class="label" style="margin: 0;">Hackatime Projects</span>
-					<span class="hours-total" class:has-time={selectedHours > 0}>
-						{selectedHours.toFixed(1)}h tracked
-					</span>
+					<span class="label">Hackatime projects</span>
+					{#if viewer.hackatime.connected || selectedTags.length}
+						<span class="hours-total">{fmtHours(selectedHours)} tracked</span>
+					{/if}
 				</div>
-				{#if !viewer.hackatime.connected}
+				{#if !viewer.hackatime.connected && !tagOptions.length}
 					<div class="connect-box">
-						<div style="font-size: 12px; color: #5c4432; line-height: 1.4; margin-bottom: 6px;">
-							Connect Hackatime to pull in the time you've tracked on this project.
-						</div>
-						<a
-							href={resolve('/auth/hackatime')}
-							class="btn btn-orange"
-							style="font-size: 11.5px; padding: 4px 10px;"
-						>
-							Connect Hackatime &rarr;
-						</a>
+						<span>Connect Hackatime to pick which tracked projects count toward this one.</span>
+						{#if !readOnly}
+							<a href={resolve('/auth/hackatime')} class="btn btn-primary btn-small">
+								Connect Hackatime
+							</a>
+						{/if}
 					</div>
+				{:else}
+					<div class="tag-list" class:field-bad={badField === 'tags'}>
+						{#each tagOptions as option (option.name)}
+							<label class="tag-row">
+								<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+									<input
+										type="checkbox"
+										checked={selectedTags.some(
+											(t) => t.toLowerCase() === option.name.toLowerCase()
+										)}
+										onchange={(e) => toggleTag(option.name, e.currentTarget.checked)}
+									/>
+									<span class="tag-name">{option.name}</span>
+								</span>
+								<span class="tag-hours">{fmtHours(option.hours)}</span>
+							</label>
+						{:else}
+							<div class="hint" style="padding: 6px; text-align: center;">
+								No tracked time since {data.event.startDate} yet.
+							</div>
+						{/each}
+					</div>
+					<p class="hint">Only time tracked since {data.event.startDate} counts.</p>
 				{/if}
-				<div class="tag-list" class:field-bad={badField === 'tags'}>
-					{#each tagOptions as option (option.name)}
-						<label class="tag-row">
-							<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-								<input
-									type="checkbox"
-									checked={selectedTags.some((t) => t.toLowerCase() === option.name.toLowerCase())}
-									onchange={(e) => toggleTag(option.name, e.currentTarget.checked)}
-								/>
-								<span class="tag-name">{option.name}</span>
-							</span>
-							<span
-								style="font-weight: 700; font-size: 12.5px; color: #3c824c; white-space: nowrap;"
-							>
-								{option.hours.toFixed(1)}h
-							</span>
-						</label>
-					{:else}
-						<div style="font-size: 12px; color: #7a6e66; padding: 6px; text-align: center;">
-							{viewer.hackatime.connected
-								? `No tracked time since ${data.event.startDate} yet.`
-								: 'Connect Hackatime to see your projects.'}
-						</div>
-					{/each}
-				</div>
-				<div style="font-size: 11px; color: #887a70; margin-top: 4px;">
-					Only time tracked since {data.event.startDate} counts.
-				</div>
 			</div>
 
-			<div class="form-group" style="margin-top: 8px;">
-				<label for="p-ai">AI usage declaration</label>
+			<div class="form-group">
+				<label for="p-ai">How did you use AI?</label>
 				<textarea
 					id="p-ai"
 					name="aiDeclaration"
 					class="form-control"
 					rows="2"
 					maxlength="5000"
-					placeholder="How did you use AI? Write &quot;None&quot; if you didn't."
+					placeholder="Write &quot;none&quot; if you didn't."
 					>{editing?.aiDeclaration ?? ''}</textarea
 				>
-				<label
-					style="display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 12.5px; font-weight: 400; cursor: pointer;"
-				>
-					<input
-						type="checkbox"
-						name="isPriorProject"
-						bind:checked={isPrior}
-						style="accent-color: #ff8c37; width: 17px; height: 17px; margin-top: 2px;"
-					/>
+				<label class="check-row">
+					<input type="checkbox" name="isPriorProject" bind:checked={isPrior} />
 					<span>
 						This project was started before the event, or was <strong>previously shipped</strong> to a
 						Hack Club event.
 					</span>
 				</label>
 				{#if isPrior}
-					<div class="form-group" style="margin-top: 10px;">
-						<label for="p-update">What did you add? <span style="color: #e53e3e;">*</span></label>
+					<div class="form-group" style="margin-top: 8px;">
+						<label for="p-update">What did you add? <span class="req">*</span></label>
 						<textarea
 							id="p-update"
 							aria-invalid={badField === 'update' || undefined}
@@ -514,7 +506,7 @@
 				{/if}
 			</div>
 
-			<div class="form-group" style="margin-top: 8px;">
+			<div class="form-group">
 				<label for="p-note">
 					Notes for reviewers <span style="font-weight: 400; color: #887a70;">(optional)</span>
 				</label>
@@ -524,7 +516,7 @@
 					class="form-control"
 					rows="2"
 					maxlength="2000"
-					placeholder="Anything reviewers should know: test logins, how to run it, what to try first."
+					placeholder="Test logins, how to run it, what to try first"
 					>{editing?.reviewerNote ?? ''}</textarea
 				>
 			</div>
@@ -556,13 +548,12 @@
 			>
 				<input type="hidden" name="id" value={editing.id} />
 				<button
-					class="btn btn-orange"
+					class="btn btn-primary"
 					type="submit"
 					disabled={busy || !data.event.submissionsOpen || Boolean(viewer.eligibilityProblem)}
-					style="font-weight: 700;"
 					title={viewer.eligibilityProblem ?? undefined}
 				>
-					Ship Project &rarr;
+					Ship it
 				</button>
 			</form>
 		{:else}
@@ -574,12 +565,12 @@
 			</button>
 			{#if !readOnly}
 				<button
-					class="btn btn-primary"
+					class="btn {canShip ? 'btn-secondary' : 'btn-primary'}"
 					type="submit"
 					form="project-form"
 					disabled={busy || uploading}
 				>
-					{editing ? 'Save Project' : 'Create'}
+					{editing ? 'Save' : 'Create project'}
 				</button>
 			{/if}
 		</div>
@@ -587,20 +578,21 @@
 </Modal>
 
 <style>
+	#project-form {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
 	.shot {
 		width: 100%;
-		height: 130px;
+		aspect-ratio: 16 / 9;
 		border-radius: 10px;
 		overflow: hidden;
-		border: 1.5px solid #211d1b;
+		border: 2px solid #211d1b;
 		background: #fff8f0;
-		margin-bottom: 4px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: #7a6e66;
-		font-size: 12px;
-		font-weight: 600;
 		cursor: pointer;
 		padding: 0;
 	}
@@ -612,67 +604,38 @@
 	.shot-empty {
 		background: #d9b895;
 	}
-	.shot-empty img {
-		width: 46px;
-		height: 46px;
-		object-fit: contain;
-		opacity: 0.75;
+	.shot-letter {
+		font-family: 'main', cursive, sans-serif;
+		font-size: 64px;
+		line-height: 1;
+		color: #211d1b;
+		text-transform: uppercase;
 	}
 	.card-body {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		padding: 4px 2px 0;
 	}
 	.card-head {
 		display: flex;
 		justify-content: space-between;
-		align-items: baseline;
+		align-items: center;
 		gap: 12px;
 	}
 	.card-title {
-		font-family: 'Fredoka', sans-serif;
-		font-weight: 700;
-		font-size: 20px;
+		font-family: 'main', cursive, sans-serif;
+		font-weight: normal;
+		letter-spacing: 0.5px;
+		font-size: 21px;
 		line-height: 1.2;
 		color: #211d1b;
 		margin: 0;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
-	.card-status {
-		flex-shrink: 0;
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-family: 'Fredoka', sans-serif;
-		font-size: 13px;
-		font-weight: 600;
-		color: #8a7d72;
-		white-space: nowrap;
-	}
-	.card-status::before {
-		content: '';
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: currentColor;
-	}
-	.card-status.submitted {
-		color: #a06a00;
-	}
-	.card-status.approved {
-		color: #2f7a3e;
-	}
-	.card-status.changes_requested {
-		color: #5b3f8c;
-	}
-	.card-status.rejected {
-		color: #a3343c;
-	}
 	.clamp {
 		font-size: 13.5px;
-		color: #5e534b;
+		color: #4f4742;
 		margin: 0;
 		line-height: 1.5;
 		display: -webkit-box;
@@ -682,7 +645,7 @@
 		overflow: hidden;
 	}
 	.clamp.muted {
-		color: #a39488;
+		color: #8a7d72;
 		font-style: italic;
 	}
 	.card-meta {
@@ -690,72 +653,112 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px 0;
-		margin-top: 4px;
-		font-size: 12.5px;
-		font-weight: 500;
-		color: #8a7d72;
+		font-size: 13px;
+		font-weight: 600;
+		color: #6b5e55;
 	}
 	.card-meta span + span::before {
 		content: '·';
 		margin: 0 8px;
-		color: #c4b4a6;
+	}
+	.card-foot {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 6px;
+		margin-top: auto;
+		padding-top: 8px;
+		border-top: 2px solid rgba(33, 29, 27, 0.08);
 	}
 	.feedback {
-		font-size: 11.5px;
-		background: #fff5e6;
-		border-left: 3px solid #ff8c37;
-		padding: 6px 8px;
-		border-radius: 4px;
-		color: #8c4500;
+		font-size: 13px;
+		line-height: 1.4;
+		border: 2px solid #211d1b;
+		box-shadow: inset 4px 0 0 #ff8c37;
+		padding: 8px 10px 8px 14px;
+		border-radius: 10px;
+		color: #211d1b;
 	}
 	.link {
-		font-size: 12px;
+		font-size: 13px;
+		font-weight: 600;
 		color: #211d1b;
 		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
-	.small {
-		font-size: 11.5px;
-		padding: 4px 8px;
+	.danger {
+		color: #a33;
+		border-color: #a33;
 	}
-	.empty {
-		text-align: center;
-		color: #888;
-		padding: 36px 16px;
-		grid-column: 1 / -1;
-		background: #fffaf2;
-		border: 2px dashed #cca98b;
-		border-radius: 16px;
+	.danger:hover {
+		background: #a33;
+		color: #fff8f0;
 	}
 	.label {
-		font-weight: 700;
-		font-size: 13.5px;
+		font-weight: 600;
+		font-size: 13px;
 		color: #211d1b;
-		margin-bottom: 6px;
-		display: block;
+	}
+	.hint {
+		font-size: 12.5px;
+		color: #6b5e55;
+		margin: 0;
+	}
+	.readonly-note {
+		margin: 0;
+		font-size: 13px;
+		line-height: 1.4;
+		border: 2px solid #211d1b;
+		border-radius: 10px;
+		padding: 8px 12px;
+		background: #f7f0e7;
+	}
+	.readonly-shot {
+		width: 100%;
+		max-height: 220px;
+		object-fit: contain;
+		border: 2px solid #211d1b;
+		border-radius: 10px;
+		background: #fff8f0;
+	}
+	.req {
+		color: #a33;
+	}
+	#project-form fieldset:disabled .req {
+		display: none;
+	}
+	#project-form fieldset:disabled .form-control::placeholder {
+		color: transparent;
+	}
+	#project-form fieldset:disabled .form-control {
+		background: #f7f0e7;
+		border-color: #e3d5c6;
+		color: #4f4742;
+		resize: none;
 	}
 	.tags-head {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 12px;
-		margin-bottom: 8px;
 	}
 	.hours-total {
-		font-family: 'Fredoka', sans-serif;
 		font-size: 13px;
 		font-weight: 600;
-		color: #8a7d73;
+		color: #4f4742;
 		font-variant-numeric: tabular-nums;
 	}
-	.hours-total.has-time {
-		color: #2f6b3d;
-	}
 	.connect-box {
-		background: #fff4ea;
-		border: 2px dashed #e89a58;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		font-size: 13px;
+		line-height: 1.4;
+		color: #4f4742;
+		border: 2px solid #211d1b;
 		border-radius: 12px;
 		padding: 10px 12px;
-		margin-bottom: 8px;
 	}
 	.tag-list {
 		background: #fffdf9;
@@ -780,10 +783,12 @@
 		cursor: pointer;
 		user-select: none;
 	}
-	.tag-row input {
-		accent-color: #ff8c37;
+	.tag-row input,
+	.check-row input {
+		accent-color: #211d1b;
 		width: 16px;
 		height: 16px;
+		flex-shrink: 0;
 	}
 	.tag-name {
 		font-weight: 600;
@@ -792,6 +797,24 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.tag-hours {
+		font-weight: 600;
+		font-size: 13px;
+		white-space: nowrap;
+	}
+	.check-row {
+		display: flex;
+		align-items: flex-start;
+		gap: 8px;
+		margin-top: 10px;
+		font-size: 13px;
+		font-weight: 400 !important;
+		line-height: 1.4;
+		cursor: pointer;
+	}
+	.check-row input {
+		margin-top: 2px;
 	}
 	.remove {
 		position: absolute;
@@ -809,11 +832,11 @@
 		font-size: 13px;
 		font-weight: 600;
 		line-height: 1.4;
-		color: #1e592f;
+		color: #211d1b;
 		scroll-margin-bottom: 12px;
 	}
 	.form-message.bad {
-		color: #c0392b;
+		color: #a33;
 	}
 	.form-message svg {
 		flex: none;
@@ -823,11 +846,7 @@
 	}
 	[aria-invalid='true'],
 	.field-bad {
-		border-color: #c0392b !important;
-		box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.12);
-	}
-	.tag-list.field-bad {
-		border: 1px solid #c0392b;
-		border-radius: 10px;
+		border-color: #a33 !important;
+		box-shadow: 0 0 0 3px rgba(170, 51, 51, 0.14);
 	}
 </style>

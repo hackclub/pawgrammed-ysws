@@ -22,7 +22,7 @@
 		},
 		{ href: resolve('/dashboard/explore'), label: 'Explore', heading: 'Explore', icon: 'explore' },
 		{ href: resolve('/dashboard/shop'), label: 'Shop', heading: 'Shop', icon: 'shop' },
-		{ href: resolve('/dashboard/orders'), label: 'Orders', heading: 'Your Orders', icon: 'orders' }
+		{ href: resolve('/dashboard/orders'), label: 'Orders', heading: 'Orders', icon: 'orders' }
 	];
 	const adminNav: NavItem[] = [
 		{
@@ -47,7 +47,7 @@
 			href: resolve('/dashboard/admin/shop'),
 			label: 'Shop items',
 			heading: 'Shop Items',
-			icon: 'shop'
+			icon: 'shop-items'
 		},
 		{
 			href: resolve('/dashboard/admin/fulfilment'),
@@ -125,14 +125,9 @@
 			return { label: 'Not eligible (over 18)', tone: 'bad' };
 		if (viewer.yswsEligible) return { label: 'Verified', tone: 'good' };
 		if (viewer.verificationStatus === 'pending')
-			return { label: 'Verification Pending', tone: 'wait' };
-		return { label: 'Needs Verification', tone: 'bad' };
+			return { label: 'Verification pending', tone: 'wait' };
+		return { label: 'Needs verification', tone: 'bad' };
 	});
-	const tones = {
-		good: { bg: '#eaf8ee', fg: '#1e592f' },
-		wait: { bg: '#fff4ea', fg: '#8c5200' },
-		bad: { bg: '#fff0f0', fg: '#a33' }
-	} as const;
 </script>
 
 <svelte:head>
@@ -154,19 +149,23 @@
 	{:else if name === 'people'}
 		<img src="/images/dash-icons/people-icon.png" class="nav-icon" alt="" />
 	{:else if name === 'orders'}
-		<svg
-			class="nav-icon"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			stroke-width="2"
-			stroke-linecap="round"
-			stroke-linejoin="round"
-			aria-hidden="true"
-		>
-			<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" /><path d="M3 6h18" /><path
-				d="M16 10a4 4 0 0 1-8 0"
+		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+			<path
+				d="M8 8V6.5a4 4 0 0 1 8 0V8"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2.2"
+				stroke-linecap="round"
 			/>
+			<path d="M4.6 8h14.8l-1 12.2A2 2 0 0 1 16.4 22H7.6a2 2 0 0 1-2-1.8Z" fill="currentColor" />
+		</svg>
+	{:else if name === 'shop-items'}
+		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+			<path
+				d="M2.5 4.3v6.2c0 .5.2 1 .6 1.4l8.9 8.9a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8L12.1 3a2 2 0 0 0-1.4-.6H4.4a1.9 1.9 0 0 0-1.9 1.9Z"
+				fill="currentColor"
+			/>
+			<circle cx="7.5" cy="7.5" r="1.8" fill="var(--nav-icon-cutout, #fff8f0)" />
 		</svg>
 	{:else if name === 'submissions'}
 		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -329,6 +328,9 @@
 				/>
 				<span class="dash-heading-card-label">{heading}</span>
 			</div>
+			{#if path === '/dashboard'}
+				<img src="/images/rex-studious.png" class="home-fox" alt="" aria-hidden="true" />
+			{/if}
 		{/if}
 
 		<main class="dashboard-card">
@@ -360,114 +362,53 @@
 	</div>
 {/if}
 
-<Modal open={settingsOpen} onclose={closeSettings} title="Account & Settings">
-	<div
-		style="display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 2px dashed #cca98b;"
-	>
-		<img
-			src={viewer.avatarUrl}
-			style="width: 52px; height: 52px; border-radius: 50%; border: 2px solid #211d1b; object-fit: cover; background: #fff8f0; padding: 2px;"
-			alt=""
-		/>
+<Modal open={settingsOpen} onclose={closeSettings} title="Your account">
+	<div class="acct-head">
+		<img src={viewer.avatarUrl} class="acct-avatar" alt="" />
 		<div style="flex: 1; min-width: 0;">
-			<div style="font-weight: 700; font-size: 15px; color: #211d1b;">{viewer.name}</div>
-			<div
-				style="font-size: 12px; color: #666; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
-			>
-				{viewer.email}
-			</div>
-			<div style="display: flex; gap: 6px; align-items: center; margin-top: 4px; flex-wrap: wrap;">
-				<span class="role-badge" class:admin={viewer.isAdmin} class:maker={!viewer.isAdmin}>
-					{viewer.isAdmin ? 'Admin' : 'Maker'}
-				</span>
+			<div class="acct-name">{viewer.name}</div>
+			<div class="acct-email">{viewer.email}</div>
+			<div class="acct-chips">
+				{#if viewer.isAdmin}<span class="tag-chip">Admin</span>{/if}
 				{#if viewer.slackHandle}
-					<span
-						style="font-size: 11px; background: #f0e6dc; padding: 2px 8px; border-radius: 8px; color: #5a4e46; font-weight: 600;"
-					>
-						@{viewer.slackHandle.replace(/^@/, '')}
-					</span>
+					<span class="tag-chip">@{viewer.slackHandle.replace(/^@/, '')}</span>
 				{/if}
-				<span
-					style="font-size: 11px; padding: 2px 8px; border-radius: 8px; font-weight: 600;"
-					style:background={tones[verification.tone as keyof typeof tones].bg}
-					style:color={tones[verification.tone as keyof typeof tones].fg}
-				>
-					{verification.label}
-				</span>
+				<span class="tag-chip" class:bad={verification.tone === 'bad'}>{verification.label}</span>
 			</div>
 		</div>
 	</div>
 
 	{#if viewer.eligibilityProblem}
-		<div class="notice-banner notice-bad" style="margin-top: 10px;">
-			{viewer.eligibilityProblem}
-		</div>
+		<div class="notice-banner notice-bad">{viewer.eligibilityProblem}</div>
 	{/if}
 
 	<div class="form-group">
-		<label for="inputEmail">Email</label>
-		<input
-			type="email"
-			id="inputEmail"
-			class="form-control"
-			readonly
-			tabindex="-1"
-			value={viewer.email}
-			style="background: #f7f0e7; border-color: #d8c6b5; color: #5a4e46; cursor: not-allowed;"
-		/>
-		<div style="font-size: 11.5px; color: #7a6e66; line-height: 1.4; margin-top: 3px;">
-			This comes from your Hack Club account. Change it there and it changes here.
-			<a
-				href="https://auth.hackclub.com/"
-				target="_blank"
-				rel="noopener"
-				style="color: #ec3750; font-weight: 700; text-decoration: underline;"
-			>
-				open Hack Club account
-			</a>
-		</div>
+		<span class="form-label">Email</span>
+		<div class="acct-readonly">{viewer.email}</div>
 	</div>
 
 	<div class="form-group">
 		<span class="form-label">Shipping address</span>
-		<div
-			style="white-space: pre-line; background: #f7f0e7; border: 2px solid #d8c6b5; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: #5a4e46; line-height: 1.4;"
-		>
+		<div class="acct-readonly" style="white-space: pre-line;">
 			{viewer.shippingAddress || 'No address on your Hack Club account yet.'}
-		</div>
-		<div style="font-size: 11.5px; color: #7a6e66; line-height: 1.4; margin-top: 3px;">
-			This comes from your Hack Club account, and prizes ship here. To use a different address,
-			update it in Hack Club Auth, then log in to Tailon again.
-			<a
-				href="https://auth.hackclub.com/"
-				target="_blank"
-				rel="noopener"
-				style="color: #ec3750; font-weight: 700; text-decoration: underline;"
-			>
-				open Hack Club account
-			</a>
 		</div>
 	</div>
 
+	<p class="acct-help">
+		Your email and address come from Hack Club Auth, and prizes ship to that address. To change
+		either, update it at
+		<a href="https://auth.hackclub.com/" target="_blank" rel="noopener">auth.hackclub.com</a>, then
+		log in here again.
+	</p>
+
 	<div class="form-group">
 		<span class="form-label">Hackatime</span>
-		{#if viewer.hackatime.connected}
-			<div
-				style="display: flex; background: #fff8f0; border: 2px solid #211d1b; border-radius: 16px; padding: 12px 14px; align-items: center; justify-content: space-between; gap: 8px;"
-			>
-				<div style="display: flex; align-items: center; gap: 10px;">
-					<span
-						style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; background: #2f8546; color: white; border-radius: 50%; font-size: 13px; font-weight: 700; flex-shrink: 0;"
-					>
-						&#10003;
-					</span>
-					<div>
-						<div style="font-weight: 700; font-size: 13px; color: #211d1b;">
-							Hackatime connected
-						</div>
-						<div style="font-size: 11.5px; color: #6a5e56;">
-							{viewer.hackatime.hours}h tracked since {data.event.startDate}
-						</div>
+		<div class="acct-box">
+			{#if viewer.hackatime.connected}
+				<div>
+					<div style="font-weight: 600;">Connected</div>
+					<div class="acct-email">
+						{Math.round(viewer.hackatime.hours)}h tracked since {data.event.startDate}
 					</div>
 				</div>
 				<form
@@ -477,33 +418,13 @@
 						await invalidateAll();
 					}}
 				>
-					<button
-						class="btn btn-secondary"
-						type="submit"
-						style="font-size: 11.5px; padding: 4px 10px; color: #a33;"
-					>
-						Disconnect
-					</button>
+					<button class="btn btn-secondary btn-small" type="submit">Disconnect</button>
 				</form>
-			</div>
-		{:else}
-			<div
-				style="background: #fffaf2; border: 2px dashed #cca98b; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px;"
-			>
-				<div style="font-size: 13px; color: #4f4742; line-height: 1.35;">
-					Connect Hackatime so Tailon can count your coding hours.
-				</div>
-				<div>
-					<a
-						href={resolve('/auth/hackatime')}
-						class="btn btn-orange"
-						style="font-size: 12px; padding: 6px 14px;"
-					>
-						Connect Hackatime &rarr;
-					</a>
-				</div>
-			</div>
-		{/if}
+			{:else}
+				<div class="acct-email">Not connected yet, so we can't count your hours.</div>
+				<a href={resolve('/auth/hackatime')} class="btn btn-primary btn-small">Connect Hackatime</a>
+			{/if}
+		</div>
 	</div>
 
 	{#snippet footer()}
@@ -542,7 +463,69 @@
 	}
 	.form-label {
 		display: block;
-		font-weight: 700;
-		margin-bottom: 6px;
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.acct-head {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding-bottom: 12px;
+		border-bottom: 2px solid rgba(33, 29, 27, 0.1);
+	}
+	.acct-avatar {
+		width: 52px;
+		height: 52px;
+		border-radius: 50%;
+		border: 2px solid #211d1b;
+		object-fit: cover;
+		background: #fff8f0;
+		padding: 2px;
+	}
+	.acct-name {
+		font-weight: 600;
+		font-size: 16px;
+	}
+	.acct-email {
+		font-size: 12.5px;
+		color: #6b5e55;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.acct-chips {
+		display: flex;
+		gap: 6px;
+		margin-top: 6px;
+		flex-wrap: wrap;
+	}
+	.acct-readonly {
+		background: #f7f0e7;
+		border: 2px solid #e3d5c6;
+		border-radius: 10px;
+		padding: 8px 12px;
+		font-size: 13px;
+		color: #4f4742;
+		line-height: 1.4;
+	}
+	.acct-help {
+		margin: -4px 0 0;
+		font-size: 12.5px;
+		color: #6b5e55;
+		line-height: 1.45;
+	}
+	.acct-help a {
+		color: #211d1b;
+		font-weight: 600;
+		text-decoration: underline;
+	}
+	.acct-box {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		border: 2px solid #211d1b;
+		border-radius: 12px;
+		padding: 10px 12px;
+		font-size: 13px;
 	}
 </style>

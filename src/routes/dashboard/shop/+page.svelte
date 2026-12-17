@@ -83,17 +83,10 @@
 </script>
 
 <section style="width: 100%;">
-	<div class="shop-header-row">
-		<div>
-			<h2 class="shop-header-title">The Rewards Shop</h2>
-			<p class="shop-header-subtitle">
-				You made stuff, now get the goods. The costume is NOT gonna fund itself.
-			</p>
-		</div>
-		<div class="shop-balance-pill">
-			<img src="/images/paw-print-icon.png" class="shop-balance-icon" alt="" />
-			<span>Balance: <strong>{paws}</strong> paws</span>
-		</div>
+	<div class="pane-actions" style="margin-bottom: 14px;">
+		<p class="grow">
+			You have <strong>{paws} paws</strong> to spend. Every approved hour of code earns more.
+		</p>
 	</div>
 
 	{#if viewer.eligibilityProblem}
@@ -106,9 +99,7 @@
 		<div class="banner good" role="status">
 			<span>{notice}</span>
 			<span style="display: flex; gap: 8px; align-items: center;">
-				<a href={resolve('/dashboard/orders')} class="btn btn-secondary small">
-					View Orders &rarr;
-				</a>
+				<a href={resolve('/dashboard/orders')} class="btn btn-secondary small">See your orders</a>
 				<button type="button" class="dismiss" aria-label="Dismiss" onclick={() => (notice = null)}>
 					&times;
 				</button>
@@ -148,13 +139,14 @@
 				</span>
 			</button>
 		{:else}
-			<div class="empty">
-				<p style="font-size: 16px; font-weight: 700; color: #211d1b; margin: 0 0 6px;">
-					The shop is being stocked!
+			<div class="empty-state">
+				<img src="/images/prizes-thingy.png" alt="" style="width: clamp(180px, 20cqw, 280px);" />
+				<h3>shelves are still empty</h3>
+				<p>
+					Prizes go up here soon. Your paws never expire, so keep shipping and come back with a full
+					pocket.
 				</p>
-				<p style="font-size: 13px; color: #7a6e66; margin: 0;">
-					Check back soon for prizes you can claim with your paws.
-				</p>
+				<a href={resolve('/dashboard/projects')} class="btn btn-primary">Your projects</a>
 			</div>
 		{/each}
 	</div>
@@ -349,14 +341,14 @@
 								disabled={!canOrder}
 							>
 								{#if busy}
-									Submitting order...
+									Placing order…
 								{:else}
 									<span>
 										Place Order (<img
 											src="/images/paw-print-icon.png"
 											class="paw-icon"
 											alt=""
-										/>{total}) &rarr;
+										/>{total})
 									</span>
 								{/if}
 							</button>
@@ -388,15 +380,6 @@
 	.shop-card-cost {
 		display: block;
 	}
-	.empty {
-		text-align: center;
-		color: #888;
-		padding: 36px 16px;
-		grid-column: 1 / -1;
-		background: #fffaf2;
-		border: 2px dashed #cca98b;
-		border-radius: 16px;
-	}
 	.banner {
 		display: flex;
 		justify-content: space-between;
@@ -411,13 +394,13 @@
 	.banner.bad {
 		display: block;
 		color: #a33;
-		background: #fff0f0;
-		border: 2px dashed #e0a0a0;
+		background: #fff8f0;
+		border: 2px solid #a33;
 	}
 	.banner.good {
-		color: #1e592f;
-		background: #eaf8ee;
-		border: 2px dashed #3c824c;
+		color: #211d1b;
+		background: #fff8f0;
+		border: 2px solid #211d1b;
 		font-weight: 600;
 	}
 	.dismiss {
@@ -434,15 +417,11 @@
 	}
 	.form-message {
 		margin-top: 8px;
-		font-size: 12.5px;
+		font-size: 13px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
-		border-radius: 10px;
-		padding: 8px 10px;
+		color: #211d1b;
 	}
 	.form-message.bad {
 		color: #a33;
-		background: #fff0f0;
 	}
 </style>

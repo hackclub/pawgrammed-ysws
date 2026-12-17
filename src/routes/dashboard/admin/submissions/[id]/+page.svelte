@@ -245,7 +245,7 @@
 							rel="external noopener noreferrer"
 							class="tlink"
 						>
-							Code &rarr;
+							Code ↗
 						</a>{:else}<span style="color: #a33;">No code link</span>{/if}
 					{#if p.demoUrl}<a
 							href={p.demoUrl}
@@ -253,7 +253,7 @@
 							rel="external noopener noreferrer"
 							class="tlink"
 						>
-							Playable &rarr;
+							Playable ↗
 						</a>{:else}<span style="color: #a33;">No playable link</span>{/if}
 				</div>
 			</section>
@@ -363,10 +363,9 @@
 				</div>
 				<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px;">
 					<span class="tone {verification.tone}">{verification.label}</span>
-					<span class="tone {m.yswsEligible ? 'good' : 'bad'}">
-						yswsEligible: {m.yswsEligible ? 'yes' : 'no'}
+					<span class="tone wait">
+						Hack Club Auth: {(m.verificationStatus ?? 'unknown').replaceAll('_', ' ')}
 					</span>
-					<span class="tone wait">HCA status: {m.verificationStatus ?? 'unknown'}</span>
 					{#if m.hackatimeFlagged}
 						<span class="tone bad">Hackatime flagged</span>
 					{:else if m.hackatimeNeedsReconnect}
@@ -621,7 +620,6 @@
 									type="submit"
 									name="decision"
 									value="approved"
-									style="background-color: #2f8546; color: white;"
 									disabled={busy || data.isOwnProject || p.status === 'draft'}
 								>
 									<svg

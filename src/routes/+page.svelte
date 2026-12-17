@@ -372,7 +372,7 @@
 						aria-label="Email address"
 						required
 					/>
-					<button type="submit" class="hero-start-btn">Start &rarr;</button>
+					<button type="submit" class="hero-start-btn">Start</button>
 				</form>
 			{/if}
 			<div class="hero-dashboard-wrap">
@@ -381,7 +381,7 @@
 					class="hero-start-btn hero-dashboard-btn"
 					data-sveltekit-reload
 				>
-					Dashboard &rarr;
+					Dashboard
 				</a>
 			</div>
 			<p class="hero-credits">
@@ -542,7 +542,7 @@
 					class="pathway-submit-btn"
 					data-sveltekit-reload
 				>
-					Submit Project &rarr;
+					Submit a project
 				</a>
 			</div>
 		</div>

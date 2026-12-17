@@ -67,7 +67,7 @@
 		</div>
 		<div style="display: flex; gap: 8px;">
 			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
-				↻ Refresh
+				Refresh
 			</button>
 			<button class="btn btn-primary" type="button" onclick={openAdjust}>+ Adjust Balance</button>
 		</div>

@@ -91,11 +91,11 @@
 				</button>
 			</form>
 			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
-				↻ Refresh
+				Refresh
 			</button>
 			<form method="POST" action="?/pushAll" use:enhance={run('pushAll')}>
 				<button class="btn btn-primary" type="submit" disabled={busy !== null || pending === 0}>
-					{busy === 'pushAll' ? 'Sending…' : `Send All Pending to Tailon Airtable (${pending})`} &rarr;
+					{busy === 'pushAll' ? 'Sending…' : `Send All Pending to Tailon Airtable (${pending})`}
 				</button>
 			</form>
 		</div>

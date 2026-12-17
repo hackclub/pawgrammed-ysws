@@ -63,7 +63,7 @@
 			</select>
 			<noscript><button class="btn btn-secondary" type="submit">Filter</button></noscript>
 			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
-				↻ Refresh
+				Refresh
 			</button>
 		</form>
 	</div>
@@ -171,7 +171,7 @@
 								style="font-size: 11px; padding: 4px 8px; white-space: nowrap;"
 								href={resolve('/dashboard/admin/submissions/[id]', { id: p.id })}
 							>
-								Review &rarr;
+								Review
 							</a>
 						</td>
 					</tr>

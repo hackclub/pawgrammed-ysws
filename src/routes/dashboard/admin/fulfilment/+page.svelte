@@ -155,7 +155,7 @@
 				⬇ Export CSV
 			</a>
 			<button type="button" class="btn btn-secondary" onclick={refresh} disabled={refreshing}>
-				↻ {refreshing ? 'Refreshing…' : 'Refresh Orders'}
+				{refreshing ? 'Refreshing…' : 'Refresh'}
 			</button>
 		</div>
 	</div>
