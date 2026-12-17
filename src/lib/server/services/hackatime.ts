@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { db } from '../db';
-import { projects, users, yswsSubmissions, type HackatimeProject, type User } from '../db/schema';
+import { projects, users, type HackatimeProject, type User } from '../db/schema';
 import { decrypt, encrypt } from '../crypto';
 import {
 	exchangeHackatimeCode,
@@ -9,8 +9,6 @@ import {
 	fetchTrustBySlackId
 } from '../integrations/hackatime';
 import { getEventConfig } from './config';
-import { notify } from './notifications';
-import { isAdminIdentity } from './users';
 
 export function secondsForTags(tags: string[], list: HackatimeProject[]) {
 	const wanted = new Set(tags.map((t) => t.toLowerCase()));
@@ -25,46 +23,11 @@ async function ban(userId: string, trustLevel: string | null) {
 		.update(users)
 		.set({ hackatimeTrustLevel: trustLevel ?? 'red', hackatimeCheckedAt: now })
 		.where(eq(users.id, userId));
-	// Only the first time, so admins hear about each ban once rather than every sweep.
-	const [banned] = await db
+	// Keeps the first ban time; nobody is notified, the maker just gets sent to fraud.hackclub.com.
+	await db
 		.update(users)
 		.set({ hackatimeBannedAt: now })
-		.where(and(eq(users.id, userId), isNull(users.hackatimeBannedAt)))
-		.returning();
-	if (banned) await alertAdminsOfBan(banned);
-}
-
-/**
- * Tells every admin, in the app, about a new ban. New sends to Airtable are already blocked
- * for banned makers; this lists anything that went out before the ban, so it can be pulled
- * before HQ forwards it to Unified.
- */
-async function alertAdminsOfBan(maker: User) {
-	const who = maker.name || maker.email || 'A maker';
-	const inAirtable = await db
-		.select({ title: projects.title, state: yswsSubmissions.state })
-		.from(yswsSubmissions)
-		.innerJoin(projects, eq(projects.id, yswsSubmissions.projectId))
-		.where(
-			and(
-				eq(projects.userId, maker.id),
-				inArray(yswsSubmissions.state, ['sent', 'unified_synced', 'needs_manual_fix'])
-			)
-		);
-	let message = `${who} (${maker.email}) was flagged red by Hackatime. They can't ship, order or be approved, and nothing new of theirs will be sent to Airtable.`;
-	if (inAirtable.length) {
-		const list = inAirtable
-			.map((r) =>
-				r.state === 'sent' ? `"${r.title}"` : `"${r.title}" (already forwarded to Unified)`
-			)
-			.join(', ');
-		message += ` Already in Airtable from before the ban: ${list}. Reject these on their review pages to pull them before HQ forwards them.`;
-	}
-	const admins = (await db.select().from(users).where(eq(users.role, 'admin'))).filter((a) =>
-		isAdminIdentity(a)
-	);
-	for (const admin of admins)
-		await notify(db, admin.id, { type: 'hackatime_ban', title: 'Hackatime ban', message });
+		.where(and(eq(users.id, userId), isNull(users.hackatimeBannedAt)));
 }
 
 /**

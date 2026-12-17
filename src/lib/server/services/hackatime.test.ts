@@ -158,23 +158,19 @@ describe('Hackatime', () => {
 		expect(eligibilityProblem(after!)).toMatch(/Reconnect Hackatime/);
 	});
 
-	it('tells admins about a new ban once, not on every sweep', async () => {
-		const admin = await makeUser({ email: 'admin@example.test', role: 'admin' });
+	it("doesn't send anyone a notification about a ban", async () => {
+		await makeUser({ email: 'admin@example.test', role: 'admin' });
 		await makeUser({ hackatimeId: '1', hackatimeToken: encrypt('t1') });
 		mockFetch((url) =>
 			url.pathname === '/api/v1/authenticated/me'
 				? Response.json({ id: 1, trust_factor: { trust_level: 'red' } })
 				: undefined
 		);
-		await sweepHackatimeBans();
-		await sweepHackatimeBans();
-		const alerts = await db.select().from(notifications).where(eq(notifications.userId, admin.id));
-		expect(alerts).toHaveLength(1);
-		expect(alerts[0]!.type).toBe('hackatime_ban');
+		expect(await sweepHackatimeBans()).toMatchObject({ banned: 1 });
+		expect(await db.select().from(notifications)).toHaveLength(0);
 	});
 
-	it("never sends a banned maker's project to Airtable, and lists what went out before", async () => {
-		const admin = await makeUser({ email: 'admin@example.test', role: 'admin' });
+	it("never sends a banned maker's project to Airtable", async () => {
 		const maker = await makeUser({ hackatimeId: '1', hackatimeToken: encrypt('t1') });
 		await db.insert(projects).values([
 			{ id: 'old', userId: maker.id, title: 'Old Bot', status: 'approved', approvedMinutes: 120 },
@@ -190,9 +186,6 @@ describe('Hackatime', () => {
 				: undefined
 		);
 		await sweepHackatimeBans();
-		const [alert] = await db.select().from(notifications).where(eq(notifications.userId, admin.id));
-		expect(alert!.message).toMatch(/"Old Bot"/);
-		expect(alert!.message).not.toMatch(/New Bot/);
 
 		expect(await pushSubmission('new')).toMatchObject({ state: 'blocked' });
 		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);

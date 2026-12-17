@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull, ne } from 'drizzle-orm';
 import { db, type Executor } from '../db';
 import { notifications } from '../db/schema';
 import type { NotificationView } from '#lib/types.ts';
@@ -15,7 +15,8 @@ export async function listNotifications(userId: string, limit = 30): Promise<Not
 	const rows = await db
 		.select()
 		.from(notifications)
-		.where(eq(notifications.userId, userId))
+		// Old admin alerts about Hackatime bans, from before those were dropped.
+		.where(and(eq(notifications.userId, userId), ne(notifications.type, 'hackatime_ban')))
 		.orderBy(desc(notifications.createdAt))
 		.limit(limit);
 	return rows.map((n) => ({
