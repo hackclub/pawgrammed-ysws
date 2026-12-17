@@ -533,13 +533,30 @@ svg.nav-icon {
 }
 
 /* Paw prints between two stops: solid once you have walked past, faint ahead of you. */
+/* A little trail of footprints between two stops, toes pointing on to the next step and
+   stepping left, right, left, right. Solid once walked, faint ahead of you. */
 .step-paws {
 	flex: 1;
 	min-width: 20px;
 	height: clamp(34px, 3.2cqw, 44px);
 	margin: 0 6px;
-	background: url('/images/paw-print-icon.png') left center / 14px 14px space no-repeat;
-	opacity: 0.25;
+	display: flex;
+	align-items: center;
+	justify-content: space-evenly;
+	overflow: hidden;
+	opacity: 0.22;
+}
+
+.step-paws span {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	background: url('/images/paw-print-icon.png') center / contain no-repeat;
+	transform: translateY(-6px) rotate(90deg);
+}
+
+.step-paws span:nth-child(even) {
+	transform: translateY(6px) rotate(90deg);
 }
 
 .step-paws.walked {
@@ -1993,11 +2010,26 @@ body:has(.dashboard-viewport.admin-mode) {
 	}
 
 	.step-paws {
-		flex: 0 0 10px;
-		min-width: 10px;
+		flex: 0 0 14px;
+		min-width: 14px;
 		margin: 0;
-		background-size: 10px 10px;
-		background-position: center;
+	}
+
+	.step-paws span {
+		width: 11px;
+		height: 11px;
+	}
+
+	.step-paws span:nth-child(n + 3) {
+		display: none;
+	}
+
+	.step-paws span:nth-child(even) {
+		display: none;
+	}
+
+	.step-paws span:first-child {
+		transform: rotate(90deg);
 	}
 
 	.step-now {

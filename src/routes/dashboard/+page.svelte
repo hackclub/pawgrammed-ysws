@@ -89,7 +89,9 @@
 	<ol class="step-trail" aria-label="Your progress">
 		{#each steps as step, i (step.id)}
 			{#if i > 0}
-				<li class="step-paws" class:walked={step.done} aria-hidden="true"></li>
+				<li class="step-paws" class:walked={step.done} aria-hidden="true">
+					<span></span><span></span><span></span><span></span>
+				</li>
 			{/if}
 			<li
 				class="step-stop"
