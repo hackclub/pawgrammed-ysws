@@ -54,6 +54,9 @@
 		"zod": "^4.6.7"
 	},
 	"overrides": {
-		"rolldown": "^1.4.0"
+		"rolldown": "^1.4.0",
+		"@esbuild-kit/core-utils": {
+			"esbuild": "^0.25.12"
+		}
 	}
 }
