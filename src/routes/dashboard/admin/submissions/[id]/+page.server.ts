@@ -17,7 +17,7 @@ import {
 	sendToAri,
 	toProjectView
 } from '#lib/server/services/projects.ts';
-import { previewPayload } from '#lib/server/services/submissions.ts';
+import { currentShipFacts, previewPayload } from '#lib/server/services/submissions.ts';
 import { firstIssue, formToObject } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -61,8 +61,21 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		projectPaws(db, project.id)
 	]);
 
+	// An update ship is reviewed on its new work only; earlier ships stay approved.
+	const facts = currentShipFacts(project);
+	const round = (n: number) => Math.round(n * 100) / 100;
 	return {
 		project: toProjectView(project, paws),
+		update:
+			project.ship > 1
+				? {
+						ship: project.ship,
+						earlierHours: round(facts.earlierMinutes / 60),
+						// Once approved, the time since is the next update's, not this one's.
+						newHours: project.status === 'approved' ? null : round(facts.loggedSeconds / 3600),
+						since: facts.windowStart?.toISOString() ?? null
+					}
+				: null,
 		duplicateJustification: project.duplicateJustification,
 		justification: project.reviewJustification,
 		ari: {

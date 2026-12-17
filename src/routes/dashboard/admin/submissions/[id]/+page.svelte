@@ -49,13 +49,23 @@
 	$effect.pre(() => {
 		if (p.id !== lastId) {
 			lastId = p.id;
-			hours = String(p.status === 'approved' && p.hoursApproved ? p.hoursApproved : p.hoursLogged);
+			hours = String(
+				p.status === 'approved' && p.hoursApproved
+					? p.hoursApproved
+					: (data.update?.newHours ?? p.hoursLogged)
+			);
 			noteToMaker = p.noteToMaker;
 		}
 	});
 
 	// Same rule as the server: approving noticeably fewer hours than logged needs a reason.
-	const deflating = $derived((Number(hours) || 0) * 60 < p.secondsLogged / 60 - 3);
+	const deflating = $derived(
+		(Number(hours) || 0) * 60 <
+			(data.update?.newHours !== undefined && data.update.newHours !== null
+				? data.update.newHours * 60
+				: p.secondsLogged / 60) -
+				3
+	);
 
 	const pawsPreview = $derived.by(() => {
 		const h = Math.min(1000, Math.max(0.5, Number(hours) || 0));
@@ -224,7 +234,17 @@
 				{#if p.reviewerNote}
 					<div class="callout prior"><strong>Note from maker:</strong> {p.reviewerNote}</div>
 				{/if}
-				{#if p.isPriorProject}
+				{#if data.update}
+					<div class="callout prior">
+						<strong>Update ship {data.update.ship}.</strong>
+						Earlier ships were approved for {data.update.earlierHours}h and stay approved.
+						{#if data.update.newHours !== null}
+							This ship is reviewed on the {data.update.newHours}h logged since the last approval.
+						{/if}
+						<br /><strong>What's new:</strong>
+						{p.updateDescription || 'Not described.'}
+					</div>
+				{:else if p.isPriorProject}
 					<div class="callout prior">
 						<strong>Builds on an earlier project. What was added:</strong>
 						{p.updateDescription || 'Not described.'}
@@ -298,6 +318,14 @@
 							<strong>Would be blocked from Airtable:</strong>
 							<ul style="margin: 4px 0 0; padding-left: 18px;">
 								{#each data.payload.validation.errors as err (err)}<li>{err}</li>{/each}
+							</ul>
+						</div>
+					{/if}
+					{#if data.payload.validation.warnings?.length}
+						<div class="check wait">
+							<strong>Check before approving:</strong>
+							<ul style="margin: 4px 0 0; padding-left: 18px;">
+								{#each data.payload.validation.warnings as w (w)}<li>{w}</li>{/each}
 							</ul>
 						</div>
 					{/if}

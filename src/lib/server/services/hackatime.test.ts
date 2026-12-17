@@ -187,7 +187,7 @@ describe('Hackatime', () => {
 		);
 		await sweepHackatimeBans();
 
-		expect(await pushSubmission('new')).toMatchObject({ state: 'blocked' });
+		expect(await pushSubmission('s2')).toMatchObject({ state: 'blocked' });
 		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
 	});
 });

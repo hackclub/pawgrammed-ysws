@@ -19,17 +19,21 @@ import { secondsForTags, syncHackatime } from './hackatime';
 import { notify } from './notifications';
 import { lockUser, pawsForMinutes, reconcileProjectPaws } from './paws';
 import { isAllowedScreenshotUrl } from './uploads';
+import { shipProblems } from './ship-checks';
 import {
 	absoluteUrl,
 	DEFLATION_SLACK_MINUTES,
+	currentShipFacts,
 	pushSubmission,
 	queueSubmission,
-	revokeSubmission
+	revokeSubmission,
+	submissionFor
 } from './submissions';
 import { PUBLIC_URL } from '$app/env/private';
 import { sendDm, slackEscape, slackLink, slackQuote } from '../integrations/slack';
 import {
 	ariConfig,
+	fetchShipStatus,
 	sendShip,
 	withdrawShip,
 	type AriShip,
@@ -38,6 +42,27 @@ import {
 
 export const MAX_PROJECTS_PER_USER = 50;
 export const MIN_SHIP_SECONDS = 30 * 60;
+/** An approved project can be shipped again once this much new time is logged on it. */
+export const RESHIP_MIN_SECONDS = 60 * 60;
+
+/** Fields a maker can change when shipping an update to an approved project. */
+const UPDATE_FIELDS = [
+	'title',
+	'description',
+	'repoUrl',
+	'demoUrl',
+	'screenshotUrl',
+	'aiDeclaration',
+	'updateDescription',
+	'reviewerNote'
+] as const;
+type UpdateFields = Pick<Project, (typeof UPDATE_FIELDS)[number]>;
+const updateFieldsOf = (p: UpdateFields): UpdateFields =>
+	Object.fromEntries(UPDATE_FIELDS.map((k) => [k, p[k]])) as UpdateFields;
+
+/** New Hackatime time on an approved project since it was last approved. */
+export const newSecondsOf = (p: Pick<Project, 'secondsLogged' | 'creditedSeconds'>) =>
+	Math.max(0, p.secondsLogged - p.creditedSeconds);
 
 export class ProjectError extends Error {
 	constructor(
@@ -107,6 +132,8 @@ export function toProjectView(p: Project, paws = 0): ProjectView {
 		hoursLogged: Math.round((p.secondsLogged / 3600) * 10) / 10,
 		status: p.status,
 		hoursApproved: Math.round((p.approvedMinutes / 60) * 100) / 100,
+		ship: p.ship,
+		newSeconds: p.status === 'approved' ? newSecondsOf(p) : 0,
 		paws,
 		noteToMaker: p.noteToMaker,
 		createdAt: p.createdAt.toISOString(),
@@ -249,14 +276,18 @@ export async function updateProject(user: User, projectId: string, input: Projec
 			);
 		}
 		if (project.status === 'rejected') throw new ProjectError(REJECTED_IS_FINAL);
-		const taken = await claimedTag(tx, user.id, project.id, input.hackatimeProjects);
+		// An update is counted on the Hackatime projects that were approved before.
+		const tags = project.ship > 1 ? project.hackatimeProjects : input.hackatimeProjects;
+		const taken = await claimedTag(tx, user.id, project.id, tags);
 		if (taken)
 			throw new ProjectError(`"${taken}" is already attached to another of your projects.`);
 		const [updated] = await tx
 			.update(projects)
 			.set({
 				...input,
-				secondsLogged: secondsForTags(input.hackatimeProjects, user.hackatimeProjects)
+				isPriorProject: project.ship > 1 ? project.isPriorProject : input.isPriorProject,
+				hackatimeProjects: tags,
+				secondsLogged: secondsForTags(tags, user.hackatimeProjects)
 			})
 			.where(eq(projects.id, project.id))
 			.returning();
@@ -297,19 +328,88 @@ export async function deleteProject(user: User, projectId: string) {
 		await withdrawShip(ari, deleted.id);
 }
 
+/**
+ * Where a withdrawn project goes back to: a first ship becomes a draft the maker can keep
+ * editing, and an update goes back to the approved project as it was before the update.
+ */
+async function stateBeforeShip(exec: Executor, project: Project) {
+	if (project.ship <= 1) return { status: 'draft' as const, submittedAt: null };
+	const [shipped] = await exec
+		.select({ data: projectEvents.data })
+		.from(projectEvents)
+		.where(and(eq(projectEvents.projectId, project.id), eq(projectEvents.type, 'submitted')))
+		.orderBy(desc(projectEvents.createdAt))
+		.limit(1);
+	const before = (shipped?.data as { before?: UpdateFields } | undefined)?.before;
+	return {
+		status: 'approved' as const,
+		ship: project.ship - 1,
+		...(before ? updateFieldsOf(before) : {})
+	};
+}
+
+/**
+ * Takes a project back out of review, so the maker can keep working on it. Only a project
+ * waiting for review can be withdrawn: decided ones (approved or rejected) stay as they are.
+ * With Ari, the ship leaves Ari's queue first, so no decision can land on it afterwards.
+ */
+export async function withdrawProject(user: User, projectId: string) {
+	const project = await getOwnedProject(user, projectId);
+	if (!project) throw new ProjectError('Project not found.', 404);
+	if (project.status !== 'submitted')
+		throw new ProjectError('Only a project that is waiting for review can be withdrawn.');
+
+	const ari = ariConfig();
+	if (ari && project.ariShipId) {
+		const result = await withdrawShip(ari, project.id);
+		if (result === 'unavailable')
+			throw new ProjectError("Couldn't reach the review queue. Try again in a minute.", 503);
+		if (result === 'not_queued') {
+			// Not waiting in Ari's queue any more: a reviewer may have just decided it.
+			const status = await fetchShipStatus(ari, project.id);
+			if (!status || status.decision)
+				throw new ProjectError(
+					'A reviewer has already picked this up, so it can no longer be withdrawn.',
+					409
+				);
+		}
+	}
+
+	return db.transaction(async (tx) => {
+		await lockUser(tx, user.id);
+		const [row] = await tx
+			.update(projects)
+			.set({ ...(await stateBeforeShip(tx, project)), ariShipId: null })
+			.where(and(eq(projects.id, project.id), eq(projects.status, 'submitted')))
+			.returning();
+		if (!row)
+			throw new ProjectError('This project changed while you were withdrawing it. Refresh.', 409);
+		await logEvent(tx, { projectId: project.id, actorId: user.id, type: 'withdrawn' });
+		return row;
+	});
+}
+
 // "Changes requested" is for fixable work; a rejection closes the project for good.
 const REJECTED_IS_FINAL =
 	"This project wasn't approved, and that decision is final. You're welcome to start a new one.";
 
-/** Ships a project for review, after re-checking eligibility and fresh Hackatime time. */
-export async function submitProject(user: User, projectId: string) {
+/**
+ * Ships a project for review, after re-checking eligibility and fresh Hackatime time. An
+ * approved project can be shipped again as an update (with `update`, the maker's edits and
+ * what's new) once it has an hour of new work; only that new work is reviewed and counted.
+ */
+export async function submitProject(user: User, projectId: string, update?: ProjectInput) {
 	const config = await getEventConfig();
 	if (!config.submissionsOpen) throw new ProjectError('Submissions are closed right now.');
 
 	let project = await getOwnedProject(user, projectId);
 	if (!project) throw new ProjectError('Project not found.', 404);
-	if (project.status === 'approved')
-		throw new ProjectError('This project has already been approved.');
+	const reship = project.status === 'approved';
+	if (reship && !update) throw new ProjectError('This project has already been approved.');
+	// Hackatime projects stay as they were: new work is counted on the same ones.
+	const withUpdate = (p: Project): Project =>
+		reship && update ? { ...p, ...updateFieldsOf(update) } : p;
+	project = withUpdate(project);
 	if (project.status === 'submitted')
 		throw new ProjectError('This project is already under review.');
 	if (project.status === 'rejected') throw new ProjectError(REJECTED_IS_FINAL);
@@ -326,8 +426,12 @@ export async function submitProject(user: User, projectId: string) {
 	];
 	const gap = missing.find(([value]) => !value);
 	if (gap) throw new ProjectError(`Add ${gap[1]} before shipping.`);
-	if (project.isPriorProject && !project.updateDescription) {
-		throw new ProjectError('Describe what you added before shipping.');
+	if ((reship || project.isPriorProject) && !project.updateDescription.trim()) {
+		throw new ProjectError(
+			reship
+				? "Say what's new since the last ship before shipping an update."
+				: 'Describe what you added before shipping.'
+		);
 	}
 
 	const fresh = await refreshEligibility(user);
@@ -342,8 +446,19 @@ export async function submitProject(user: User, projectId: string) {
 	const problem = eligibilityProblem(current);
 	if (problem) throw new ProjectError(problem, 403);
 
-	project = (await getOwnedProject(current, projectId))!;
-	if (project.secondsLogged < MIN_SHIP_SECONDS) {
+	const stored = (await getOwnedProject(current, projectId))!;
+	if (stored.status !== (reship ? 'approved' : project.status))
+		throw new ProjectError('This project changed while you were shipping it. Refresh.', 409);
+	project = withUpdate(stored);
+	const problems = await shipProblems(project, current);
+	if (problems.length) throw new ProjectError(problems.join(' '));
+	if (reship) {
+		const fresh = newSecondsOf(project);
+		if (fresh < RESHIP_MIN_SECONDS)
+			throw new ProjectError(
+				`Log at least an hour of new work on this project before shipping an update. Hackatime has ${Math.floor(fresh / 60)} minutes since it was approved.`
+			);
+	} else if (project.secondsLogged < MIN_SHIP_SECONDS) {
 		throw new ProjectError(
 			'Attach at least 30 minutes of Hackatime time (since the event started) to ship this project.'
 		);
@@ -354,7 +469,13 @@ export async function submitProject(user: User, projectId: string) {
 			'Link your Slack account in Hack Club Auth, then log in again before shipping.'
 		);
 	}
-	const previous = { status: project.status, submittedAt: project.submittedAt };
+	const previous = {
+		status: stored.status,
+		submittedAt: stored.submittedAt,
+		...(reship
+			? { ship: stored.ship, bankedMinutes: stored.bankedMinutes, ...updateFieldsOf(stored) }
+			: {})
+	};
 
 	const shipped = await db.transaction(async (tx) => {
 		await lockUser(tx, user.id);
@@ -366,9 +487,23 @@ export async function submitProject(user: User, projectId: string) {
 			);
 		const [updated] = await tx
 			.update(projects)
-			.set({ status: 'submitted', submittedAt: new Date() })
+			.set({
+				status: 'submitted',
+				submittedAt: new Date(),
+				// An update is the next ship: earlier approved time is banked, not reviewed again.
+				...(reship
+					? {
+							...updateFieldsOf(project),
+							ship: stored.ship + 1,
+							bankedMinutes: stored.approvedMinutes
+						}
+					: {})
+			})
 			.where(
-				and(eq(projects.id, projectId), inArray(projects.status, ['draft', 'changes_requested']))
+				and(
+					eq(projects.id, projectId),
+					inArray(projects.status, reship ? ['approved'] : ['draft', 'changes_requested'])
+				)
 			)
 			.returning();
 		if (!updated)
@@ -380,7 +515,15 @@ export async function submitProject(user: User, projectId: string) {
 			projectId,
 			actorId: user.id,
 			type: 'submitted',
-			data: { hours: Math.round((updated.secondsLogged / 3600) * 10) / 10 }
+			message: reship ? `Shipped an update: ${project.updateDescription}`.slice(0, 5000) : '',
+			data: reship
+				? {
+						hours: Math.round((newSecondsOf(stored) / 3600) * 10) / 10,
+						ship: updated.ship,
+						// So a withdrawn update can put the approved project back as it was.
+						before: updateFieldsOf(stored)
+					}
+				: { hours: Math.round((updated.secondsLogged / 3600) * 10) / 10 }
 		});
 		return updated;
 	});
@@ -391,7 +534,7 @@ export async function submitProject(user: User, projectId: string) {
 	if (sent.ok) return sent.project;
 	await db
 		.update(projects)
-		.set({ status: previous.status, submittedAt: previous.submittedAt })
+		.set(previous)
 		.where(and(eq(projects.id, projectId), eq(projects.status, 'submitted')));
 	throw new ProjectError(sent.message, sent.status);
 }
@@ -472,7 +615,21 @@ export function ariShipFor(
 			...(project.reviewerNote ? { 'Note from maker': project.reviewerNote.slice(0, 2000) } : {})
 		}
 	};
-	if (project.isPriorProject && project.updateDescription) {
+	if (project.ship > 1) {
+		// Ari counts only the time since the last approved ship of this project.
+		ship.is_update = true;
+		ship.update_message = project.updateDescription.slice(0, 2000);
+		ship.meta = {
+			...ship.meta,
+			'Update ship': String(project.ship),
+			'Hours approved on earlier ships': String(
+				Math.round((project.bankedMinutes / 60) * 100) / 100
+			),
+			'Hackatime hours since the last approval': String(
+				Math.round((newSecondsOf(project) / 3600) * 100) / 100
+			)
+		};
+	} else if (project.isPriorProject && project.updateDescription) {
 		ship.is_update = true;
 		ship.update_message = project.updateDescription.slice(0, 2000);
 	} else if (previousStatus === 'changes_requested') {
@@ -497,7 +654,8 @@ export const reviewInput = z
 export type ReviewInput = z.infer<typeof reviewInput>;
 export type Decision = ReviewInput['decision'];
 
-const loggedMinutes = (p: Pick<Project, 'secondsLogged'>) => Math.round(p.secondsLogged / 60);
+/** Logged minutes this ship is reviewed on: for an update, only the time since the last approval. */
+const loggedMinutes = (p: Project) => Math.round(currentShipFacts(p).loggedSeconds / 60);
 
 /** An admin's decision on a project, made in Tailon. Paws follow it through the ledger. */
 export async function reviewProject(admin: User, projectId: string, input: ReviewInput) {
@@ -524,7 +682,7 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
 	const minutes =
 		input.decision === 'approved'
 			? Math.round(
-					Math.min(1000, Math.max(0.5, input.approvedHours ?? existing.secondsLogged / 3600)) * 60
+					Math.min(1000, Math.max(0.5, input.approvedHours ?? loggedMinutes(existing) / 60)) * 60
 				)
 			: 0;
 	const deflationReason = input.deflationReason?.trim() ?? '';
@@ -575,17 +733,35 @@ export async function applyDecision(d: {
 	const { maker, decision, minutes, noteToMaker } = d;
 	const projectId = d.project.id;
 	const config = await getEventConfig();
-	const targetPaws = decision === 'approved' ? pawsForMinutes(minutes, config.multiplier) : 0;
 
-	const project = await db.transaction(async (tx) => {
+	const outcome = await db.transaction(async (tx) => {
 		// Same lock order as the maker's own writes (user, then project), so they can't deadlock.
 		await lockUser(tx, maker.id);
 		if (decision !== 'rejected') await assertCanRevive(tx, projectId, maker.id);
+		const [before] = await tx
+			.select()
+			.from(projects)
+			.where(eq(projects.id, projectId))
+			.for('update');
+		if (!before) throw new ProjectError('Project not found.', 404);
+		// An update only decides its own new work: earlier ships stay approved whatever happens.
+		const facts = currentShipFacts(before);
+		const update = facts.ship > 1;
+		const earlier = facts.earlierMinutes;
+		const total = decision === 'approved' ? earlier + minutes : earlier;
+		const status = decision === 'rejected' && update ? ('approved' as const) : decision;
+		const targetPaws = total > 0 ? pawsForMinutes(total, config.multiplier) : 0;
+		const shipPaws = targetPaws - (earlier > 0 ? pawsForMinutes(earlier, config.multiplier) : 0);
+		// A ship decided again keeps the numbers it was first approved on.
+		const existing = decision === 'approved' ? await submissionFor(projectId, facts.ship) : null;
+		const credit = decision === 'approved' && !existing;
+
 		const [updated] = await tx
 			.update(projects)
 			.set({
-				status: decision,
-				approvedMinutes: minutes,
+				status,
+				approvedMinutes: total,
+				...(credit ? { creditedSeconds: before.secondsLogged, creditedAt: new Date() } : {}),
 				noteToMaker,
 				reviewerId: d.reviewerId,
 				reviewJustification: d.justification,
@@ -608,7 +784,13 @@ export async function applyDecision(d: {
 			actorId: d.actorId,
 			type: decision,
 			message: noteToMaker,
-			data: { hours: minutes / 60, paws: targetPaws, delta, ...(d.via ? { via: d.via } : {}) }
+			data: {
+				hours: minutes / 60,
+				paws: targetPaws,
+				delta,
+				...(update ? { ship: facts.ship, earlierHours: earlier / 60 } : {}),
+				...(d.via ? { via: d.via } : {})
+			}
 		});
 		if (d.internalNote) {
 			await logEvent(tx, {
@@ -619,25 +801,36 @@ export async function applyDecision(d: {
 				internal: true
 			});
 		}
-		if (decision === 'approved') await queueSubmission(tx, projectId);
-		await notify(
-			tx,
-			maker.id,
-			decisionNotification(updated.title, decision, minutes / 60, targetPaws, noteToMaker)
-		);
-		return updated;
+		const sub =
+			decision === 'approved'
+				? await queueSubmission(tx, projectId, {
+						...facts,
+						minutes,
+						...(existing ? { loggedSeconds: existing.loggedSeconds ?? facts.loggedSeconds } : {}),
+						...(existing ? { windowStart: existing.windowStart } : {})
+					})
+				: null;
+		const news: DecisionNews = {
+			title: updated.title,
+			decision,
+			hours: minutes / 60,
+			paws: update ? shipPaws : targetPaws,
+			note: noteToMaker,
+			earlierHours: update ? Math.round((earlier / 60) * 100) / 100 : null
+		};
+		await notify(tx, maker.id, decisionNotification(news));
+		return { project: updated, ship: facts.ship, subId: sub?.id ?? null, news };
 	});
 
 	// Airtable and Slack happen after the decision is saved; their failures are recorded, not thrown.
-	if (decision === 'approved')
-		await pushSubmission(projectId).catch((err) => console.error('Airtable push failed:', err));
+	if (outcome.subId)
+		await pushSubmission(outcome.subId).catch((err) => console.error('Airtable push failed:', err));
 	else
-		await revokeSubmission(projectId).catch((err) => console.error('Airtable revoke failed:', err));
-	void sendDm(
-		maker.slackId,
-		decisionDm(maker, project.title, decision, minutes / 60, targetPaws, noteToMaker)
-	);
-	return project;
+		await revokeSubmission(projectId, outcome.ship).catch((err) =>
+			console.error('Airtable revoke failed:', err)
+		);
+	void sendDm(maker.slackId, decisionDm(maker, outcome.news));
+	return outcome.project;
 }
 
 /**
@@ -645,14 +838,23 @@ export async function applyDecision(d: {
  * Airtable record, and put the project back under review.
  */
 export async function reopenForReview(project: Project, maker: User, reason: string) {
-	const updated = await db.transaction(async (tx) => {
+	const config = await getEventConfig();
+	const { updated, ship } = await db.transaction(async (tx) => {
 		await lockUser(tx, maker.id);
 		await assertCanRevive(tx, project.id, maker.id);
+		const [before] = await tx
+			.select()
+			.from(projects)
+			.where(eq(projects.id, project.id))
+			.for('update');
+		if (!before) throw new ProjectError('Project not found.', 404);
+		// Only the ship being looked at again goes back: earlier ships' time stays approved.
+		const { ship, earlierMinutes } = currentShipFacts(before);
 		const [row] = await tx
 			.update(projects)
 			.set({
 				status: 'submitted',
-				approvedMinutes: 0,
+				approvedMinutes: earlierMinutes,
 				reviewerId: null,
 				reviewJustification: null,
 				decidedAt: null
@@ -664,7 +866,7 @@ export async function reopenForReview(project: Project, maker: User, reason: str
 			userId: maker.id,
 			projectId: project.id,
 			projectTitle: row.title,
-			target: 0,
+			target: earlierMinutes > 0 ? pawsForMinutes(earlierMinutes, config.multiplier) : 0,
 			actorId: null
 		});
 		await logEvent(tx, {
@@ -681,24 +883,33 @@ export async function reopenForReview(project: Project, maker: User, reason: str
 				message: `"${row.title}" is being looked at again. We'll let you know the new decision.`
 			});
 		}
-		return row;
+		return { updated: row, ship };
 	});
-	await revokeSubmission(project.id).catch((err) => console.error('Airtable revoke failed:', err));
+	await revokeSubmission(project.id, ship).catch((err) =>
+		console.error('Airtable revoke failed:', err)
+	);
 	return updated;
 }
 
-function decisionNotification(
-	title: string,
-	decision: Decision,
-	hours: number,
-	paws: number,
-	note: string
-) {
+/** What a decision means for the maker. `earlierHours` is set when the ship was an update. */
+type DecisionNews = {
+	title: string;
+	decision: Decision;
+	hours: number;
+	paws: number;
+	note: string;
+	earlierHours: number | null;
+};
+
+function decisionNotification({ title, decision, hours, paws, note, earlierHours }: DecisionNews) {
+	const isUpdate = earlierHours !== null;
 	if (decision === 'approved') {
 		return {
 			type: 'project_approved',
-			title: 'Project approved',
-			message: `"${title}" was approved for ${hours}h: +${paws} paws.`
+			title: isUpdate ? 'Update approved' : 'Project approved',
+			message: isUpdate
+				? `Your update to "${title}" was approved for ${hours}h of new work: +${paws} paws.`
+				: `"${title}" was approved for ${hours}h: +${paws} paws.`
 		};
 	}
 	if (decision === 'changes_requested') {
@@ -706,30 +917,33 @@ function decisionNotification(
 	}
 	return {
 		type: 'project_rejected',
-		title: 'Project not approved',
-		message: `"${title}": ${note}`
+		title: isUpdate ? 'Update not approved' : 'Project not approved',
+		message: isUpdate
+			? `Your update to "${title}" wasn't approved: ${note} The ${earlierHours}h approved before still count.`
+			: `"${title}": ${note}`
 	};
 }
 
 function decisionDm(
 	maker: User,
-	title: string,
-	decision: Decision,
-	hours: number,
-	paws: number,
-	note: string
+	{ title, decision, hours, paws, note, earlierHours }: DecisionNews
 ) {
+	const isUpdate = earlierHours !== null;
 	const name = slackEscape(maker.firstName || maker.name || 'there');
 	const project = `*${slackEscape(title)}*`;
 	const link = slackLink(`${PUBLIC_URL}/dashboard/projects`, 'Open your projects on Tailon');
 	const feedback = note.trim() ? `\n\n${slackQuote(note)}` : '';
 	if (decision === 'approved') {
 		const h = Math.round(hours * 10) / 10;
+		if (isUpdate)
+			return `🌟 *Your Tailon update was approved!*\nHey ${name}, the update to ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* of new work and earned you *${paws} more paws* 🐾${feedback}\n\nKeep building! ${link}`;
 		return `🌟 *Your Tailon project was approved!*\nHey ${name}, ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* and earned you *${paws} paws* 🐾${feedback}\n\nSpend them in the shop, and keep shipping! ${link}`;
 	}
 	if (decision === 'changes_requested') {
 		return `🛠️ *Changes requested on your Tailon project*\nHey ${name}, ${project} was reviewed and needs a few changes before it can be approved:${feedback || '\n\n>(No details were given. Ask the organizers what needs changing.)'}\n\nMake the changes, then resubmit it. ${link}`;
 	}
+	if (isUpdate)
+		return `📋 *Your Tailon update wasn't approved*\nHey ${name}, the update to ${project} wasn't approved this time. The ${earlierHours}h approved before still count.${feedback ? `\n\nWhy:${feedback}` : ''}\n\n${link}`;
 	return `📋 *Update on your Tailon project*\nHey ${name}, ${project} wasn't approved this time.${feedback ? `\n\nWhy:${feedback}` : ''}\n\n${link}`;
 }
 

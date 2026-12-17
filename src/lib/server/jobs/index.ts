@@ -19,10 +19,10 @@ const JOBS: Job[] = [
 			// Retry approvals whose first send didn't happen (e.g. Airtable was down), then
 			// read back what the Unified automation wrote.
 			const queued = await db
-				.select({ projectId: yswsSubmissions.projectId })
+				.select({ id: yswsSubmissions.id })
 				.from(yswsSubmissions)
 				.where(eq(yswsSubmissions.state, 'queued'));
-			for (const q of queued) await pushSubmission(q.projectId);
+			for (const q of queued) await pushSubmission(q.id);
 			return { retried: queued.length, synced: await syncSubmissionsFromAirtable() };
 		}
 	},

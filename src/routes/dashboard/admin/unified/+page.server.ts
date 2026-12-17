@@ -39,7 +39,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		error: s.error,
 		recordId: s.recordId,
 		yswsRecordId: s.yswsRecordId,
-		approvedHours: Math.round((project.approvedMinutes / 60) * 100) / 100,
+		ship: s.ship,
+		// This record's own hours: a re-ship only counts its new work.
+		approvedHours: Math.round(((s.minutes ?? project.approvedMinutes) / 60) * 100) / 100,
 		pushedHours: s.pushedMinutes === null ? null : Math.round((s.pushedMinutes / 60) * 100) / 100,
 		attempts: s.attempts,
 		validation: validationOf(s.payload),
@@ -65,10 +67,10 @@ export const actions: Actions = {
 	push: async ({ request, locals }) => {
 		if (!locals.isAdmin) error(404, 'Not found');
 		const parsed = z
-			.object({ projectId: z.string().min(1).max(100) })
+			.object({ submissionId: z.string().min(1).max(100) })
 			.safeParse(formToObject(await request.formData()));
 		if (!parsed.success) return fail(400, { message: 'Pick a project to send.' });
-		const outcome = await pushSubmission(parsed.data.projectId);
+		const outcome = await pushSubmission(parsed.data.submissionId);
 		return {
 			message: outcome.ok
 				? `Sent to Tailon Airtable: now ${outcome.state.replace(/_/g, ' ')}.`
@@ -85,7 +87,7 @@ export const actions: Actions = {
 		let failed = 0;
 		// One at a time: each push holds a row lock and talks to Airtable.
 		for (const r of pending) {
-			const outcome = await pushSubmission(r.project.id);
+			const outcome = await pushSubmission(r.submission.id);
 			if (outcome.ok) ok++;
 			else failed++;
 		}

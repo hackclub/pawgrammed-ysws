@@ -176,6 +176,7 @@
 							>
 								{s.projectTitle || 'Untitled'}
 							</a>
+							{#if s.ship > 1}<span class="ship-tag">Update {s.ship}</span>{/if}
 							<div style="font-size: 11px; color: #7a6e66;">{s.makerName}</div>
 						</td>
 						<td style="font-weight: 600;">
@@ -217,15 +218,15 @@
 							{#if s.attempts}<div style="font-size: 10.5px;">{s.attempts} tries</div>{/if}
 						</td>
 						<td>
-							<form method="POST" action="?/push" use:enhance={run(s.projectId)}>
-								<input type="hidden" name="projectId" value={s.projectId} />
+							<form method="POST" action="?/push" use:enhance={run(s.id)}>
+								<input type="hidden" name="submissionId" value={s.id} />
 								<button
 									class="btn btn-primary"
 									type="submit"
 									style="font-size: 11px; padding: 3px 8px; white-space: nowrap;"
 									disabled={busy !== null || s.state === 'revoked'}
 								>
-									{busy === s.projectId ? 'Sending…' : 'Send to Tailon Airtable'}
+									{busy === s.id ? 'Sending…' : 'Send to Tailon Airtable'}
 								</button>
 							</form>
 						</td>
@@ -254,6 +255,12 @@
 		color: #211d1b;
 		text-decoration: underline;
 		text-decoration-color: #cca98b;
+	}
+	.ship-tag {
+		margin-left: 6px;
+		font-size: 10.5px;
+		font-weight: 700;
+		color: #6b4f3a;
 	}
 	.errors {
 		margin: 4px 0 0;

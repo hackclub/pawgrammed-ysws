@@ -57,6 +57,10 @@ export type ProjectView = {
 	secondsLogged: number;
 	status: ProjectStatus;
 	hoursApproved: number;
+	/** Which ship of the project is current: 1 is the first, more are updates. */
+	ship: number;
+	/** New Hackatime time since the last approval, for shipping an update. */
+	newSeconds: number;
 	paws: number;
 	noteToMaker: string;
 	createdAt: string;

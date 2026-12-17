@@ -114,7 +114,10 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 	return { ok: true };
 }
 
-/** Re-counts tracked time on projects that are still being worked on or reviewed. */
+/**
+ * Re-counts tracked time on projects that are still being worked on or reviewed, and on
+ * approved ones, whose new time is what an update ship is counted on.
+ */
 async function refreshOpenProjects(userId: string, list: HackatimeProject[]) {
 	const open = await db
 		.select({ id: projects.id, tags: projects.hackatimeProjects })
@@ -122,7 +125,7 @@ async function refreshOpenProjects(userId: string, list: HackatimeProject[]) {
 		.where(
 			and(
 				eq(projects.userId, userId),
-				inArray(projects.status, ['draft', 'changes_requested', 'submitted'])
+				inArray(projects.status, ['draft', 'changes_requested', 'submitted', 'approved'])
 			)
 		);
 	for (const p of open) {

@@ -256,6 +256,8 @@ async function isStale(projectId: string, decision: Decision | null) {
 	if (!cfg) return false;
 	const status = await fetchShipStatus(cfg, projectId);
 	if (!status) return false;
+	// The maker took the ship back out of the queue: nothing that arrives for it still applies.
+	if (status.phase === 'withdrawn') return true;
 	if (decision) return status.decision !== null && status.decision !== ARI_DECISION[decision];
 	// A rollback is out of date once the ship has been decided again.
 	return status.phase === 'reviewed' && status.decision !== null;

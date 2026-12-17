@@ -21,6 +21,8 @@
 	// --- project popup state ---
 	let open = $state(false);
 	let editing = $state<ProjectView | null>(null);
+	// Shipping an update to an approved project, rather than viewing it.
+	let updating = $state(false);
 	let screenshotUrl = $state('');
 	let selectedTags = $state<string[]>([]);
 	let isPrior = $state(false);
@@ -39,7 +41,7 @@
 		[/code link/i, 'repo'],
 		[/playable link/i, 'demo'],
 		[/hackatime project/i, 'tags'],
-		[/what you added/i, 'update']
+		[/what you added|what's new/i, 'update']
 	];
 	const badField = $derived(
 		message && !message.ok ? (FIELD_FOR.find(([re]) => re.test(message!.text))?.[1] ?? null) : null
@@ -52,8 +54,10 @@
 	});
 
 	const readOnly = $derived(
-		editing !== null && ['submitted', 'approved', 'rejected'].includes(editing.status)
+		editing !== null && !updating && ['submitted', 'approved', 'rejected'].includes(editing.status)
 	);
+	// An update is reviewed on the same Hackatime projects as the ship before it.
+	const isUpdate = $derived(updating || (editing?.ship ?? 1) > 1);
 	const canShip = $derived(
 		editing !== null && ['draft', 'changes_requested'].includes(editing.status)
 	);
@@ -77,8 +81,11 @@
 		) / 10
 	);
 
-	function openProject(project: ProjectView | null) {
+	const RESHIP_SECONDS = 3600;
+
+	function openProject(project: ProjectView | null, update = false) {
 		editing = project;
+		updating = update;
 		screenshotUrl = project?.screenshotUrl ?? '';
 		selectedTags = [...(project?.hackatimeProjects ?? [])];
 		isPrior = project?.isPriorProject ?? false;
@@ -149,6 +156,11 @@
 		return 'Project saved.';
 	}
 
+	function confirmWithdraw(event: SubmitEvent) {
+		if (!confirm('Take this out of review? You can ship it again whenever you like.'))
+			event.preventDefault();
+	}
+
 	function confirmDelete(event: SubmitEvent) {
 		if (!confirm('Delete this project? This can not be undone.')) event.preventDefault();
 	}
@@ -165,9 +177,18 @@
 		</div>
 	{/if}
 
+	{#if message && !open}
+		<div role={message.ok ? 'status' : 'alert'} class="form-message" class:bad={!message.ok}>
+			{message.text}
+		</div>
+	{/if}
+
 	<div class="project-grid">
 		{#each data.projects as p (p.id)}
-			{@const st = STATUS[p.status]}
+			{@const st =
+				p.ship > 1 && p.status === 'submitted'
+					? { ...STATUS.submitted, label: 'Update in review' }
+					: STATUS[p.status]}
 			{@const editable = p.status === 'draft' || p.status === 'changes_requested'}
 			<article class="project-card">
 				<button
@@ -196,6 +217,9 @@
 							{p.hoursLogged > 0 ? `${fmtHours(p.hoursLogged)} logged` : 'No time logged yet'}
 						</span>
 						{#if p.status === 'approved' && p.paws > 0}<span>{p.paws} paws earned</span>{/if}
+						{#if p.status === 'approved' && p.newSeconds >= 60}
+							<span>{fmtHours(Math.floor(p.newSeconds / 360) / 10)} new since approval</span>
+						{/if}
 						{#each p.hackatimeProjects as tag (tag)}<span>{tag}</span>{/each}
 					</div>
 				</div>
@@ -239,6 +263,22 @@
 								</button>
 							</form>
 						{/if}
+						{#if p.status === 'submitted'}
+							<form
+								method="POST"
+								action="?/withdraw"
+								use:enhance={() =>
+									handled(() =>
+										p.ship > 1
+											? 'Update withdrawn. Your project is back to how it was approved.'
+											: 'Withdrawn. It is a draft again, so you can keep working on it.'
+									)}
+								onsubmit={confirmWithdraw}
+							>
+								<input type="hidden" name="id" value={p.id} />
+								<button type="submit" class="btn btn-secondary btn-small">Withdraw</button>
+							</form>
+						{/if}
 						<button
 							type="button"
 							class="btn btn-secondary btn-small"
@@ -246,6 +286,15 @@
 						>
 							{editable ? 'Edit' : 'View'}
 						</button>
+						{#if p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS}
+							<button
+								type="button"
+								class="btn btn-primary btn-small"
+								onclick={() => openProject(p, true)}
+							>
+								Ship an update
+							</button>
+						{/if}
 					</div>
 				</div>
 			</article>
@@ -265,18 +314,26 @@
 <Modal
 	{open}
 	onclose={() => (open = false)}
-	title={editing ? (readOnly ? editing.title : 'Edit project') : 'New project'}
+	title={editing
+		? updating
+			? `Ship an update to ${editing.title}`
+			: readOnly
+				? editing.title
+				: 'Edit project'
+		: 'New project'}
 	maxWidth="540px"
 >
 	<form
 		id="project-form"
 		method="POST"
-		action="?/save"
+		action={updating ? '?/shipUpdate' : '?/save'}
 		use:enhance={() =>
 			handled((result) => {
-				// Creating or saving closes the popup.
+				// Creating, saving or shipping an update closes the popup.
 				open = false;
-				return afterSave(result);
+				return updating
+					? 'Update shipped! Reviewers will look at the new work.'
+					: afterSave(result);
 			})}
 	>
 		<input type="hidden" name="id" value={editing?.id ?? ''} />
@@ -290,12 +347,18 @@
 			disabled={readOnly || busy}
 			style="border: none; padding: 0; margin: 0; display: contents;"
 		>
+			{#if updating && editing}
+				<p class="readonly-note">
+					You've logged {fmtHours(Math.floor(editing.newSeconds / 360) / 10)} since this was approved.
+					Reviewers look at the new work only, and the hours approved before still count.
+				</p>
+			{/if}
 			{#if readOnly && editing}
 				<p class="readonly-note">
 					{editing.status === 'submitted'
-						? "This project is in review, so it can't be changed right now."
+						? "This project is in review, so it can't be changed right now. To change something, withdraw it from review first."
 						: editing.status === 'approved'
-							? 'This project was approved, so it stays as it was shipped.'
+							? `This project was approved, so it stays as it was shipped. Log an hour of new work on it to ship an update.`
 							: "This project was rejected, so it can't be changed."}
 				</p>
 			{/if}
@@ -336,7 +399,7 @@
 						<input
 							bind:this={fileInput}
 							type="file"
-							accept="image/png,image/jpeg,image/gif,image/webp"
+							accept="image/png,image/jpeg,image/webp"
 							hidden
 							onchange={(e) => void upload(e.currentTarget.files?.[0])}
 						/>
@@ -367,7 +430,7 @@
 									{uploading ? 'Uploading…' : 'Add a screenshot'}
 								</div>
 								<div style="font-size: 11.5px; color: #5c4632;">
-									Click, drop a file here, or paste one. PNG, JPG, GIF or WebP, up to 5 MB.
+									Click, drop a file here, or paste one. A still PNG, JPG or WebP, up to 5 MB.
 								</div>
 							</div>
 						{/if}
@@ -401,7 +464,7 @@
 					>{editing?.description ?? ''}</textarea
 				>
 			</div>
-			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+			<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px;">
 				<div class="form-group">
 					<label for="p-repo">Code link</label>
 					<input
@@ -415,14 +478,14 @@
 					/>
 				</div>
 				<div class="form-group">
-					<label for="p-demo">Demo or video link</label>
+					<label for="p-demo">Playable link</label>
 					<input
 						id="p-demo"
 						aria-invalid={badField === 'demo' || undefined}
 						name="demoUrl"
 						type="url"
 						class="form-control"
-						placeholder="https://..."
+						placeholder="A site or download people can try"
 						value={editing?.demoUrl ?? ''}
 					/>
 				</div>
@@ -451,6 +514,7 @@
 								<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
 									<input
 										type="checkbox"
+										disabled={isUpdate}
 										checked={selectedTags.some(
 											(t) => t.toLowerCase() === option.name.toLowerCase()
 										)}
@@ -466,7 +530,11 @@
 							</div>
 						{/each}
 					</div>
-					<p class="hint">Only time tracked since {data.event.startDate} counts.</p>
+					<p class="hint">
+						{isUpdate
+							? 'An update is counted on the same Hackatime projects as before.'
+							: `Only time tracked since ${data.event.startDate} counts.`}
+					</p>
 				{/if}
 			</div>
 
@@ -481,30 +549,49 @@
 					placeholder="Write &quot;none&quot; if you didn't."
 					>{editing?.aiDeclaration ?? ''}</textarea
 				>
-				<label class="check-row">
-					<input type="checkbox" name="isPriorProject" bind:checked={isPrior} />
-					<span>
-						This project was started before the event, or was <strong>previously shipped</strong> to a
-						Hack Club event.
-					</span>
-				</label>
-				{#if isPrior}
-					<div class="form-group" style="margin-top: 8px;">
-						<label for="p-update">What did you add? <span class="req">*</span></label>
-						<textarea
-							id="p-update"
-							aria-invalid={badField === 'update' || undefined}
-							name="updateDescription"
-							class="form-control"
-							rows="2"
-							maxlength="5000"
-							required
-							placeholder="What did you update and why?"
-							>{editing?.updateDescription ?? ''}</textarea
-						>
-					</div>
+				{#if !isUpdate}
+					<label class="check-row">
+						<input type="checkbox" name="isPriorProject" bind:checked={isPrior} />
+						<span>
+							This project was started before the event, or was <strong>previously shipped</strong> to
+							a Hack Club event.
+						</span>
+					</label>
+					{#if isPrior}
+						<div class="form-group" style="margin-top: 8px;">
+							<label for="p-update">What did you add? <span class="req">*</span></label>
+							<textarea
+								id="p-update"
+								aria-invalid={badField === 'update' || undefined}
+								name="updateDescription"
+								class="form-control"
+								rows="2"
+								maxlength="5000"
+								required
+								placeholder="What did you update and why?"
+								>{editing?.updateDescription ?? ''}</textarea
+							>
+						</div>
+					{/if}
 				{/if}
 			</div>
+			{#if isUpdate}
+				<input type="hidden" name="isPriorProject" value={isPrior ? 'on' : ''} />
+				<div class="form-group">
+					<label for="p-update">What's new since the last ship? <span class="req">*</span></label>
+					<textarea
+						id="p-update"
+						aria-invalid={badField === 'update' || undefined}
+						name="updateDescription"
+						class="form-control"
+						rows="3"
+						maxlength="5000"
+						required
+						placeholder="What did you add or change?"
+						>{updating ? '' : (editing?.updateDescription ?? '')}</textarea
+					>
+				</div>
+			{/if}
 
 			<div class="form-group">
 				<label for="p-note">
@@ -563,7 +650,20 @@
 			<button class="btn btn-secondary" type="button" onclick={() => (open = false)}>
 				{readOnly ? 'Close' : 'Cancel'}
 			</button>
-			{#if !readOnly}
+			{#if updating}
+				<button
+					class="btn btn-primary"
+					type="submit"
+					form="project-form"
+					disabled={busy ||
+						uploading ||
+						!data.event.submissionsOpen ||
+						Boolean(viewer.eligibilityProblem)}
+					title={viewer.eligibilityProblem ?? undefined}
+				>
+					Ship update
+				</button>
+			{:else if !readOnly}
 				<button
 					class="btn {canShip ? 'btn-secondary' : 'btn-primary'}"
 					type="submit"

@@ -197,6 +197,10 @@ describe('buildPayload', () => {
 		duplicateJustification: '',
 		reviewJustification: null,
 		ariShipId: null,
+		ship: 1,
+		bankedMinutes: 0,
+		creditedSeconds: 3 * 3600,
+		creditedAt: new Date('2026-12-22T00:00:00Z'),
 		reviewerId: null,
 		createdAt: new Date(),
 		updatedAt: new Date(),
@@ -218,7 +222,9 @@ describe('buildPayload', () => {
 
 	it('is valid for a complete, eligible maker, with the date range', () => {
 		const payload = buildPayload(project, maker, { startDate: '2026-12-15', otherProjects: [] });
-		expect(payload.validation).toEqual({ valid: true, errors: [] });
+		expect(payload.validation).toMatchObject({ valid: true, errors: [] });
+		// "A" could be a real surname, so it's flagged for the reviewer but doesn't block.
+		expect(payload.validation.warnings).toEqual([expect.stringMatching(/initials/)]);
 		expect(payload.fields['GitHub Username']).toBe('kid');
 		expect(payload.fields['Justification - Hackatime Project Name(s) + Date Range(s)']).toBe(
 			'paw-bot (2026-12-15 to 2026-12-22)'

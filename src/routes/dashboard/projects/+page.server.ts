@@ -8,7 +8,8 @@ import {
 	ProjectError,
 	projectInput,
 	submitProject,
-	updateProject
+	updateProject,
+	withdrawProject
 } from '#lib/server/services/projects.ts';
 import { storeScreenshot } from '#lib/server/services/uploads.ts';
 import { firstIssue, formToObject } from '#lib/server/validation.ts';
@@ -50,6 +51,28 @@ export const actions: Actions = {
 		return attempt(async () => {
 			await submitProject(requireUser(locals), parsed.data.id);
 			return { submitted: true };
+		});
+	},
+
+	// An approved project, shipped again with the maker's edits and what's new.
+	shipUpdate: async ({ request, locals }) => {
+		const form = formToObject(await request.formData());
+		const parsed = projectInput.safeParse(form);
+		if (!parsed.success) return fail(400, { message: firstIssue(parsed.error) });
+		const id = typeof form.id === 'string' ? form.id : '';
+		if (!id) return fail(400, { message: 'Pick a project to update.' });
+		return attempt(async () => {
+			await submitProject(requireUser(locals), id, parsed.data);
+			return { submitted: true };
+		});
+	},
+
+	withdraw: async ({ request, locals }) => {
+		const parsed = idInput.safeParse(formToObject(await request.formData()));
+		if (!parsed.success) return fail(400, { message: 'Pick a project to withdraw.' });
+		return attempt(async () => {
+			await withdrawProject(requireUser(locals), parsed.data.id);
+			return { withdrawn: true };
 		});
 	},
 

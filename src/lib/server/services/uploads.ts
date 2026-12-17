@@ -37,6 +37,17 @@ export function sniffImage(bytes: Uint8Array): keyof typeof MIME | null {
 	return null;
 }
 
+/** A WebP with the animation flag set (VP8X chunk). HQ wants a still screenshot. */
+export function isAnimatedWebp(bytes: Uint8Array): boolean {
+	const b = Buffer.from(bytes.subarray(0, 21));
+	return (
+		b.length >= 21 &&
+		b.subarray(0, 4).toString('latin1') === 'RIFF' &&
+		b.subarray(8, 16).toString('latin1') === 'WEBPVP8X' &&
+		(b[20]! & 0x02) !== 0
+	);
+}
+
 export type UploadResult = { ok: true; url: string } | { ok: false; error: string };
 
 /**
@@ -50,7 +61,8 @@ export async function storeScreenshot(file: File, userId: string): Promise<Uploa
 	if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: 'Screenshots can be at most 5 MB.' };
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	const ext = sniffImage(bytes);
-	if (!ext) return { ok: false, error: 'Screenshots must be PNG, JPG, GIF or WebP images.' };
+	if (!ext || ext === 'gif' || isAnimatedWebp(bytes))
+		return { ok: false, error: 'Screenshots must be still PNG, JPG or WebP images.' };
 	const name = `${makeId('screenshot')}.${ext}`;
 
 	if (CDN_TOKEN) {

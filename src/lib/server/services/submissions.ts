@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { PUBLIC_URL, STAGING } from '$app/env/private';
 import { db, type Executor } from '../db';
 import {
@@ -21,14 +21,51 @@ import {
 import { normalizeLink } from '../integrations/unified';
 import { getEventConfig } from './config';
 import { ageOn } from './eligibility';
+import { isMovingImage, isVideoLink, lastNameProblem, lastNameWarning } from './ship-checks';
 
-export type Validation = { valid: boolean; errors: string[] };
+export type Validation = { valid: boolean; errors: string[]; warnings: string[] };
 export type Payload = { fields: Record<string, unknown>; validation: Validation };
 
 /** Hours shown to one decimal can round a little below the logged time; that is not a cut. */
 export const DEFLATION_SLACK_MINUTES = 3;
 
 const hoursOf = (minutes: number) => Math.round((minutes / 60) * 100) / 100;
+
+/** What one approved ship of a project counts for: re-ships only count their new work. */
+export type ShipFacts = {
+	ship: number;
+	minutes: number;
+	loggedSeconds: number;
+	earlierMinutes: number;
+	windowStart: Date | null;
+};
+
+/**
+ * The current ship's numbers, worked out from the project as it stands, before the ship's own
+ * approval is credited. A first ship counts everything since the event started.
+ */
+export function currentShipFacts(project: Project): ShipFacts {
+	const update = project.ship > 1;
+	const earlierMinutes = update ? project.bankedMinutes : 0;
+	return {
+		ship: project.ship,
+		minutes: Math.max(0, project.approvedMinutes - earlierMinutes),
+		loggedSeconds: Math.max(0, project.secondsLogged - (update ? project.creditedSeconds : 0)),
+		earlierMinutes,
+		windowStart: update ? project.creditedAt : null
+	};
+}
+
+function factsOf(sub: YswsSubmission, project: Project): ShipFacts {
+	if (sub.minutes === null) return currentShipFacts(project);
+	return {
+		ship: sub.ship,
+		minutes: sub.minutes,
+		loggedSeconds: sub.loggedSeconds ?? project.secondsLogged,
+		earlierMinutes: sub.earlierMinutes,
+		windowStart: sub.windowStart
+	};
+}
 
 function githubUsername(repoUrl: string, fallback: string | null) {
 	try {
@@ -55,10 +92,17 @@ export function absoluteUrl(url: string) {
 export function buildPayload(
 	project: Project,
 	maker: User | null,
-	opts: { startDate: string; otherProjects: Pick<Project, 'id' | 'repoUrl'>[] }
+	opts: {
+		startDate: string;
+		otherProjects: Pick<Project, 'id' | 'repoUrl'>[];
+		facts?: ShipFacts;
+	}
 ): Payload {
 	const errors: string[] = [];
-	const hours = hoursOf(project.approvedMinutes);
+	const warnings: string[] = [];
+	const facts = opts.facts ?? currentShipFacts(project);
+	const isUpdate = facts.ship > 1;
+	const hours = hoursOf(facts.minutes);
 	const address = maker?.address ?? null;
 	const firstName = maker?.firstName ?? '';
 	const lastName = maker?.lastName ?? '';
@@ -66,12 +110,18 @@ export function buildPayload(
 	const endDate = (project.decidedAt ?? project.submittedAt ?? new Date())
 		.toISOString()
 		.slice(0, 10);
-	const dateRange = `${opts.startDate} to ${endDate}`;
+	const fromDate =
+		isUpdate && facts.windowStart ? facts.windowStart.toISOString().slice(0, 10) : '';
+	const dateRange = `${fromDate || opts.startDate} to ${endDate}`;
 	const tags = project.hackatimeProjects.join(', ');
 
 	if (!maker) errors.push('The maker no longer has an account');
 	if (!maker?.email) errors.push('Missing email address');
-	if (!firstName || !lastName) errors.push('Missing first or last name');
+	if (!firstName) errors.push('Missing first name');
+	const nameProblem = lastNameProblem(lastName);
+	if (nameProblem) errors.push(nameProblem);
+	const nameWarning = lastNameWarning(firstName, lastName);
+	if (nameWarning) warnings.push(nameWarning);
 	if (!maker?.birthday) errors.push('Missing birthday');
 	if (!address?.line1) errors.push('Missing street address');
 	if (!address?.city) errors.push('Missing city');
@@ -81,6 +131,9 @@ export function buildPayload(
 	if (!project.description) errors.push('Missing description');
 	if (!project.repoUrl) errors.push('Missing code URL');
 	if (!project.demoUrl) errors.push('Missing playable URL');
+	else if (isVideoLink(project.demoUrl))
+		errors.push('The playable URL is a video, not something people can try');
+	if (isMovingImage(screenshot)) errors.push('The screenshot is a GIF or video, not a still image');
 	if (!screenshot || screenshot.includes('localhost') || screenshot.includes('127.0.0.1')) {
 		errors.push('Missing a public screenshot');
 	}
@@ -130,14 +183,14 @@ export function buildPayload(
 	const review = project.reviewJustification;
 	const viaAri = review?.source === 'ari';
 	const reviewedIn = viaAri ? 'Ari' : 'Tailon';
-	const logged = hoursOf(Math.round(project.secondsLogged / 60));
+	const loggedMinutes = Math.round(facts.loggedSeconds / 60);
+	const logged = hoursOf(loggedMinutes);
 	const hackatimeRanges = review?.hackatimeProjects || (tags ? `${tags} (${dateRange})` : '');
 	const features = review?.technicalFeatures || project.description;
 	// Ari counts time over its own window, so only its reviewer knows whether hours were cut: use
 	// its deflation reason as written (as 3am does). An admin review here compares with the
 	// logged time and must give a reason for a cut (as tty does).
-	const deflated =
-		project.approvedMinutes < Math.round(project.secondsLogged / 60) - DEFLATION_SLACK_MINUTES;
+	const deflated = facts.minutes < loggedMinutes - DEFLATION_SLACK_MINUTES;
 	const deflation = viaAri
 		? (review?.deflationReason ?? '')
 		: deflated
@@ -146,14 +199,27 @@ export function buildPayload(
 					.join(' ')
 			: '';
 
+	// A re-ship is its own record with only the new hours, marked so it isn't taken for a
+	// duplicate of the earlier record for the same code (as Macondo does).
+	const earlier = hoursOf(facts.earlierMinutes);
+	const updateNote = isUpdate
+		? `Update ship ${facts.ship} of this project. Earlier ships were approved for ${earlier}h and have their own record; this record only counts the ${hours}h of new work since ${fromDate || 'the last approval'}.`
+		: '';
+	const approvedFor = isUpdate
+		? `Approved in ${reviewedIn} for ${hours}h of new work (update ship ${facts.ship}).`
+		: `Approved in ${reviewedIn} for ${hours}h.`;
+
 	set('Optional - Override Hours Spent', hours);
 	set(
 		'Optional - Override Hours Spent Justification',
 		[
+			isUpdate
+				? `[UPDATE SHIP - NOT A DUPLICATE]\n${updateNote}${project.updateDescription ? `\nWhat's new: ${project.updateDescription}` : ''}`
+				: '',
 			`[HACKATIME]\nProjects: ${hackatimeRanges || 'none'}\nDates: ${dateRange}\nLogged: ${logged}h`,
 			review?.lapseLinks ? `[LAPSE]\n${review.lapseLinks}` : '',
 			`[PROJECT]\n${features}`,
-			`[REVIEW]\nApproved in ${reviewedIn} for ${hours}h.`,
+			`[REVIEW]\n${approvedFor}`,
 			deflation ? `[DEFLATION]\n${deflation}` : ''
 		]
 			.filter(Boolean)
@@ -167,33 +233,51 @@ export function buildPayload(
 	set('Justification - Lapse Links, comma-separated', review?.lapseLinks);
 	set('Justification - Specific Technical Features', features);
 	set('Justification - Deflation Justification', deflation);
-	set('Justification - Additional Justification', `Approved in ${reviewedIn} for ${hours}h.`);
-	set('Optional - Override Duplicate Justification', project.duplicateJustification);
+	set('Justification - Additional Justification', approvedFor);
+	set(
+		'Optional - Override Duplicate Justification',
+		[updateNote, project.duplicateJustification].filter(Boolean).join('\n\n')
+	);
 
-	return { fields, validation: { valid: errors.length === 0, errors } };
+	return { fields, validation: { valid: errors.length === 0, errors, warnings } };
 }
 
-async function payloadFor(exec: Executor, project: Project) {
+async function payloadFor(exec: Executor, project: Project, facts?: ShipFacts) {
 	const [maker] = await exec.select().from(users).where(eq(users.id, project.userId));
 	const others = await exec
 		.select({ id: projects.id, repoUrl: projects.repoUrl })
 		.from(projects)
 		.where(inArray(projects.status, ['submitted', 'approved']));
 	const { startDate } = await getEventConfig(exec);
-	return buildPayload(project, maker ?? null, { startDate, otherProjects: others });
+	return buildPayload(project, maker ?? null, { startDate, otherProjects: others, facts });
 }
 
-/** Makes sure an approved project has a submission row, queued for sending. */
-export async function queueSubmission(exec: Executor, projectId: string) {
+/** Makes sure an approved ship has a submission row, queued for sending. */
+export async function queueSubmission(exec: Executor, projectId: string, facts: ShipFacts) {
+	const values = {
+		minutes: facts.minutes,
+		loggedSeconds: facts.loggedSeconds,
+		earlierMinutes: facts.earlierMinutes,
+		windowStart: facts.windowStart
+	};
 	const [row] = await exec
 		.insert(yswsSubmissions)
-		.values({ id: makeId('sub'), projectId, state: 'queued' })
+		.values({ id: makeId('sub'), projectId, ship: facts.ship, state: 'queued', ...values })
 		.onConflictDoUpdate({
-			target: yswsSubmissions.projectId,
-			set: { state: 'queued', error: null }
+			target: [yswsSubmissions.projectId, yswsSubmissions.ship],
+			set: { state: 'queued', error: null, ...values }
 		})
 		.returning();
 	return row!;
+}
+
+/** The record for one ship of a project, if it was ever approved. */
+export async function submissionFor(projectId: string, ship: number) {
+	const [row] = await db
+		.select()
+		.from(yswsSubmissions)
+		.where(and(eq(yswsSubmissions.projectId, projectId), eq(yswsSubmissions.ship, ship)));
+	return row ?? null;
 }
 
 type Outcome = { ok: boolean; state: YswsSubmission['state']; error: string | null };
@@ -202,16 +286,16 @@ type Outcome = { ok: boolean; state: YswsSubmission['state']; error: string | nu
  * Sends (or updates) one approved project in Airtable. The submission row stays locked
  * for the whole call, so an approval and a manual push can't both create a record.
  */
-export async function pushSubmission(projectId: string): Promise<Outcome> {
+export async function pushSubmission(submissionId: string): Promise<Outcome> {
 	return db.transaction(async (tx) => {
 		const [sub] = await tx
 			.select()
 			.from(yswsSubmissions)
-			.where(eq(yswsSubmissions.projectId, projectId))
+			.where(eq(yswsSubmissions.id, submissionId))
 			.for('update');
-		const [project] = await tx.select().from(projects).where(eq(projects.id, projectId));
 		if (!sub)
 			return { ok: false, state: 'error' as const, error: 'No submission for this project.' };
+		const [project] = await tx.select().from(projects).where(eq(projects.id, sub.projectId));
 
 		const save = async (patch: Partial<YswsSubmission>): Promise<Outcome> => {
 			const [row] = await tx
@@ -222,20 +306,22 @@ export async function pushSubmission(projectId: string): Promise<Outcome> {
 			return { ok: !row!.error, state: row!.state, error: row!.error };
 		};
 
-		if (!project || project.status !== 'approved') {
+		// An earlier ship stays approved while a later one is being reviewed.
+		if (!project || (project.status !== 'approved' && sub.ship >= project.ship)) {
 			return save({ state: 'error', error: 'Only approved projects are sent to Airtable.' });
 		}
+		const facts = factsOf(sub, project);
 		if (sub.yswsRecordId) {
-			if (sub.pushedMinutes !== null && sub.pushedMinutes !== project.approvedMinutes) {
+			if (sub.pushedMinutes !== null && sub.pushedMinutes !== facts.minutes) {
 				return save({
 					state: 'needs_manual_fix',
-					error: `Approved hours changed from ${hoursOf(sub.pushedMinutes)} to ${hoursOf(project.approvedMinutes)} after it reached Unified YSWS (${sub.yswsRecordId}). Fix it there by hand.`
+					error: `Approved hours changed from ${hoursOf(sub.pushedMinutes)} to ${hoursOf(facts.minutes)} after it reached Unified YSWS (${sub.yswsRecordId}). Fix it there by hand.`
 				});
 			}
 			return save({ state: 'unified_synced', error: null });
 		}
 
-		const payload = await payloadFor(tx, project);
+		const payload = await payloadFor(tx, project, facts);
 		if (!payload.validation.valid) {
 			return save({
 				state: 'blocked',
@@ -274,7 +360,7 @@ export async function pushSubmission(projectId: string): Promise<Outcome> {
 			error: null,
 			recordId: result.id,
 			airtableTable: cfg.table,
-			pushedMinutes: project.approvedMinutes,
+			pushedMinutes: facts.minutes,
 			sentAt: new Date()
 		});
 	});
@@ -284,12 +370,12 @@ export async function pushSubmission(projectId: string): Promise<Outcome> {
  * The project is no longer approved, so its hours must leave Airtable. Records that already
  * reached Unified YSWS can't be pulled back automatically and are flagged for a human.
  */
-export async function revokeSubmission(projectId: string): Promise<Outcome | null> {
+export async function revokeSubmission(projectId: string, ship: number): Promise<Outcome | null> {
 	return db.transaction(async (tx) => {
 		const [sub] = await tx
 			.select()
 			.from(yswsSubmissions)
-			.where(eq(yswsSubmissions.projectId, projectId))
+			.where(and(eq(yswsSubmissions.projectId, projectId), eq(yswsSubmissions.ship, ship)))
 			.for('update');
 		if (!sub || sub.state === 'revoked') return null;
 		const save = async (patch: Partial<YswsSubmission>): Promise<Outcome> => {
@@ -392,5 +478,12 @@ export async function listSubmissions() {
 /** Preview of what would be sent right now, for the review screen. */
 export async function previewPayload(projectId: string) {
 	const [project] = await db.select().from(projects).where(eq(projects.id, projectId));
-	return project ? payloadFor(db, project) : null;
+	if (!project) return null;
+	// Once this ship was approved, show what its record holds; before that, what it would be.
+	const sub = await submissionFor(project.id, project.ship);
+	return payloadFor(
+		db,
+		project,
+		sub && sub.state !== 'revoked' ? factsOf(sub, project) : undefined
+	);
 }

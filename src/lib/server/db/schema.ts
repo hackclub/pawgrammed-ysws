@@ -15,6 +15,7 @@ import {
 	smallint,
 	text,
 	timestamp,
+	uniqueIndex,
 	uuid
 } from 'drizzle-orm/pg-core';
 
@@ -145,6 +146,13 @@ export const projects = pgTable(
 		reviewJustification: jsonb('review_justification').$type<ReviewJustification>(),
 		// Ari's id for the open ship, while the project is in Ari's queue.
 		ariShipId: text('ari_ship_id'),
+		// Re-ships: which ship of the project is current (1 = the first), the approved minutes
+		// from earlier ships, and the logged time and moment of the last approval. New work for
+		// a re-ship is counted from there, as Ari does.
+		ship: integer('ship').notNull().default(1),
+		bankedMinutes: integer('banked_minutes').notNull().default(0),
+		creditedSeconds: integer('credited_seconds').notNull().default(0),
+		creditedAt: timestamp('credited_at', { withTimezone: true }),
 		reviewerId: uuid('reviewer_id').references(() => users.id, { onDelete: 'set null' }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
@@ -329,8 +337,13 @@ export const yswsSubmissions = pgTable(
 		id: text('id').primaryKey(),
 		projectId: text('project_id')
 			.notNull()
-			.unique()
 			.references(() => projects.id, { onDelete: 'cascade' }),
+		// One record per approved ship: a re-ship gets its own record with only its new hours.
+		ship: integer('ship').notNull().default(1),
+		minutes: integer('minutes'),
+		loggedSeconds: integer('logged_seconds'),
+		earlierMinutes: integer('earlier_minutes').notNull().default(0),
+		windowStart: timestamp('window_start', { withTimezone: true }),
 		state: submissionStateEnum('state').notNull().default('queued'),
 		recordId: text('record_id'),
 		airtableTable: text('airtable_table'),
@@ -347,7 +360,10 @@ export const yswsSubmissions = pgTable(
 		firstSubmittedAt: timestamp('first_submitted_at', { withTimezone: true }),
 		revokedAt: timestamp('revoked_at', { withTimezone: true })
 	},
-	(t) => [index('ysws_submissions_state_idx').on(t.state)]
+	(t) => [
+		index('ysws_submissions_state_idx').on(t.state),
+		uniqueIndex('ysws_submissions_project_ship_idx').on(t.projectId, t.ship)
+	]
 );
 
 // Fallback screenshot storage, used only when the Hack Club CDN is not configured.
