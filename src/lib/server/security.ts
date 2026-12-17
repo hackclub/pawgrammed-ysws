@@ -106,3 +106,23 @@ export function isCrossSiteWrite(event: RequestEvent) {
 	// stop form posts in production, but this one shouldn't lean on it.)
 	return true;
 }
+
+/** Where makers flagged on Hackatime are sent. */
+export const FRAUD_URL = 'https://fraud.hackclub.com';
+
+/**
+ * What a flagged (banned) maker may still open: the public home page, logging out, the
+ * login callback, public screenshots and machine endpoints. Everything else sends them to
+ * FRAUD_URL. `path` is the matched route id (or the decoded path when nothing matched).
+ */
+export function bannedMayVisit(path: string) {
+	const under = (p: string) => path === p || path.startsWith(`${p}/`);
+	return (
+		path === '/' ||
+		path === '/healthz' ||
+		under('/logout') ||
+		under('/auth') ||
+		under('/uploads') ||
+		under('/api/webhooks')
+	);
+}

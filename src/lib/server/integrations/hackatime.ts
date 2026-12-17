@@ -72,6 +72,29 @@ export async function fetchMe(token: string): Promise<HackatimeMe | 'unauthorize
 }
 
 /**
+ * Public trust lookup by Slack ID, so a ban shows up before the maker connects Hackatime.
+ * Returns the trust level ('red', 'green'…), 'none' when no Hackatime account has that
+ * Slack ID, or null when Hackatime couldn't be reached (callers must treat that as
+ * "don't know", never as a ban).
+ */
+export async function fetchTrustBySlackId(slackId: string): Promise<string | null> {
+	if (!/^[UW][A-Z0-9]{2,30}$/.test(slackId)) return null;
+	try {
+		const res = await fetchWithTimeout(
+			`${HACKATIME}/api/v1/users/${slackId}/trust_factor`,
+			{},
+			8_000
+		);
+		if (res.status === 404) return 'none';
+		if (!res.ok) return null;
+		const data = await readJson<{ trust_level?: string }>(res);
+		return data?.trust_level || null;
+	} catch {
+		return null;
+	}
+}
+
+/**
  * Projects with time since `startDate`. 'restricted' means Hackatime refused: it does that
  * for convicted (red) accounts and accounts pending deletion.
  */

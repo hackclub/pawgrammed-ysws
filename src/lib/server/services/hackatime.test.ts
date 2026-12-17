@@ -6,7 +6,7 @@ import { decrypt, encrypt } from '../crypto';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { eligibilityProblem } from './eligibility';
-import { connectHackatime, sweepHackatimeBans } from './hackatime';
+import { checkBanBySlack, connectHackatime, sweepHackatimeBans } from './hackatime';
 import { pushSubmission } from './submissions';
 
 function hackatime(opts: { trust?: string; id?: number; projectsStatus?: number }) {
@@ -196,5 +196,84 @@ describe('Hackatime', () => {
 
 		expect(await pushSubmission('new')).toMatchObject({ state: 'blocked' });
 		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
+	});
+});
+
+/** Hackatime's public trust lookup by Slack ID: `levels` maps Slack ID to a trust level. */
+function trustBySlack(levels: Record<string, string>) {
+	return mockFetch((url) => {
+		const m = /^\/api\/v1\/users\/([^/]+)\/trust_factor$/.exec(url.pathname);
+		if (url.hostname !== 'hackatime.hackclub.com' || !m) return undefined;
+		const level = levels[m[1]!] ?? 'none';
+		if (level === 'down') return new Response('oops', { status: 502 });
+		if (level === 'none') return Response.json({ error: 'User not found' }, { status: 404 });
+		return Response.json({ trust_level: level, trust_value: 0 });
+	});
+}
+
+describe('Hackatime bans by Slack ID', () => {
+	beforeEach(resetDatabase);
+	afterEach(() => vi.unstubAllGlobals());
+
+	const banOf = async (id: string) =>
+		(await db.select().from(users).where(eq(users.id, id)))[0]!.hackatimeBannedAt;
+
+	it('catches a red account at login, before Hackatime is connected', async () => {
+		const user = await makeUser({ slackId: 'UBAD' });
+		trustBySlack({ UBAD: 'red' });
+		expect(await checkBanBySlack(user)).toBe(true);
+		expect(await banOf(user.id)).not.toBeNull();
+	});
+
+	it('lets clean, unknown and unreachable lookups through without banning', async () => {
+		const clean = await makeUser({ slackId: 'UOK' });
+		const unknown = await makeUser({ slackId: 'UNEW' });
+		const down = await makeUser({ slackId: 'UDOWN' });
+		const noSlack = await makeUser();
+		trustBySlack({ UOK: 'green', UDOWN: 'down' });
+		for (const u of [clean, unknown, down, noSlack]) {
+			expect(await checkBanBySlack(u)).toBe(false);
+			expect(await banOf(u.id)).toBeNull();
+		}
+	});
+
+	it('the sweep bans and clears makers who never connected, by Slack ID', async () => {
+		const flagged = await makeUser({ slackId: 'UBAD' });
+		const cleared = await makeUser({ slackId: 'UOK', hackatimeBannedAt: new Date() });
+		const gone = await makeUser({ slackId: 'UGONE', hackatimeBannedAt: new Date() });
+		trustBySlack({ UBAD: 'red', UOK: 'blue' });
+		const summary = await sweepHackatimeBans();
+		expect(summary).toMatchObject({ banned: 1, unbanned: 1 });
+		expect(await banOf(flagged.id)).not.toBeNull();
+		expect(await banOf(cleared.id)).toBeNull();
+		// No Hackatime account any more isn't a clearance.
+		expect(await banOf(gone.id)).not.toBeNull();
+	});
+
+	it('the sweep checks each unconnected maker at most hourly', async () => {
+		await makeUser({ slackId: 'UOK' });
+		const calls = trustBySlack({ UOK: 'green' });
+		await sweepHackatimeBans();
+		await sweepHackatimeBans();
+		expect(calls.filter((c) => c.url.pathname.endsWith('/trust_factor'))).toHaveLength(1);
+	});
+
+	it('never lifts a ban while the Slack-linked account is still red', async () => {
+		const maker = await makeUser({
+			slackId: 'UBAD',
+			hackatimeId: '2',
+			hackatimeToken: encrypt('t2'),
+			hackatimeBannedAt: new Date()
+		});
+		mockFetch((url) => {
+			if (url.pathname === '/api/v1/authenticated/me')
+				return Response.json({ id: 2, trust_factor: { trust_level: 'green' } });
+			if (url.pathname === '/api/v1/users/UBAD/trust_factor')
+				return Response.json({ trust_level: 'red' });
+			return undefined;
+		});
+		const summary = await sweepHackatimeBans();
+		expect(summary.unbanned).toBe(0);
+		expect(await banOf(maker.id)).not.toBeNull();
 	});
 });

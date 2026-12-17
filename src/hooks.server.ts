@@ -8,7 +8,14 @@ import { DISABLE_JOBS } from '$app/env/private';
 import { migrateDatabase } from '#lib/server/migrate.ts';
 import { startJobs } from '#lib/server/jobs/index.ts';
 import { aliasRedirect } from '#lib/server/domains.ts';
-import { clientIp, isCrossSiteWrite, rateLimit, rateLimitKey } from '#lib/server/security.ts';
+import {
+	bannedMayVisit,
+	clientIp,
+	FRAUD_URL,
+	isCrossSiteWrite,
+	rateLimit,
+	rateLimitKey
+} from '#lib/server/security.ts';
 import { cookieName, userForSession } from '#lib/server/services/sessions.ts';
 import { isAdminIdentity } from '#lib/server/services/users.ts';
 
@@ -99,6 +106,13 @@ const guard: Handle = ({ event, resolve }) => {
 		return new Response('Not found', { status: 404 });
 	}
 	const write = event.request.method !== 'GET' && event.request.method !== 'HEAD';
+	// Makers flagged on Hackatime only get the home page; everything else goes to the fraud
+	// team's page. Admins keep access so a mistaken flag can't lock the organizers out.
+	const flagged = event.locals.user?.hackatimeBannedAt && !event.locals.isAdmin;
+	if (flagged && !bannedMayVisit(path)) {
+		if (write) return new Response('This account is flagged.', { status: 403 });
+		return new Response(null, { status: 303, headers: { Location: FRAUD_URL } });
+	}
 	if (write && under(path, '/dashboard') && !event.locals.user) {
 		return new Response('Log in again.', { status: 401 });
 	}

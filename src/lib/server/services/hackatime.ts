@@ -1,8 +1,13 @@
-import { and, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import { db } from '../db';
 import { projects, users, yswsSubmissions, type HackatimeProject, type User } from '../db/schema';
 import { decrypt, encrypt } from '../crypto';
-import { exchangeHackatimeCode, fetchMe, fetchProjects } from '../integrations/hackatime';
+import {
+	exchangeHackatimeCode,
+	fetchMe,
+	fetchProjects,
+	fetchTrustBySlackId
+} from '../integrations/hackatime';
 import { getEventConfig } from './config';
 import { notify } from './notifications';
 import { isAdminIdentity } from './users';
@@ -60,6 +65,25 @@ async function alertAdminsOfBan(maker: User) {
 	);
 	for (const admin of admins)
 		await notify(db, admin.id, { type: 'hackatime_ban', title: 'Hackatime ban', message });
+}
+
+/**
+ * Looks the maker up on Hackatime by Slack ID, so a red account is caught at login even if
+ * they never connect Hackatime here. Returns whether they're banned. If Hackatime can't be
+ * reached this never bans; the sweep tries again later.
+ */
+export async function checkBanBySlack(user: User): Promise<boolean> {
+	if (user.hackatimeBannedAt) return true;
+	if (!user.slackId) return false;
+	const level = await fetchTrustBySlackId(user.slackId);
+	if (level === 'red') {
+		await ban(user.id, level);
+		return true;
+	}
+	if (level !== null && !user.hackatimeToken) {
+		await db.update(users).set({ hackatimeCheckedAt: new Date() }).where(eq(users.id, user.id));
+	}
+	return false;
 }
 
 export type ConnectResult =
@@ -209,6 +233,7 @@ export async function sweepHackatimeBans() {
 			id: users.id,
 			token: users.hackatimeToken,
 			hackatimeId: users.hackatimeId,
+			slackId: users.slackId,
 			bannedAt: users.hackatimeBannedAt
 		})
 		.from(users)
@@ -237,8 +262,13 @@ export async function sweepHackatimeBans() {
 				if (!next.bannedAt) summary.banned++;
 				await ban(next.id, me.trustLevel);
 			} else {
-				// Only lift a ban when Hackatime has cleared the same account that was flagged.
-				const lift = Boolean(next.bannedAt) && next.hackatimeId === me.id;
+				// Only lift a ban when Hackatime has cleared the same account that was flagged, and
+				// the account on their Slack ID isn't red (or unknown) either.
+				let lift = Boolean(next.bannedAt) && next.hackatimeId === me.id;
+				if (lift && next.slackId) {
+					const bySlack = await fetchTrustBySlackId(next.slackId);
+					if (bySlack === 'red' || bySlack === null) lift = false;
+				}
 				if (lift) summary.unbanned++;
 				await db
 					.update(users)
@@ -252,5 +282,58 @@ export async function sweepHackatimeBans() {
 		}
 	};
 	await Promise.all(Array.from({ length: 4 }, worker));
+	await sweepUnconnected(summary);
 	return summary;
+}
+
+/**
+ * Makers who never connected Hackatime are looked up by Slack ID instead, at most hourly
+ * each. Their bans can only have come from that lookup (no flagged account is on record),
+ * so a clear answer for the same Slack ID lifts them.
+ */
+async function sweepUnconnected(summary: {
+	checked: number;
+	banned: number;
+	unbanned: number;
+	unreachable: number;
+}) {
+	const due = await db
+		.select({ id: users.id, slackId: users.slackId, bannedAt: users.hackatimeBannedAt })
+		.from(users)
+		.where(
+			and(
+				isNull(users.hackatimeToken),
+				isNull(users.hackatimeId),
+				isNotNull(users.slackId),
+				or(
+					isNull(users.hackatimeCheckedAt),
+					lt(users.hackatimeCheckedAt, new Date(Date.now() - 60 * 60_000))
+				)
+			)
+		)
+		.limit(200);
+	const queue = [...due];
+	const worker = async () => {
+		for (let next = queue.shift(); next; next = queue.shift()) {
+			const level = await fetchTrustBySlackId(next.slackId!);
+			summary.checked++;
+			if (level === null) {
+				summary.unreachable++;
+				continue;
+			}
+			if (level === 'red') {
+				if (!next.bannedAt) summary.banned++;
+				await ban(next.id, level);
+				continue;
+			}
+			// 'none' (no Hackatime account) isn't a clearance: deleted accounts look the same.
+			const lift = Boolean(next.bannedAt) && level !== 'none';
+			if (lift) summary.unbanned++;
+			await db
+				.update(users)
+				.set({ hackatimeCheckedAt: new Date(), ...(lift ? { hackatimeBannedAt: null } : {}) })
+				.where(eq(users.id, next.id));
+		}
+	};
+	await Promise.all(Array.from({ length: 4 }, worker));
 }

@@ -1,6 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { describe, expect, it } from 'vitest';
-import { isCrossSiteWrite, rateLimitKey } from './security';
+import { bannedMayVisit, isCrossSiteWrite, rateLimitKey } from './security';
 import { safeReturnTo } from './validation';
 
 const site = 'https://tailon.hackclub.com';
@@ -52,5 +52,29 @@ describe('isCrossSiteWrite', () => {
 	});
 	it('leaves reads alone', () => {
 		expect(isCrossSiteWrite(event('GET'))).toBe(false);
+	});
+});
+
+describe('bannedMayVisit', () => {
+	it('leaves flagged makers only the home page, logout, login callback and public files', () => {
+		for (const ok of [
+			'/',
+			'/healthz',
+			'/logout',
+			'/auth/callback',
+			'/uploads/screenshots/[name]',
+			'/api/webhooks/ari'
+		])
+			expect(bannedMayVisit(ok)).toBe(true);
+		for (const no of [
+			'/dashboard',
+			'/dashboard/shop',
+			'/dashboard/projects',
+			'/login',
+			'/authx',
+			'/logoutx',
+			'/nonexistent'
+		])
+			expect(bannedMayVisit(no)).toBe(false);
 	});
 });
