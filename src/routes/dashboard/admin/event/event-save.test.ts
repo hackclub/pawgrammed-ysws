@@ -10,7 +10,7 @@ async function save(ticked: string[]) {
 	const form = new FormData();
 	form.set('eventName', 'Tailon');
 	form.set('startDate', '2026-12-01');
-	form.set('endDate', '2026-12-31');
+	form.set('endDate', '2099-12-31');
 	form.set('multiplier', '1');
 	for (const name of ticked) form.set(name, 'on');
 	const request = new Request('http://localhost/dashboard/admin/event?/save', {

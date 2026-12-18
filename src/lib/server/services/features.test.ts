@@ -68,3 +68,25 @@ describe('Feature switches', () => {
 		expect(shipPost(update, maker)).toContain('2h logged since its last approval.\n>Dog facts');
 	});
 });
+
+describe('Submission deadline', () => {
+	beforeEach(resetDatabase);
+
+	it('switches read-only on once the deadline day has ended in UTC, once per deadline', async () => {
+		await updateEventConfig({ endDate: '2027-01-31', readOnly: false });
+
+		// Still the 31st in UTC: open.
+		expect((await getEventConfig(db, new Date('2027-01-31T23:59:59Z'))).readOnly).toBe(false);
+		// 00:00 UTC on 1 Feb: read-only.
+		expect((await getEventConfig(db, new Date('2027-02-01T00:00:00Z'))).readOnly).toBe(true);
+
+		// An admin turns it back off afterwards, and it stays off.
+		await updateEventConfig({ readOnly: false });
+		expect((await getEventConfig(db, new Date('2027-02-02T12:00:00Z'))).readOnly).toBe(false);
+
+		// Moving the deadline gives it a new one to watch.
+		await updateEventConfig({ endDate: '2027-02-10' });
+		expect((await getEventConfig(db, new Date('2027-02-10T12:00:00Z'))).readOnly).toBe(false);
+		expect((await getEventConfig(db, new Date('2027-02-11T00:00:01Z'))).readOnly).toBe(true);
+	});
+});

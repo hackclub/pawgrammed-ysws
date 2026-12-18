@@ -1,7 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { DATABASE_URL } from '$app/env/private';
 import { db } from '../db';
-import { users } from '../db/schema';
+import { eventConfig, users } from '../db/schema';
+import { DEFAULT_EVENT_CONFIG } from '../services/config';
 import { migrateDatabase } from '../migrate';
 import { settleBackground } from '../services/projects';
 
@@ -23,6 +24,9 @@ export async function resetDatabase() {
 		truncate users, sessions, projects, project_events, paws_ledger, shop_items, orders,
 		notifications, event_config, ysws_submissions, uploads, ari_deliveries, slack_reminders restart identity cascade
 	`);
+	// A deadline far off, so read-only mode never switches itself on in tests that don't set one
+	// (the real default deadline would, once that date has passed).
+	await db.insert(eventConfig).values({ ...DEFAULT_EVENT_CONFIG, endDate: '2099-12-31' });
 }
 
 let counter = 0;

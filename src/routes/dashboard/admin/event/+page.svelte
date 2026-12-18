@@ -117,6 +117,10 @@
 					required
 					value={c.endDate}
 				/>
+				<span class="hint">
+					Read-only mode turns on by itself when this day ends, at 00:00 UTC. You can turn it off
+					again afterwards.
+				</span>
 			</div>
 		</div>
 

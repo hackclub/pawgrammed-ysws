@@ -315,6 +315,9 @@ export const eventConfig = pgTable(
 		announcement: text('announcement').notNull().default(''),
 		// Pauses every maker write (projects, shop, orders); admins and Ari keep working.
 		readOnly: boolean('read_only').notNull().default(false),
+		// The deadline (end_date) whose passing already switched read-only on, so it happens once per
+		// deadline and an admin can switch it back off afterwards.
+		deadlineLockedFor: date('deadline_locked_for'),
 		// Feature switches by name (see FEATURES); a missing key means the feature's default.
 		features: jsonb('features').$type<Partial<Record<string, boolean>>>().notNull().default({}),
 		slackReviewChannel: text('slack_review_channel').notNull().default(''),
