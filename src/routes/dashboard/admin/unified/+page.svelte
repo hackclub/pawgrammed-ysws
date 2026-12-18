@@ -12,7 +12,7 @@
 		blocked: { label: 'Blocked', cls: 'rejected' },
 		sent: { label: 'In Airtable', cls: 'approved' },
 		unified_synced: {
-			label: 'Unified Synced',
+			label: 'Unified synced',
 			cls: 'approved',
 			style: 'background: #e6f6ff; color: #0b69a3; border-color: #bee3f8;'
 		},
@@ -73,11 +73,7 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading">Unified Dashboard</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Approved projects are sent to the Tailon Airtable base. Hack Club's own automation forwards
-				them to Unified YSWS; nothing here writes to Unified directly.
-			</p>
+			<h2 class="pane-heading">Unified</h2>
 		</div>
 		<div style="display: flex; gap: 8px; flex-wrap: wrap;">
 			<form method="POST" action="?/sync" use:enhance={run('sync')}>
@@ -95,7 +91,7 @@
 			</button>
 			<form method="POST" action="?/pushAll" use:enhance={run('pushAll')}>
 				<button class="btn btn-primary" type="submit" disabled={busy !== null || pending === 0}>
-					{busy === 'pushAll' ? 'Sending…' : `Send All Pending to Tailon Airtable (${pending})`}
+					{busy === 'pushAll' ? 'Sending…' : `Send ${pending} pending to Tailon Airtable`}
 				</button>
 			</form>
 		</div>
@@ -105,52 +101,19 @@
 		<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
 	{/if}
 
-	<div class="fulfil-stats-row unified-stats">
-		<div class="fulfil-stat-card">
-			<span
-				class="fulfil-stat-num"
-				style="font-size: 14px;"
-				style:color={data.airtableConfigured ? '#1e7e34' : '#b06200'}
-			>
-				{data.airtableConfigured ? 'Airtable connected' : 'Airtable not configured'}
-			</span>
-			<span
-				style="font-size: 11px; font-weight: 600;"
-				style:color={data.unifiedConfigured ? '#1e7e34' : '#b06200'}
-			>
-				Duplicate check: {data.unifiedConfigured ? 'on' : 'not configured'}
-			</span>
-			<span class="fulfil-stat-label">Bridge Status</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #1e7e34;">{data.counts.sent}</span>
-			<span class="fulfil-stat-label">Sent to Tailon Airtable</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #2b6cb0;">{data.counts.unified_synced}</span>
-			<span class="fulfil-stat-label">Seen by Unified (read-only)</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #b06200;">{data.counts.queued}</span>
-			<span class="fulfil-stat-label">Queued</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #c53030;">{data.counts.blocked}</span>
-			<span class="fulfil-stat-label">Blocked</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #c53030;">
-				{data.counts.error + data.counts.needs_manual_fix}
-			</span>
-			<span class="fulfil-stat-label">
-				Errors{#if data.counts.needs_manual_fix}&nbsp;({data.counts.needs_manual_fix} by hand){/if}
-			</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #665b53;">{data.counts.revoked}</span>
-			<span class="fulfil-stat-label">Removed</span>
-		</div>
-	</div>
+	{#if !data.airtableConfigured}
+		<p class="warn-box">Airtable isn't configured, so nothing can be sent.</p>
+	{/if}
+	{#if !data.unifiedConfigured}
+		<p class="warn-box">The Unified duplicate check isn't configured, so check links by hand.</p>
+	{/if}
+	<p class="admin-summary">
+		{data.counts.sent} sent to the Tailon Airtable, {data.counts.unified_synced} seen by Unified, {data
+			.counts.queued} queued, {data.counts.blocked} blocked, {data.counts.error +
+			data.counts.needs_manual_fix} with errors{#if data.counts.needs_manual_fix}&nbsp;({data.counts
+				.needs_manual_fix} to fix by hand){/if}, {data.counts.revoked} removed. Hack Club's own automation
+		forwards Airtable records to Unified YSWS; nothing here writes to Unified directly.
+	</p>
 
 	<div class="people-table-wrap">
 		<table class="people-table">
@@ -158,10 +121,10 @@
 				<tr>
 					<th>Project &amp; Maker</th>
 					<th>Hours</th>
-					<th>Gate Check</th>
+					<th>Gate check</th>
 					<th>State</th>
 					<th>Airtable / YSWS ID</th>
-					<th>Last Attempt</th>
+					<th>Last attempt</th>
 					<th>Actions</th>
 				</tr>
 			</thead>
@@ -245,10 +208,6 @@
 </div>
 
 <style>
-	.unified-stats {
-		grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-		margin-bottom: 0;
-	}
 	.title-link {
 		font-weight: 700;
 		font-size: 13px;

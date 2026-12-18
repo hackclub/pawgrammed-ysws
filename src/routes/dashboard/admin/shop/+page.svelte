@@ -60,14 +60,10 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading">Shop Items Management</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Add, edit, or configure animal reward gear, paw prices, and inventory availability in the
-				Rewards Shop.
-			</p>
+			<h2 class="pane-heading">Shop items</h2>
 		</div>
 		<button type="button" class="btn btn-primary" onclick={() => openItem(null)}>
-			+ Add New Item
+			Add an item
 		</button>
 	</div>
 
@@ -81,7 +77,7 @@
 				<tr>
 					<th>Item</th>
 					<th>Price</th>
-					<th>Hours Req.</th>
+					<th>Hours needed</th>
 					<th>Variants</th>
 					<th>Status</th>
 					<th>Actions</th>
@@ -115,7 +111,7 @@
 						</td>
 						<td>
 							<span class="status-pill {available ? 'approved' : 'rejected'}">
-								{available ? 'In Stock' : 'Sold Out'}
+								{available ? 'In stock' : 'Sold out'}
 							</span>
 							{#if item.stock !== null}
 								<div style="font-size: 11px; color: #7a6e66; margin-top: 3px;">
@@ -187,7 +183,7 @@
 		{#if editing}<input type="hidden" name="id" value={editing.id} />{/if}
 		<fieldset disabled={busy} style="border: none; padding: 0; margin: 0;">
 			<div class="form-group">
-				<label for="si-name">Item Name</label>
+				<label for="si-name">Item name</label>
 				<input
 					id="si-name"
 					name="name"
@@ -200,7 +196,7 @@
 			</div>
 			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
 				<div class="form-group">
-					<label for="si-price">Paws Price</label>
+					<label for="si-price">Price in paws</label>
 					<input
 						id="si-price"
 						name="price"
@@ -219,7 +215,7 @@
 				</div>
 			</div>
 			<div class="form-group">
-				<label for="si-image">Image URL or Local Path</label>
+				<label for="si-image">Image URL or local path</label>
 				<input
 					id="si-image"
 					name="image"
@@ -285,7 +281,7 @@
 	{#snippet footer()}
 		<button type="button" class="btn btn-secondary" onclick={() => (open = false)}>Cancel</button>
 		<button type="submit" form="shop-item-form" class="btn btn-primary" disabled={busy}>
-			{busy ? 'Saving…' : 'Save Item'}
+			{busy ? 'Saving…' : 'Save item'}
 		</button>
 	{/snippet}
 </Modal>

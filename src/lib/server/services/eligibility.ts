@@ -35,11 +35,11 @@ export function eligibilityProblem(
 	// Linked before but no working login now (revoked or disconnected): the ban check can't
 	// see the account, so reconnecting (which re-checks it) comes first.
 	if (user.hackatimeId && !user.hackatimeToken)
-		return 'Reconnect Hackatime (in Settings) to ship projects or order prizes.';
+		return 'Your Hackatime login expired. Reconnect Hackatime to ship projects or order prizes.';
 	if (!user.yswsEligible) {
 		return user.verificationStatus === 'verified_but_over_18'
 			? 'Tailon is only open to people aged 18 or under.'
-			: 'You need a verified Hack Club account (ages 13 to 18) to ship. Finish verification at auth.hackclub.com, then log in again.';
+			: 'You need a verified Hack Club account (ages 13 to 18) to ship. Verify at auth.hackclub.com, then log in again.';
 	}
 	const age = ageOn(user.birthday);
 	if (age !== null && age > 18) return 'Tailon is only open to people aged 18 or under.';

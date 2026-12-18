@@ -33,8 +33,8 @@
 		},
 		{
 			href: resolve('/dashboard/admin/event'),
-			label: 'Event Controls',
-			heading: 'Event Controls',
+			label: 'Event controls',
+			heading: 'Event controls',
 			icon: 'event'
 		},
 		{
@@ -46,7 +46,7 @@
 		{
 			href: resolve('/dashboard/admin/shop'),
 			label: 'Shop items',
-			heading: 'Shop Items',
+			heading: 'Shop items',
 			icon: 'shop-items'
 		},
 		{
@@ -55,7 +55,7 @@
 			heading: 'Fulfilment',
 			icon: 'fulfilment'
 		},
-		{ href: resolve('/dashboard/admin/paws'), label: 'Paws', heading: 'Paws Ledger', icon: 'paws' },
+		{ href: resolve('/dashboard/admin/paws'), label: 'Paws', heading: 'Paws ledger', icon: 'paws' },
 		{ href: resolve('/dashboard/admin/people'), label: 'People', heading: 'People', icon: 'people' }
 	];
 
@@ -317,7 +317,11 @@
 
 	<div class="dashboard-stage">
 		{#if !adminPage}
-			<img src="/images/final-final-dash.png" class="dashboard-frame" alt="" aria-hidden="true" />
+			<div class="dashboard-frame" aria-hidden="true">
+				<div class="frame-top"></div>
+				<div class="frame-mid"></div>
+				<div class="frame-bottom"></div>
+			</div>
 			<div class="dashboard-arms" aria-hidden="true"></div>
 			<div class="dash-heading-card">
 				<img
@@ -335,11 +339,14 @@
 
 		<main class="dashboard-card">
 			{#if viewer.hackatime.banned}
-				<div class="notice-banner notice-bad" role="alert">
-					Your Hackatime account has been flagged, so you can't ship projects or order prizes here.
-					<a href="https://fraud.hackclub.com" target="_blank" rel="noopener">
-						Learn more at fraud.hackclub.com
-					</a>
+				<div class="warn-box" role="alert">
+					<span>
+						Your Hackatime account has been flagged, so you can't ship projects or order prizes
+						here.
+						<a href="https://fraud.hackclub.com" target="_blank" rel="noopener">
+							Learn more at fraud.hackclub.com
+						</a>
+					</span>
 				</div>
 			{:else if data.event.readOnly}
 				<div class="notice-banner" role="status">
@@ -350,7 +357,7 @@
 				<div class="notice-banner">{data.event.announcement}</div>
 			{/if}
 			{#if hackatimeNotice}
-				<div class="notice-banner" class:notice-bad={!hackatimeNotice.ok} role="status">
+				<div class={hackatimeNotice.ok ? 'notice-banner' : 'warn-box'} role="status">
 					{hackatimeNotice.text}
 				</div>
 			{/if}
@@ -383,8 +390,8 @@
 		</div>
 	</div>
 
-	{#if viewer.eligibilityProblem}
-		<div class="notice-banner notice-bad">{viewer.eligibilityProblem}</div>
+	{#if viewer.eligibilityProblem && !(viewer.hackatime.expired && !viewer.hackatime.banned)}
+		<p class="warn-box">{viewer.eligibilityProblem}</p>
 	{/if}
 
 	<div class="form-group">
@@ -425,6 +432,14 @@
 				>
 					<button class="btn btn-secondary btn-small" type="submit">Disconnect</button>
 				</form>
+			{:else if viewer.hackatime.expired}
+				<div>
+					<div style="font-weight: 600;">Your Hackatime login expired</div>
+					<div class="acct-email">Reconnect it so we can keep counting your hours.</div>
+				</div>
+				<a href={resolve('/auth/hackatime')} class="btn btn-primary btn-small">
+					Reconnect Hackatime
+				</a>
 			{:else}
 				<div class="acct-email">Not connected yet, so we can't count your hours.</div>
 				<a href={resolve('/auth/hackatime')} class="btn btn-primary btn-small">Connect Hackatime</a>
@@ -450,16 +465,6 @@
 		font-weight: 600;
 		color: #4f4742;
 		margin-bottom: 8px;
-	}
-	.notice-bad {
-		background: #fff0f0;
-		color: #a33;
-	}
-	.notice-banner a {
-		color: inherit;
-		text-decoration: underline;
-		font-weight: 700;
-		margin-left: 4px;
 	}
 	.user-profile-pill {
 		border: none;

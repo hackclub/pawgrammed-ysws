@@ -139,10 +139,7 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading" style="font-size: 24px; margin: 0;">Prize Fulfilment Queue</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Review orders, shipping addresses, and send custom animal gear to makers (Admin Only).
-			</p>
+			<h2 class="pane-heading">Prize fulfilment</h2>
 		</div>
 		<div style="display: flex; gap: 8px;">
 			<a
@@ -152,7 +149,7 @@
 				download
 				data-sveltekit-reload
 			>
-				⬇ Export CSV
+				Export CSV
 			</a>
 			<button type="button" class="btn btn-secondary" onclick={refresh} disabled={refreshing}>
 				{refreshing ? 'Refreshing…' : 'Refresh'}
@@ -160,27 +157,11 @@
 		</div>
 	</div>
 
-	<div class="fulfil-stats-row">
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num">{stats.total}</span>
-			<span class="fulfil-stat-label">Total Orders</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #b06200;">{stats.pending}</span>
-			<span class="fulfil-stat-label">Pending</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #1e7e34;">{stats.shipped}</span>
-			<span class="fulfil-stat-label">Shipped</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num">
-				<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
-				{stats.paws}
-			</span>
-			<span class="fulfil-stat-label">Paws Spent</span>
-		</div>
-	</div>
+	<p class="admin-summary">
+		{stats.total}
+		{stats.total === 1 ? 'order' : 'orders'}: {stats.pending} pending, {stats.shipped} shipped. {stats.paws}
+		paws spent.
+	</p>
 
 	<div class="filters">
 		<div class="filter-pills" role="group" aria-label="Filter by status">
@@ -217,8 +198,8 @@
 				<tr>
 					<th>Date &amp; ID</th>
 					<th>Maker</th>
-					<th>Reward Item</th>
-					<th>Shipping Address &amp; Notes</th>
+					<th>Prize</th>
+					<th>Shipping address and notes</th>
 					<th>Status</th>
 					<th>Action</th>
 				</tr>

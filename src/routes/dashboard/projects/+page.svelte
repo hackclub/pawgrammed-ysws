@@ -46,10 +46,50 @@
 	const badField = $derived(
 		message && !message.ok ? (FIELD_FOR.find(([re]) => re.test(message!.text))?.[1] ?? null) : null
 	);
+	// A problem found before sending (an empty title, a link that isn't a link) or one the server
+	// sent back about a particular field. Either way it shows in red under that field.
+	let checkError = $state<{ field: string; text: string } | null>(null);
+	const fieldError = $derived(
+		checkError ?? (badField && message ? { field: badField, text: message.text } : null)
+	);
+	const errField = $derived(fieldError?.field ?? null);
+	const INPUT_FOR: Record<string, string> = {
+		title: 'p-title',
+		repo: 'p-repo',
+		demo: 'p-demo',
+		update: 'p-update'
+	};
+	const isLink = (v: string) => /^https?:\/\/[^\s.]+\.\S+$/i.test(v);
 
-	// Errors show at the bottom of the popup, so bring them into view.
+	/** The browser's own required/url checks are off (novalidate), so check here instead. */
+	function checkForm(form: FormData): { field: string; text: string } | null {
+		const get = (k: string) => {
+			const v = form.get(k);
+			return typeof v === 'string' ? v.trim() : '';
+		};
+		if (!get('title')) return { field: 'title', text: 'Give your project a title.' };
+		for (const [key, field] of [
+			['repoUrl', 'repo'],
+			['demoUrl', 'demo']
+		] as const) {
+			const v = get(key);
+			if (v && !isLink(v)) return { field, text: 'Use a full link, starting with https://' };
+		}
+		if (form.has('updateDescription') && !get('updateDescription') && (isPrior || isUpdate))
+			return {
+				field: 'update',
+				text: isUpdate ? "Say what's new since the last ship." : 'Say what you added.'
+			};
+		return null;
+	}
+
+	// Bring an error into view: under its field, or at the bottom of the popup.
 	$effect(() => {
-		if (message && !message.ok && messageEl)
+		if (errField)
+			document
+				.querySelector('.field-error')
+				?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		else if (message && !message.ok && messageEl)
 			messageEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 	});
 
@@ -106,6 +146,7 @@
 		selectedTags = [...(project?.hackatimeProjects ?? [])];
 		isPrior = project?.isPriorProject ?? false;
 		message = null;
+		checkError = null;
 		open = true;
 	}
 
@@ -152,6 +193,7 @@
 	function handled(success: (data: Record<string, unknown> | undefined) => string) {
 		busy = true;
 		message = null;
+		checkError = null;
 		return async ({ result }: { result: Parameters<typeof applyAction>[0] }) => {
 			busy = false;
 			if (result.type === 'success') {
@@ -385,14 +427,25 @@
 			id="project-form"
 			method="POST"
 			action={updating ? '?/shipUpdate' : '?/save'}
-			use:enhance={() =>
-				handled((result) => {
+			novalidate
+			use:enhance={({ formData, cancel }) => {
+				const problem = checkForm(formData);
+				if (problem) {
+					cancel();
+					message = null;
+					checkError = problem;
+					const id = INPUT_FOR[problem.field];
+					if (id) document.getElementById(id)?.focus();
+					return;
+				}
+				return handled((result) => {
 					// Creating, saving or shipping an update closes the popup.
 					open = false;
 					return updating
 						? 'Update shipped! Reviewers will look at the new work.'
 						: afterSave(result);
-				})}
+				});
+			}}
 		>
 			<input type="hidden" name="id" value={editing?.id ?? ''} />
 			<input type="hidden" name="screenshotUrl" value={screenshotUrl} />
@@ -423,7 +476,7 @@
 					{:else}
 						<div
 							class="screenshot-dropzone"
-							class:field-bad={badField === 'shot'}
+							class:field-bad={errField === 'shot'}
 							class:dragover={dragging}
 							class:drop-empty={!screenshotUrl}
 							role="button"
@@ -486,13 +539,14 @@
 							{/if}
 						</div>
 					{/if}
+					{#if errField === 'shot'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
 
 				<div class="form-group">
 					<label for="p-title">Title <span class="req">*</span></label>
 					<input
 						id="p-title"
-						aria-invalid={badField === 'title' || undefined}
+						aria-invalid={errField === 'title' || undefined}
 						name="title"
 						class="form-control"
 						placeholder="e.g. Protogen Visor Firmware"
@@ -500,12 +554,13 @@
 						maxlength="200"
 						value={editing?.title ?? ''}
 					/>
+					{#if errField === 'title'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
 				<div class="form-group">
 					<label for="p-desc">Description</label>
 					<textarea
 						id="p-desc"
-						aria-invalid={badField === 'desc' || undefined}
+						aria-invalid={errField === 'desc' || undefined}
 						name="description"
 						class="form-control"
 						rows="3"
@@ -513,31 +568,34 @@
 						placeholder="What does your project do? How does it connect to the animal theme?"
 						>{editing?.description ?? ''}</textarea
 					>
+					{#if errField === 'desc'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
 				<div class="link-fields">
 					<div class="form-group">
 						<label for="p-repo">Code link</label>
 						<input
 							id="p-repo"
-							aria-invalid={badField === 'repo' || undefined}
+							aria-invalid={errField === 'repo' || undefined}
 							name="repoUrl"
 							type="url"
 							class="form-control"
 							placeholder="https://github.com/..."
 							value={editing?.repoUrl ?? ''}
 						/>
+						{#if errField === 'repo'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
 					<div class="form-group">
 						<label for="p-demo">Playable link</label>
 						<input
 							id="p-demo"
-							aria-invalid={badField === 'demo' || undefined}
+							aria-invalid={errField === 'demo' || undefined}
 							name="demoUrl"
 							type="url"
 							class="form-control"
 							placeholder="A site or download people can try"
 							value={editing?.demoUrl ?? ''}
 						/>
+						{#if errField === 'demo'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
 				</div>
 
@@ -558,7 +616,7 @@
 							{/if}
 						</div>
 					{:else}
-						<div class="tag-list" class:field-bad={badField === 'tags'}>
+						<div class="tag-list" class:field-bad={errField === 'tags'}>
 							{#each tagOptions as option (option.name)}
 								<label class="tag-row">
 									<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
@@ -586,6 +644,7 @@
 								: `Only time tracked since ${data.event.startDate} counts.`}
 						</p>
 					{/if}
+					{#if errField === 'tags'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
 
 				<div class="form-group">
@@ -613,7 +672,7 @@
 								<label for="p-update">What did you add? <span class="req">*</span></label>
 								<textarea
 									id="p-update"
-									aria-invalid={badField === 'update' || undefined}
+									aria-invalid={errField === 'update' || undefined}
 									name="updateDescription"
 									class="form-control"
 									rows="2"
@@ -622,6 +681,7 @@
 									placeholder="What did you update and why?"
 									>{editing?.updateDescription ?? ''}</textarea
 								>
+								{#if errField === 'update'}<p class="field-error">{fieldError?.text}</p>{/if}
 							</div>
 						{/if}
 					{/if}
@@ -632,7 +692,7 @@
 						<label for="p-update">What's new since the last ship? <span class="req">*</span></label>
 						<textarea
 							id="p-update"
-							aria-invalid={badField === 'update' || undefined}
+							aria-invalid={errField === 'update' || undefined}
 							name="updateDescription"
 							class="form-control"
 							rows="3"
@@ -641,6 +701,7 @@
 							placeholder="What did you add or change?"
 							>{updating ? '' : (editing?.updateDescription ?? '')}</textarea
 						>
+						{#if errField === 'update'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
 				{/if}
 
@@ -662,7 +723,7 @@
 		</form>
 	{/if}
 
-	{#if message}
+	{#if message && !(errField && !message.ok)}
 		<div
 			bind:this={messageEl}
 			role={message.ok ? 'status' : 'alert'}
@@ -1103,5 +1164,11 @@
 			grid-template-columns: minmax(0, 1fr);
 			gap: 16px;
 		}
+	}
+	.field-error {
+		margin: 2px 0 0;
+		font-size: 12.5px;
+		font-weight: 600;
+		color: #a33;
 	}
 </style>

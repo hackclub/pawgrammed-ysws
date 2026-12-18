@@ -60,16 +60,13 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading">Paws Currency Ledger</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Full audit trail of all paw awards, shop deductions, and admin manual adjustments.
-			</p>
+			<h2 class="pane-heading">Paws ledger</h2>
 		</div>
 		<div style="display: flex; gap: 8px;">
 			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
 				Refresh
 			</button>
-			<button class="btn btn-primary" type="button" onclick={openAdjust}>+ Adjust Balance</button>
+			<button class="btn btn-primary" type="button" onclick={openAdjust}>Adjust a balance</button>
 		</div>
 	</div>
 
@@ -77,29 +74,12 @@
 		<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
 	{/if}
 
-	<div class="fulfil-stats-row">
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #ff8c37;">
-				<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
-				{data.totals.circulating}
-			</span>
-			<span class="fulfil-stat-label">In Circulation</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #1e7e34;">+{data.totals.granted}</span>
-			<span class="fulfil-stat-label">
-				Total Granted{#if data.totals.removed}&nbsp;(−{data.totals.removed} revoked){/if}
-			</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num" style="color: #b06200;">−{data.totals.spent}</span>
-			<span class="fulfil-stat-label">Spent on Prizes</span>
-		</div>
-		<div class="fulfil-stat-card">
-			<span class="fulfil-stat-num">{data.totals.count}</span>
-			<span class="fulfil-stat-label">Transactions</span>
-		</div>
-	</div>
+	<p class="admin-summary">
+		{data.totals.circulating} paws in circulation. {data.totals.granted} granted{#if data.totals.removed},
+			{data.totals.removed} taken back{/if}, {data.totals.spent} spent on prizes, over {data.totals
+			.count}
+		{data.totals.count === 1 ? 'transaction' : 'transactions'}.
+	</p>
 
 	<div class="people-table-wrap">
 		<table class="people-table">
@@ -210,7 +190,7 @@
 	>
 		<input type="hidden" name="delta" value={delta} />
 		<div class="form-group">
-			<label for="pawsAdjustUserSelect">Select Maker</label>
+			<label for="pawsAdjustUserSelect">Maker</label>
 			<select
 				id="pawsAdjustUserSelect"
 				name="userId"
@@ -226,7 +206,7 @@
 		</div>
 		<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
 			<div class="form-group">
-				<label for="pawsAdjustType">Adjustment Type</label>
+				<label for="pawsAdjustType">Adjustment type</label>
 				<select id="pawsAdjustType" class="form-control" bind:value={kind}>
 					<option value="grant">Grant (+) Paws</option>
 					<option value="deduct">Deduct (-) Paws</option>
@@ -271,7 +251,7 @@
 	{#snippet footer()}
 		<button type="button" class="btn btn-secondary" onclick={() => (open = false)}>Cancel</button>
 		<button type="submit" form="pawsAdjustForm" class="btn btn-primary" disabled={busy}>
-			{busy ? 'Saving…' : 'Apply Adjustment'}
+			{busy ? 'Saving…' : 'Apply adjustment'}
 		</button>
 	{/snippet}
 </Modal>

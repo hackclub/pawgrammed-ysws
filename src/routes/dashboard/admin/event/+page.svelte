@@ -63,13 +63,10 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading">Event Controls</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Configure Tailon dates, currency multipliers, submission gate, and announcement banners.
-			</p>
+			<h2 class="pane-heading">Event controls</h2>
 		</div>
 		<button class="btn btn-primary" type="submit" disabled={busy}>
-			{busy ? 'Saving…' : 'Save Changes'}
+			{busy ? 'Saving…' : 'Save changes'}
 		</button>
 	</div>
 
@@ -79,7 +76,7 @@
 
 	<div style="padding: 4px 0; display: flex; flex-direction: column; gap: 14px;">
 		<div class="form-group">
-			<label for="eventCtrlName">Event Name</label>
+			<label for="eventCtrlName">Event name</label>
 			<input
 				type="text"
 				id="eventCtrlName"
@@ -94,7 +91,7 @@
 
 		<div class="two">
 			<div class="form-group">
-				<label for="eventCtrlStartDate">Start Date</label>
+				<label for="eventCtrlStartDate">Start date</label>
 				<input
 					type="date"
 					id="eventCtrlStartDate"
@@ -106,7 +103,7 @@
 				<span class="hint">Hackatime time only counts from this date.</span>
 			</div>
 			<div class="form-group">
-				<label for="eventCtrlEndDate">Submission Deadline</label>
+				<label for="eventCtrlEndDate">Submission deadline</label>
 				<input
 					type="date"
 					id="eventCtrlEndDate"
@@ -120,7 +117,7 @@
 
 		<div class="two">
 			<div class="form-group">
-				<label for="eventCtrlMultiplier">Paws Multiplier (e.g. 1.0, 1.5, 2.0)</label>
+				<label for="eventCtrlMultiplier">Paws multiplier (e.g. 1.0, 1.5, 2.0)</label>
 				<input
 					type="number"
 					id="eventCtrlMultiplier"
@@ -146,7 +143,7 @@
 					name="submissionsOpen"
 					checked={c.submissionsOpen}
 				/>
-				Submissions Open
+				Submissions open
 			</label>
 			<label class="check">
 				<input
@@ -155,7 +152,7 @@
 					name="resubmissionsOpen"
 					checked={c.resubmissionsOpen}
 				/>
-				Resubmissions Open
+				Resubmissions open
 			</label>
 		</div>
 
@@ -225,7 +222,7 @@
 		</div>
 
 		<div class="form-group">
-			<label for="eventCtrlAnnouncement">Dashboard Announcement Banner (optional)</label>
+			<label for="eventCtrlAnnouncement">Dashboard announcement banner (optional)</label>
 			<textarea
 				id="eventCtrlAnnouncement"
 				name="announcement"
@@ -243,8 +240,8 @@
 
 <section class="slack" aria-labelledby="slackHeading">
 	<div>
-		<h2 class="pane-heading" id="slackHeading">Slack Reminders</h2>
-		<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
+		<h2 class="pane-heading" id="slackHeading">Slack reminders</h2>
+		<p class="admin-summary">
 			Sent by the Tailon Updates bot as a DM. Makers also get a DM automatically when a project is
 			approved, rejected or needs changes.
 		</p>

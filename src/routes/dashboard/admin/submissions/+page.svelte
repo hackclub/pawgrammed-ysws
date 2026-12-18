@@ -7,19 +7,19 @@
 	let { data }: PageProps = $props();
 
 	const FILTERS = [
-		['all', 'All Statuses'],
-		['submitted', 'Pending Review'],
+		['all', 'All statuses'],
+		['submitted', 'In review'],
 		['approved', 'Approved'],
-		['changes_requested', 'Changes Requested'],
+		['changes_requested', 'Changes requested'],
 		['rejected', 'Rejected'],
 		['draft', 'Drafts']
 	] as const;
 
 	const STATUS_LABEL: Record<ProjectView['status'], string> = {
 		draft: 'Draft',
-		submitted: 'Pending Review',
+		submitted: 'In review',
 		approved: 'Approved',
-		changes_requested: 'Changes Requested',
+		changes_requested: 'Changes requested',
 		rejected: 'Rejected'
 	};
 
@@ -42,10 +42,7 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading">Submissions Review</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Review submitted maker projects, verify Hackatime hours, and award Paws.
-			</p>
+			<h2 class="pane-heading">Submissions</h2>
 		</div>
 		<form method="GET" style="display: flex; gap: 8px; align-items: center;">
 			<label for="submissionStatusFilter" class="visually-hidden">Filter by status</label>
@@ -69,10 +66,10 @@
 	</div>
 
 	<div class="people-table-wrap">
-		<table class="people-table">
+		<table class="people-table queue">
 			<thead>
 				<tr>
-					<th>Project Title</th>
+					<th>Project</th>
 					<th>Maker</th>
 					<th>Demo &amp; Repo</th>
 					<th>Hackatime</th>
@@ -220,5 +217,38 @@
 		overflow: hidden;
 		clip: rect(0 0 0 0);
 		white-space: nowrap;
+	}
+	/* Phones: each submission becomes a short card (project, maker, links, Hackatime, then
+	   status and the Review button side by side) instead of a table that runs off the screen. */
+	@media (max-width: 820px) {
+		.queue thead {
+			display: none;
+		}
+		.queue,
+		.queue tbody {
+			display: block;
+			min-width: 0 !important;
+		}
+		.queue tr {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 6px 10px;
+			padding: 12px 2px;
+			border-bottom: 1.5px solid #e4d4bf;
+		}
+		.queue td {
+			display: block;
+			padding: 0 !important;
+			border: none !important;
+			flex: 1 1 100%;
+			min-width: 0;
+		}
+		.queue td:nth-last-child(-n + 2) {
+			flex: 0 0 auto;
+		}
+		.queue td:last-child {
+			margin-left: auto;
+		}
 	}
 </style>

@@ -32,6 +32,8 @@ export type Viewer = {
 	missingHcaDetails: ('birthday' | 'address')[];
 	hackatime: {
 		connected: boolean;
+		/** Was connected, but Hackatime no longer accepts the saved login. */
+		expired: boolean;
 		banned: boolean;
 		hours: number;
 		projects: ViewerHackatimeProject[];

@@ -12,9 +12,9 @@
 
 	const STATUS_LABEL: Record<ProjectView['status'], string> = {
 		draft: 'Draft',
-		submitted: 'Pending Review',
+		submitted: 'In review',
 		approved: 'Approved',
-		changes_requested: 'Changes Requested',
+		changes_requested: 'Changes requested',
 		rejected: 'Rejected'
 	};
 	const DECISION_DONE: Record<string, string> = {
@@ -168,9 +168,8 @@
 	>
 		<div style="min-width: 0;">
 			<h2 class="pane-heading">{p.title || 'Untitled'}</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Shipped {fmt(p.submittedAt)}{#if p.decidedAt}
-					&middot; decided {fmt(p.decidedAt)}{/if}
+			<p class="admin-summary">
+				Shipped {fmt(p.submittedAt)}{#if p.decidedAt}, decided {fmt(p.decidedAt)}{/if}.
 			</p>
 		</div>
 		<span class="status-pill {p.status}" style="font-size: 13px;">
@@ -232,32 +231,32 @@
 					<div class="shot empty">No screenshot</div>
 				{/if}
 				{#if fraudAlert}
-					<div class="callout fraud" role="alert">{fraudAlert.message}</div>
+					<p class="warn-box" role="alert">{fraudAlert.message}</p>
 				{/if}
 				<p style="font-size: 13px; color: #3b342f; margin: 4px 0; white-space: pre-wrap;">
 					{p.description || 'No description.'}
 				</p>
 				{#if p.aiDeclaration}
-					<div class="callout ai"><strong>AI Declaration:</strong> {p.aiDeclaration}</div>
+					<div class="callout"><strong>AI use</strong>{p.aiDeclaration}</div>
 				{:else}
-					<div class="callout ai"><strong>AI Declaration:</strong> none given</div>
+					<div class="callout"><strong>AI use</strong>None given.</div>
 				{/if}
 				{#if p.reviewerNote}
-					<div class="callout prior"><strong>Note from maker:</strong> {p.reviewerNote}</div>
+					<div class="callout"><strong>Note from the maker</strong>{p.reviewerNote}</div>
 				{/if}
 				{#if data.update}
-					<div class="callout prior">
-						<strong>Update ship {data.update.ship}.</strong>
+					<div class="callout">
+						<strong>Update ship {data.update.ship}</strong>
 						Earlier ships were approved for {data.update.earlierHours}h and stay approved.
 						{#if data.update.newHours !== null}
 							This ship is reviewed on the {data.update.newHours}h logged since the last approval.
 						{/if}
-						<br /><strong>What's new:</strong>
+						<strong>What's new</strong>
 						{p.updateDescription || 'Not described.'}
 					</div>
 				{:else if p.isPriorProject}
-					<div class="callout prior">
-						<strong>Builds on an earlier project. What was added:</strong>
+					<div class="callout">
+						<strong>Builds on an earlier project. What was added</strong>
 						{p.updateDescription || 'Not described.'}
 					</div>
 				{/if}
@@ -423,7 +422,7 @@
 					{#if m.hackatimeFlagged}
 						<span class="tone bad">Hackatime flagged</span>
 					{:else if m.hackatimeNeedsReconnect}
-						<span class="tone bad">Hackatime login revoked: must reconnect</span>
+						<span class="tone bad">Hackatime login expired</span>
 					{:else if m.hackatimeConnected}
 						<span class="tone good">Hackatime ok ({m.hackatimeHours}h total)</span>
 					{:else}
@@ -520,7 +519,7 @@
 					<form method="POST" action="?/review" use:enhance={onReview}>
 						<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
 							<div class="form-group">
-								<label for="reviewApprovedHours">Approved Hours</label>
+								<label for="reviewApprovedHours">Approved hours</label>
 								<input
 									type="number"
 									id="reviewApprovedHours"
@@ -533,7 +532,7 @@
 								/>
 							</div>
 							<div class="form-group">
-								<span class="label">Paws to Award</span>
+								<span class="label">Paws to award</span>
 								<div class="paws-box">
 									<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
 									{pawsPreview} paws
@@ -576,7 +575,7 @@
 						{/if}
 
 						<div class="form-group">
-							<label for="reviewNoteToMaker">Feedback / Note to Maker</label>
+							<label for="reviewNoteToMaker">Note to the maker</label>
 							<textarea
 								id="reviewNoteToMaker"
 								name="noteToMaker"
@@ -624,28 +623,17 @@
 								name="decision"
 								value="rejected"
 								style="color: #a33;"
-								title="Final: the maker can't resubmit this project. Use Request Changes for fixable work."
+								title="Final: the maker can't resubmit this project. Use Request changes for fixable work."
 								disabled={busy || data.isOwnProject || p.status === 'draft'}
 								onclick={(e) => {
 									if (
 										!confirm(
-											"Reject for good? The maker won't be able to resubmit this project. Use Request Changes if it can be fixed."
+											"Reject for good? The maker won't be able to resubmit this project. Use Request changes if it can be fixed."
 										)
 									)
 										e.preventDefault();
 								}}
 							>
-								<svg
-									width="12"
-									height="12"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2.5"
-									aria-hidden="true"
-								>
-									<line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
-								</svg>
 								Reject
 							</button>
 							<div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -656,18 +644,7 @@
 									value="changes_requested"
 									disabled={busy || data.isOwnProject || p.status === 'draft'}
 								>
-									<svg
-										width="12"
-										height="12"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										aria-hidden="true"
-									>
-										<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-									</svg>
-									Request Changes
+									Request changes
 								</button>
 								<button
 									class="btn btn-primary"
@@ -676,18 +653,7 @@
 									value="approved"
 									disabled={busy || data.isOwnProject || p.status === 'draft'}
 								>
-									<svg
-										width="12"
-										height="12"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2.5"
-										aria-hidden="true"
-									>
-										<polyline points="20 6 9 17 4 12" />
-									</svg>
-									Approve &amp; Award Paws
+									Approve
 								</button>
 							</div>
 						</div>
@@ -730,10 +696,8 @@
 	}
 	.card-title {
 		font-family: 'Fredoka', sans-serif;
-		font-size: 13px;
+		font-size: 15px;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.6px;
 		margin: 0;
 		color: #211d1b;
 	}
@@ -753,26 +717,20 @@
 		color: #a33;
 		font-size: 12px;
 	}
+	/* Every note about the project looks the same: a plain outlined box, its label on top. */
 	.callout {
-		font-size: 12px;
-		padding: 6px 8px;
-		border-radius: 4px;
+		font-size: 12.5px;
+		line-height: 1.45;
+		padding: 8px 10px;
+		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border-radius: 10px;
+		color: #3b322e;
 		white-space: pre-wrap;
 	}
-	.callout.ai {
-		background: #f0f4ff;
-		border-left: 3px solid #4a6fa5;
-		color: #1e3a8a;
-	}
-	.callout.fraud {
-		background: #fdecec;
-		border-left: 3px solid #c53030;
-		color: #7f1d1d;
-	}
-	.callout.prior {
-		background: #fff5e6;
-		border-left: 3px solid #d97706;
-		color: #92400e;
+	.callout strong {
+		display: block;
+		color: #211d1b;
+		white-space: normal;
 	}
 	.chip {
 		display: inline-flex;
@@ -801,8 +759,7 @@
 		border-radius: 8px;
 		font-weight: 600;
 	}
-	.tone.good,
-	.check.good {
+	.tone.good {
 		background: #eaf8ee;
 		color: #1e592f;
 	}
@@ -816,21 +773,25 @@
 		margin: 4px 0 0;
 		white-space: pre-line;
 	}
-	.check.wait {
-		background: #fff4ea;
-		color: #8c5200;
-	}
-	.tone.bad,
-	.check.bad {
+	.tone.bad {
 		background: #fff0f0;
 		color: #a33;
 	}
+	/* Checks use the same two looks as the rest of the site: a plain note when all is well, and
+	   the warning box when something needs a look. */
 	.check {
 		font-size: 12.5px;
-		font-weight: 600;
+		line-height: 1.45;
+		border: 1.5px solid rgba(33, 29, 27, 0.18);
 		border-radius: 10px;
 		padding: 8px 10px;
 		margin-bottom: 4px;
+		color: #3b322e;
+	}
+	.check.wait,
+	.check.bad {
+		border: 2px solid #211d1b;
+		background: #fff4ea;
 	}
 	.dup-banner {
 		background: #c53030;
@@ -942,14 +903,10 @@
 		margin-top: 8px;
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
-		border-radius: 10px;
-		padding: 8px 10px;
+		color: #211d1b;
 	}
 	.form-message.bad {
 		color: #a33;
-		background: #fff0f0;
 	}
 	@media (max-width: 900px) {
 		.review-grid {

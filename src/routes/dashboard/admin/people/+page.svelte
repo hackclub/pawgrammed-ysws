@@ -48,10 +48,8 @@
 		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
 	>
 		<div>
-			<h2 class="pane-heading">People &amp; Makers</h2>
-			<p style="font-size: 13px; color: #6a5e56; margin: 2px 0 0;">
-				Users signed into Tailon via Hack Club Auth (Admin Only). {data.people.length} total.
-			</p>
+			<h2 class="pane-heading">People</h2>
+			<p class="admin-summary">{data.people.length} signed in with Hack Club Auth.</p>
 		</div>
 		<div style="display: flex; gap: 8px; align-items: center;">
 			<label for="peopleSearch" class="visually-hidden">Search people</label>

@@ -99,14 +99,45 @@ body {
 
 .dashboard-frame {
 	position: absolute;
-	top: 0;
-	left: 0;
-	width: 100%;
-	height: 100%;
-	object-fit: contain;
+	inset: 0;
 	pointer-events: none;
 	user-select: none;
 	z-index: 1;
+}
+
+/* final-final-dash.png in three parts, so the board can grow taller than the picture when a page
+   needs more room: rows 0–450 (the board's top), a strip from rows 440–460 stretched to fill
+   any extra height (just the board's sides), and rows 450–1440 (ears, arms and bottom edge).
+   With no extra height the middle is 0px tall and it looks exactly like the one picture. */
+.frame-top,
+.frame-bottom {
+	position: absolute;
+	left: 0;
+	width: 100%;
+	background: url('/images/final-final-dash.png') no-repeat;
+	background-size: 100% auto;
+}
+
+.frame-top {
+	top: 0;
+	height: calc(450 / 2560 * 100cqw);
+	background-position: top;
+}
+
+.frame-bottom {
+	bottom: 0;
+	height: calc(990 / 2560 * 100cqw);
+	background-position: bottom;
+}
+
+.frame-mid {
+	position: absolute;
+	left: 0;
+	width: 100%;
+	top: calc(450 / 2560 * 100cqw);
+	bottom: calc(990 / 2560 * 100cqw);
+	background: url('/images/dash-board-strip.png') no-repeat;
+	background-size: 100% 100%;
 }
 
 /* The board is centred, so on squarer screens there's space under it. This carries the arms on
@@ -115,7 +146,7 @@ body {
    flaring outwards at the art's own angle, at half scale and 400px wider than the art on each side. */
 .dashboard-arms {
 	position: absolute;
-	top: calc(1432 / 1440 * 100%);
+	top: calc(100% - 8 / 2560 * 100cqw);
 	left: calc(-400 / 2560 * 100%);
 	width: calc(3360 / 2560 * 100%);
 	height: 100vh;
@@ -127,7 +158,8 @@ body {
 
 .dash-heading-card {
 	position: absolute;
-	top: 6.94%;
+	/* 6.94% of the board picture's height. */
+	top: calc(0.0694 * 1440 / 2560 * 100cqw);
 	left: 50%;
 	transform: translate(-50%, -50%);
 	width: clamp(140px, 19.5cqw, 500px);
@@ -188,7 +220,8 @@ body {
 	max-height: calc(100% - 90px);
 	overflow-y: auto;
 	pointer-events: auto;
-	margin: auto 0;
+	/* Pinned to the top, like the admin sidebar, rather than floating mid-screen. */
+	margin: 0 0 auto;
 }
 
 .admin-nav-group {
@@ -704,8 +737,9 @@ svg.nav-icon {
 }
 
 .btn-primary:hover {
-	background-color: #fff8f0;
-	color: #211d1b;
+	/* Stays dark: flipping to cream left a just-clicked button looking blank under the mouse. */
+	background-color: #3b322e;
+	color: #fff8f0;
 	box-shadow: 0 5px 0 rgba(33, 29, 27, 0.15);
 }
 
@@ -738,8 +772,8 @@ svg.nav-icon {
 .home-fox {
 	position: absolute;
 	right: 17%;
-	/* The frame's top edge is at about 7% of the stage; z-index 0 tucks him behind it. */
-	top: 7.2%;
+	/* The frame's top edge is at about 7% of the picture's height; z-index 0 tucks him behind it. */
+	top: calc(0.072 * 1440 / 2560 * 100cqw);
 	transform: translateY(-74%);
 	width: clamp(64px, 5.6cqw, 110px);
 	height: auto;
@@ -982,6 +1016,70 @@ svg.nav-icon {
 	margin-right: auto;
 	font-size: clamp(13px, 1.15cqw, 15px);
 	color: #4f4742;
+}
+
+/* The one warning style: a calm box with an orange "!", one short sentence and a link. */
+.warn-box {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0;
+	padding: 10px 14px;
+	border: 2px solid #211d1b;
+	border-radius: 12px;
+	background: #fff4ea;
+	font-size: 13.5px;
+	font-weight: 400;
+	line-height: 1.45;
+	color: #3b322e;
+}
+
+.warn-box::before {
+	content: '!';
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	margin-top: 1px;
+	border-radius: 50%;
+	background: #ff8c37;
+	color: #211d1b;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+}
+
+.warn-box a {
+	color: #211d1b;
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.dashboard-card > .warn-box {
+	margin-bottom: 8px;
+}
+
+/* Checkboxes and radios in ink, not the browser's blue. */
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: #211d1b;
+}
+
+/* A plain sentence of facts on an admin page, in place of a row of number tiles. */
+.admin-summary {
+	margin: 4px 0 0;
+	font-size: 13.5px;
+	line-height: 1.5;
+	color: #3b322e;
+}
+
+.warn-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: clamp(10px, 1.1cqw, 16px);
 }
 
 /* What an empty page says, and the one thing to do about it. */
@@ -1430,39 +1528,6 @@ svg.nav-icon {
 	filter: invert(1);
 }
 
-.fulfil-stats-row {
-	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	gap: 12px;
-	margin-bottom: 12px;
-}
-
-.fulfil-stat-card {
-	background-color: #fff8f0;
-	border: 2px solid #211d1b;
-	border-radius: 15px;
-	box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
-	padding: 10px 14px;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-
-.fulfil-stat-num {
-	font-family: 'Fredoka', sans-serif;
-	font-weight: 700;
-	font-size: 24px;
-	color: #211d1b;
-}
-
-.fulfil-stat-label {
-	font-size: 11px;
-	font-weight: 600;
-	color: #7a6e66;
-	text-transform: uppercase;
-	letter-spacing: 0.5px;
-}
-
 .fulfil-status-badge {
 	display: inline-block;
 	padding: 1px 9px;
@@ -1544,6 +1609,58 @@ svg.nav-icon {
 .status-pill.error {
 	border-color: #a33;
 	color: #a33;
+}
+
+/* Maker pages on desktop: the board grows with its content and the page scrolls, instead of the
+   board scrolling inside itself. The stage keeps the picture's 16:9 shape as its minimum height;
+   anything taller stretches the board's middle (.frame-mid). */
+@media (min-width: 821px) {
+	html:has(.dashboard-viewport:not(.admin-mode)),
+	body:has(.dashboard-viewport:not(.admin-mode)) {
+		height: auto;
+		min-height: 100vh;
+		min-height: 100dvh;
+	}
+
+	html:has(.dashboard-viewport:not(.admin-mode)) {
+		overflow-x: hidden;
+		overflow-y: auto;
+	}
+
+	body:has(.dashboard-viewport:not(.admin-mode)) {
+		overflow: visible;
+	}
+
+	/* Clipped, so the arms reach the bottom of the page without making it taller or wider. */
+	.dashboard-viewport:not(.admin-mode) {
+		width: 100%;
+		height: auto;
+		min-height: 100vh;
+		min-height: 100dvh;
+		overflow: clip;
+	}
+
+	.dashboard-viewport:not(.admin-mode) .dashboard-sidebar {
+		position: fixed;
+	}
+
+	.dashboard-viewport:not(.admin-mode) .dashboard-stage {
+		max-height: none;
+		display: block;
+		/* Room for the heading tag above and the arms below when the board runs past the screen. */
+		margin: clamp(12px, 2vh, 28px) 0;
+	}
+
+	.dashboard-viewport:not(.admin-mode) .dashboard-card {
+		position: relative;
+		left: auto;
+		top: auto;
+		/* The inner board in the picture: 10.2% from the top, 79.2% tall, 10.6% left below. */
+		margin: calc(0.102 * 1440 / 2560 * 100cqw) 0 calc(0.106 * 1440 / 2560 * 100cqw) 9.85%;
+		height: auto;
+		min-height: calc(0.792 * 1440 / 2560 * 100cqw);
+		overflow: visible;
+	}
 }
 
 /* Squarer desktop screens (16:10, 3:2, 4:3, 5:4): the board's size is limited by the width left
@@ -1691,10 +1808,8 @@ body:has(.dashboard-viewport.admin-mode) {
 .admin-mode .people-table th {
 	background: transparent;
 	padding: 10px 12px;
-	font-size: 12px;
-	text-transform: uppercase;
-	letter-spacing: 0.6px;
-	color: #7a6553;
+	font-size: 12.5px;
+	color: #5a4a3d;
 	border-bottom: 1.5px solid #d6c2a6;
 }
 
@@ -1705,14 +1820,6 @@ body:has(.dashboard-viewport.admin-mode) {
 
 .admin-mode .people-table tr:last-child td {
 	border-bottom: 1px solid #eadcc8;
-}
-
-.admin-mode .fulfil-stat-card {
-	background: transparent;
-	border: none;
-	border-left: 3px solid #e2cfb2;
-	border-radius: 0;
-	padding: 4px 0 4px 14px;
 }
 
 @media (min-width: 821px) {
@@ -2157,19 +2264,6 @@ body:has(.dashboard-viewport.admin-mode) {
 		margin-bottom: 8px;
 	}
 
-	.fulfil-stats-row {
-		grid-template-columns: repeat(2, 1fr);
-		gap: 8px;
-	}
-
-	.fulfil-stat-card {
-		padding: 8px 10px;
-	}
-
-	.fulfil-stat-num {
-		font-size: 20px;
-	}
-
 	.pane-heading {
 		font-size: 20px;
 	}
@@ -2198,11 +2292,6 @@ body:has(.dashboard-viewport.admin-mode) {
 	.shop-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 8px;
-	}
-
-	.fulfil-stats-row {
-		grid-template-columns: repeat(2, 1fr);
-		gap: 6px;
 	}
 }
 
@@ -2242,5 +2331,34 @@ body:has(.dashboard-viewport.admin-mode) {
 
 	.admin-mode .dashboard-card {
 		padding: 18px 14px 32px;
+	}
+}
+
+/* Tablets get the phone layout, but in a column no wider than a large phone, so the text, the
+   steps and the full-width buttons don't stretch across the whole screen. */
+@media (min-width: 600px) and (max-width: 820px) {
+	.dashboard-viewport:not(.admin-mode) {
+		max-width: 640px;
+		margin: 0 auto;
+	}
+
+	.step-action-wrap,
+	.step-action-wrap .btn {
+		width: auto;
+	}
+}
+
+/* Wide admin tables on phones scroll sideways; a soft shadow at the edge says there's more. */
+@media (max-width: 820px) {
+	.admin-mode .people-table-wrap {
+		background:
+			linear-gradient(to right, #fbf5ec 30%, rgba(251, 245, 236, 0)) left / 24px 100% no-repeat
+				local,
+			linear-gradient(to left, #fbf5ec 30%, rgba(251, 245, 236, 0)) right / 24px 100% no-repeat
+				local,
+			radial-gradient(farthest-side at 0 50%, rgba(33, 29, 27, 0.2), transparent) left / 10px 100%
+				no-repeat scroll,
+			radial-gradient(farthest-side at 100% 50%, rgba(33, 29, 27, 0.2), transparent) right / 10px
+				100% no-repeat scroll;
 	}
 }

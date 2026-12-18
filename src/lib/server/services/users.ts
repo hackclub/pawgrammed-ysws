@@ -152,6 +152,7 @@ export async function toViewer(user: User): Promise<Viewer> {
 		shippingAddress: formatAddress(user.address),
 		hackatime: {
 			connected: Boolean(user.hackatimeToken),
+			expired: Boolean(user.hackatimeId && !user.hackatimeToken),
 			banned: isBanned(user),
 			hours: Math.round((user.hackatimeSeconds / 3600) * 10) / 10,
 			projects: user.hackatimeProjects.map((p) => ({

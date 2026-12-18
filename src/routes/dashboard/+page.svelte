@@ -31,14 +31,23 @@
 			action: null,
 			done: true
 		},
-		{
-			id: 2,
-			name: 'Hackatime',
-			title: 'Set up Hackatime',
-			desc: 'Install the Hackatime extension in your code editor, then connect it here so we can count your hours.',
-			action: { href: resolve('/auth/hackatime'), label: 'Connect Hackatime' },
-			done: viewer.hackatime.connected
-		},
+		viewer.hackatime.expired
+			? {
+					id: 2,
+					name: 'Hackatime',
+					title: 'Your Hackatime login expired',
+					desc: 'Reconnect it so we can keep counting your hours.',
+					action: { href: resolve('/auth/hackatime'), label: 'Reconnect Hackatime' },
+					done: false
+				}
+			: {
+					id: 2,
+					name: 'Hackatime',
+					title: 'Set up Hackatime',
+					desc: 'Install the Hackatime extension in your code editor, then connect it here so we can count your hours.',
+					action: { href: resolve('/auth/hackatime'), label: 'Connect Hackatime' },
+					done: viewer.hackatime.connected
+				},
 		{
 			id: 3,
 			name: 'Start a project',
@@ -76,6 +85,10 @@
 	const current = $derived(steps.find((s) => !s.done) ?? null);
 	/** Only the shipping step is blocked outright; earlier steps can still be done. */
 	const blocked = $derived(Boolean(viewer.eligibilityProblem) && current?.id === 5);
+	// An expired Hackatime login is already the step above, with its own button.
+	const otherProblem = $derived(
+		viewer.hackatime.expired && !viewer.hackatime.banned ? null : viewer.eligibilityProblem
+	);
 	const unread = $derived(data.notifications.filter((n) => !n.read).length);
 
 	let markingRead = $state(false);
@@ -127,20 +140,6 @@
 					Keep going: every approved hour is more paws. Start another project whenever you like.
 				</p>
 			{/if}
-			{#if !blocked && viewer.eligibilityProblem}
-				<p class="step-subtext eligibility-note">
-					{viewer.eligibilityProblem} You can keep building, but you can't ship until that's sorted.
-				</p>
-			{/if}
-			{#if missing.length}
-				<p class="step-subtext eligibility-note">
-					We still need your {missing.join(' and ')} from Hack Club Auth before shipped projects can count.
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- relogin is built with resolve() above -->
-					<a href={relogin}>Log in again</a> to share {them}. If
-					{missing.length > 1 ? "they're" : "it's"} still missing after that, add {them} at
-					<a href="https://auth.hackclub.com" target="_blank" rel="noopener">auth.hackclub.com</a>.
-				</p>
-			{/if}
 		</div>
 		<div class="step-action-wrap">
 			{#if blocked}
@@ -171,6 +170,36 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if (!blocked && otherProblem) || missing.length}
+		<div class="warn-list">
+			{#if !blocked && otherProblem}
+				<p class="warn-box">
+					<span>
+						{#each otherProblem.split('auth.hackclub.com') as part, i (i)}{#if i > 0}<a
+									href="https://auth.hackclub.com"
+									target="_blank"
+									rel="noopener"
+								>
+									auth.hackclub.com
+								</a>{/if}{part}{/each}
+					</span>
+				</p>
+			{/if}
+			{#if missing.length}
+				<p class="warn-box">
+					<span>
+						We still need your {missing.join(' and ')} from Hack Club Auth.
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- relogin is built with resolve() above -->
+						<a href={relogin}>Log in again</a> to share {them}, or add {them} at
+						<a href="https://auth.hackclub.com" target="_blank" rel="noopener">
+							auth.hackclub.com
+						</a>.
+					</span>
+				</p>
+			{/if}
+		</div>
+	{/if}
 </section>
 
 <div class="home-lower-grid">
@@ -309,16 +338,5 @@
 		margin: 0;
 		color: #6b5e55;
 		font-style: italic;
-	}
-	.eligibility-note {
-		color: #a33;
-		font-weight: 600;
-		font-size: 0.9em;
-		margin-top: 4px;
-	}
-	.eligibility-note a {
-		color: inherit;
-		text-decoration: underline;
-		font-weight: 700;
 	}
 </style>

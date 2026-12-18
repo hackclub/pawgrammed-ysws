@@ -155,7 +155,7 @@ describe('Hackatime', () => {
 		const [after] = await db.select().from(users).where(eq(users.id, user.id));
 		expect(after!.hackatimeToken).toBeNull();
 		expect(after!.hackatimeBannedAt).toBeNull();
-		expect(eligibilityProblem(after!)).toMatch(/Reconnect Hackatime/);
+		expect(eligibilityProblem(after!)).toMatch(/Hackatime login expired/);
 	});
 
 	it("doesn't send anyone a notification about a ban", async () => {

@@ -21,19 +21,33 @@
 </svelte:head>
 
 <div class="error-page">
-	<a href={resolve('/')} class="error-content" data-sveltekit-reload>
-		<img src="/images/rex-studious.png" alt="Rex studious" class="rex-img" />
+	<div class="error-content">
+		<img src="/images/rex-studious.png" alt="" class="rex-img" />
 		<h1 class="error-text">{heading}</h1>
-		{#if !notFound}
-			<p class="error-detail">{page.status} · {detail}</p>
-		{/if}
-	</a>
+		<p class="error-detail">
+			{notFound ? "There's no page here." : `${page.status} · ${detail}`}
+		</p>
+		<!-- /dashboard sends anyone who isn't logged in on to the landing page. -->
+		<a href={resolve('/dashboard')} class="error-home" data-sveltekit-reload>Back to Home</a>
+	</div>
 </div>
 
 <style>
 	@font-face {
 		font-family: 'main';
 		src: url('/main.ttf') format('truetype');
+	}
+
+	@font-face {
+		font-family: 'Fredoka';
+		font-weight: 400;
+		src: url('/fredoka-regular.ttf') format('truetype');
+	}
+
+	@font-face {
+		font-family: 'Fredoka';
+		font-weight: 600;
+		src: url('/fredoka-semibold.ttf') format('truetype');
 	}
 
 	.error-page {
@@ -57,8 +71,6 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		text-decoration: none;
-		color: inherit;
 	}
 
 	.rex-img {
@@ -76,6 +88,29 @@
 		letter-spacing: 0.5px;
 		margin: 24px 0 0;
 		color: #211d1b;
+	}
+
+	.error-home {
+		margin-top: 22px;
+		padding: 10px 22px;
+		border: 2px solid #211d1b;
+		border-radius: 10px;
+		background: #211d1b;
+		color: #fff8f0;
+		font-family: 'Fredoka', sans-serif;
+		font-size: 16px;
+		font-weight: 600;
+		text-decoration: none;
+		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.15);
+	}
+
+	.error-home:hover {
+		background: #3b322e;
+	}
+
+	.error-home:focus-visible {
+		outline: 3px solid #ff8c37;
+		outline-offset: 3px;
 	}
 
 	.error-detail {
