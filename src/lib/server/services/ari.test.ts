@@ -437,3 +437,103 @@ describe('Ari ship notes', () => {
 		});
 	});
 });
+
+describe('Ari corrections and fraud checks', () => {
+	beforeEach(resetDatabase);
+	afterEach(() => vi.unstubAllGlobals());
+
+	const edit = (changes: string[], ship: Record<string, unknown>) => ({
+		event: 'ship.updated',
+		id: 'ship_1',
+		external_id: 'p1',
+		edited_by: { email: 'reviewer@example.test' },
+		ship,
+		changes: changes.map((field) => ({ field, old_value: null, new_value: ship[field] ?? null }))
+	});
+	const events = (type: string) =>
+		db.select().from(projectEvents).where(eq(projectEvents.type, type));
+
+	it("takes over a reviewer's corrections and updates the Airtable record", async () => {
+		const { admin } = await seed();
+		const calls = services();
+		await deliver('d1', approved());
+		const outcome = await deliver(
+			'd2',
+			edit(['title', 'repo_url', 'thumbnail_url', 'hackatime_projects'], {
+				title: 'Paw Bot Pro',
+				repo_url: 'https://github.com/kid/paw-bot-pro',
+				thumbnail_url: 'https://evil.example/shot.png',
+				hackatime_projects: ['other']
+			})
+		);
+		expect(outcome).toBe('applied');
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row).toMatchObject({
+			title: 'Paw Bot Pro',
+			repoUrl: 'https://github.com/kid/paw-bot-pro',
+			screenshotUrl: 'https://cdn.hackclub.com/x/shot.png',
+			hackatimeProjects: ['paw-bot']
+		});
+		const [shown] = await events('ari_updated');
+		expect(shown).toMatchObject({
+			internal: false,
+			actorId: admin.id,
+			message: 'A reviewer corrected the title and code link in Ari.'
+		});
+		const notes = await events('note');
+		expect(notes.at(-1)!.message).toMatch(/screenshot and Hackatime projects in Ari/);
+		const patch = calls.find((c) => c.url.hostname === 'api.airtable.com' && c.method === 'PATCH');
+		expect((patch!.body as { fields: Record<string, unknown> }).fields['Code URL']).toBe(
+			'https://github.com/kid/paw-bot-pro'
+		);
+	});
+
+	it('leaves a withdrawn draft to the maker, and notes when Unified already has the record', async () => {
+		await seed('draft');
+		services();
+		expect(await deliver('d1', edit(['title'], { title: 'Nope' }))).toBe('ignored');
+
+		await db.update(projects).set({ status: 'submitted' }).where(eq(projects.id, 'p1'));
+		await deliver('d2', approved());
+		await db.update(yswsSubmissions).set({ yswsRecordId: 'recUNIFIED00000000' });
+		await deliver('d3', edit(['demo_url'], { demo_url: 'https://kid.dev/v2' }));
+		const notes = await events('note');
+		expect(notes.at(-1)!.message).toMatch(/didn't reach Unified YSWS.*recUNIFIED00000000/);
+	});
+
+	it('records a failed fraud check for admins without touching paws', async () => {
+		const { maker } = await seed();
+		services();
+		await deliver('d1', approved());
+		const paws = await balanceOf(db, maker.id);
+		const outcome = await deliver('d2', {
+			event: 'review.fraud',
+			decision: null,
+			external_id: 'p1',
+			fraud: {
+				verdict: 'failed',
+				checks: [
+					{
+						email: 'kid@example.test',
+						trust_score: 2,
+						justification: 'Code pasted in bulk',
+						deflate_seconds: 1800
+					}
+				]
+			}
+		});
+		expect(outcome).toBe('logged');
+		const [check] = await events('ari_fraud');
+		expect(check).toMatchObject({
+			internal: true,
+			data: { verdict: 'failed', removedSeconds: 1800 }
+		});
+		expect(check!.message).toMatch(/^Ari's after-approval fraud check failed\./);
+		expect(check!.message).toContain(
+			'kid@example.test: trust 2/10, 0.5h removed. Code pasted in bulk'
+		);
+		expect(await balanceOf(db, maker.id)).toBe(paws);
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row!.status).toBe('approved');
+	});
+});

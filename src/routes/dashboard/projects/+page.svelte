@@ -38,7 +38,7 @@
 		[/a title/i, 'title'],
 		[/a description/i, 'desc'],
 		[/screenshot/i, 'shot'],
-		[/code link/i, 'repo'],
+		[/code link|README/i, 'repo'],
 		[/playable link/i, 'demo'],
 		[/hackatime project/i, 'tags'],
 		[/what you added|what's new/i, 'update']

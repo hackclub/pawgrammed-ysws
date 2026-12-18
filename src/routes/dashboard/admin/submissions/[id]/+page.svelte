@@ -35,10 +35,18 @@
 		ship_failed: 'Ship failed',
 		ari_withdrawn: 'Withdrawn from Ari',
 		ari_held: 'Ari approval on hold',
-		ari_fraud: 'Flagged by Ari',
-		ari_updated: 'Edited in Ari',
+		ari_fraud: 'Ari fraud check',
+		ari_updated: 'Corrected in Ari',
+		withdrawn: 'Withdrawn by maker',
 		reopened: 'Back under review'
 	};
+
+	// The latest after-approval fraud check, when it needs a look (failed, or time was removed).
+	const fraudAlert = $derived.by(() => {
+		const last = data.timeline.filter((e) => e.type === 'ari_fraud').at(-1);
+		const d = last?.data as { verdict?: string; removedSeconds?: number } | undefined;
+		return last && (d?.verdict === 'failed' || (d?.removedSeconds ?? 0) > 0) ? last : null;
+	});
 
 	// Prefill with approved hours if already decided, otherwise the logged hours.
 	let hours = $state('');
@@ -222,6 +230,9 @@
 					<img src={p.screenshotUrl} class="shot" alt="Screenshot of {p.title}" />
 				{:else}
 					<div class="shot empty">No screenshot</div>
+				{/if}
+				{#if fraudAlert}
+					<div class="callout fraud" role="alert">{fraudAlert.message}</div>
 				{/if}
 				<p style="font-size: 13px; color: #3b342f; margin: 4px 0; white-space: pre-wrap;">
 					{p.description || 'No description.'}
@@ -737,6 +748,11 @@
 		background: #f0f4ff;
 		border-left: 3px solid #4a6fa5;
 		color: #1e3a8a;
+	}
+	.callout.fraud {
+		background: #fdecec;
+		border-left: 3px solid #c53030;
+		color: #7f1d1d;
 	}
 	.callout.prior {
 		background: #fff5e6;

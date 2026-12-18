@@ -11,6 +11,9 @@ import {
 	type AriDelivery
 } from '../integrations/ari';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
+import { pushSubmission, submissionFor } from './submissions';
+import { isAllowedScreenshotUrl } from './uploads';
+import { httpUrlOr } from '../validation';
 import {
 	applyDecision,
 	logEvent,
@@ -177,21 +180,155 @@ async function applyFor(
 		return 'reopened';
 	}
 
-	if (event === 'review.fraud' || event === 'ship.updated') {
-		await logEvent(db, {
-			projectId: project.id,
-			actorId: null,
-			type: event === 'review.fraud' ? 'ari_fraud' : 'ari_updated',
-			message:
-				event === 'review.fraud'
-					? 'Ari flagged this ship for fraud review.'
-					: 'A reviewer edited this ship in Ari.',
-			internal: true,
-			data: event === 'ship.updated' ? { changes: delivery.changes ?? null } : {}
-		});
+	if (event === 'ship.updated') return applyShipEdits(delivery, project);
+	if (event === 'review.fraud') {
+		await recordFraudCheck(delivery, project.id);
 		return 'logged';
 	}
 	return 'ignored';
+}
+
+/** Fields an Ari reviewer can correct that Tailon takes over, and what makers call them. */
+const EDITABLE = {
+	title: { column: 'title', label: 'title' },
+	description: { column: 'description', label: 'description' },
+	repo_url: { column: 'repoUrl', label: 'code link' },
+	demo_url: { column: 'demoUrl', label: 'playable link' },
+	thumbnail_url: { column: 'screenshotUrl', label: 'screenshot' }
+} as const;
+type Editable = keyof typeof EDITABLE;
+const OTHER_FIELDS: Record<string, string> = {
+	hackatime_projects: 'Hackatime projects',
+	author_names: 'author names',
+	track: 'track'
+};
+
+/** A corrected value Tailon can store, or null when it can't be taken as it is. */
+function editedValue(field: Editable, raw: unknown): string | null {
+	const value = typeof raw === 'string' ? raw.trim() : '';
+	if (field === 'title') return value ? value.slice(0, 200) : null;
+	if (field === 'description') return value.slice(0, 5000);
+	if (field === 'thumbnail_url') return value && isAllowedScreenshotUrl(value) ? value : null;
+	// A cleared link is kept cleared; anything that isn't http(s) is not taken.
+	return !value ? '' : httpUrlOr(value.slice(0, 2000)) || null;
+}
+
+/**
+ * A reviewer corrected the ship in Ari: take the corrections over (as Macondo does), so the
+ * project and its Airtable record match what was reviewed. Hackatime projects stay the
+ * maker's to change here, since Tailon counts time from its own list.
+ */
+async function applyShipEdits(
+	delivery: AriDelivery,
+	project: typeof projects.$inferSelect
+): Promise<DeliveryOutcome> {
+	// A withdrawn ship's draft is the maker's again; their own edits win.
+	if (project.status === 'draft') return 'ignored';
+	const snapshot = delivery.ship ?? {};
+	const changed = new Set(
+		(Array.isArray(delivery.changes) ? delivery.changes : [])
+			.map((c) => (c && typeof c === 'object' ? (c as { field?: unknown }).field : null))
+			.filter((f): f is string => typeof f === 'string')
+	);
+	const set: Partial<typeof projects.$inferInsert> = {};
+	const taken: string[] = [];
+	const left: string[] = [];
+	for (const field of changed) {
+		if (field in EDITABLE) {
+			const { column, label } = EDITABLE[field as Editable];
+			const value = editedValue(field as Editable, snapshot[field]);
+			if (value === null) left.push(label);
+			else {
+				set[column] = value;
+				taken.push(label);
+			}
+		} else left.push(OTHER_FIELDS[field] ?? field);
+	}
+	const editor = delivery.edited_by?.email ?? delivery.edited_by?.slack_id ?? null;
+	const editorId = editor ? await reviewerFor({ review: { reviewer: delivery.edited_by } }) : null;
+
+	if (taken.length) {
+		await db.update(projects).set(set).where(eq(projects.id, project.id));
+		await logEvent(db, {
+			projectId: project.id,
+			actorId: editorId,
+			type: 'ari_updated',
+			message: `A reviewer corrected the ${listOf(taken)} in Ari.`,
+			data: { changes: delivery.changes ?? null }
+		});
+	}
+	if (left.length) {
+		await logEvent(db, {
+			projectId: project.id,
+			actorId: editorId,
+			type: 'note',
+			internal: true,
+			message: `A reviewer${editor ? ` (${editor})` : ''} also changed the ${listOf(left)} in Ari. Tailon didn't take ${left.length > 1 ? 'those' : 'that'} over: change it here by hand if it should apply.`
+		});
+	}
+	if (!taken.length) return left.length ? 'logged' : 'ignored';
+
+	// An approved ship's Airtable record is updated to match, unless Unified already has it.
+	if (project.status === 'approved') {
+		const sub = await submissionFor(project.id, project.ship);
+		if (sub && sub.state !== 'revoked') {
+			if (sub.yswsRecordId) {
+				await logEvent(db, {
+					projectId: project.id,
+					actorId: null,
+					type: 'note',
+					internal: true,
+					message: `The corrected ${listOf(taken)} didn't reach Unified YSWS, which already has this record (${sub.yswsRecordId}). Update it there by hand.`
+				});
+			} else await pushSubmission(sub.id);
+		}
+	}
+	return 'applied';
+}
+
+const listOf = (items: string[]) =>
+	items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+/**
+ * Ari's after-approval fraud check (only sent in its relay mode) never changes the ship. It's
+ * recorded for admins to act on in Ari, never applied here, so a mistaken flag can't take
+ * paws or touch Airtable by itself.
+ */
+async function recordFraudCheck(delivery: AriDelivery, projectId: string) {
+	const fraud = delivery.fraud ?? {};
+	const verdict =
+		fraud.verdict === 'passed' || fraud.verdict === 'failed' ? fraud.verdict : 'unknown';
+	const checks = (Array.isArray(fraud.checks) ? fraud.checks : []).slice(0, 20).map((c) => ({
+		who: String(c?.email ?? c?.slack_id ?? 'maker').slice(0, 200),
+		trustScore: typeof c?.trust_score === 'number' ? c.trust_score : null,
+		justification: typeof c?.justification === 'string' ? c.justification.slice(0, 1000) : '',
+		removedSeconds:
+			typeof c?.deflate_seconds === 'number' && c.deflate_seconds > 0
+				? Math.round(c.deflate_seconds)
+				: 0
+	}));
+	const removedSeconds = checks.reduce((sum, c) => sum + c.removedSeconds, 0);
+	const removed = Math.round((removedSeconds / 3600) * 100) / 100;
+	const headline =
+		verdict === 'failed'
+			? "Ari's after-approval fraud check failed. The approval still stands here: if it shouldn't, revert or reject it in Ari."
+			: removedSeconds > 0
+				? `Ari's after-approval fraud check passed, but the fraud team removed ${removed}h that is already credited here. Have it re-reviewed in Ari if the lower hours should apply.`
+				: verdict === 'passed'
+					? "Ari's after-approval fraud check passed."
+					: 'Ari sent a fraud check result without a verdict.';
+	const details = checks.map(
+		(c) =>
+			`${c.who}: trust ${c.trustScore ?? '?'}/10${c.removedSeconds ? `, ${Math.round((c.removedSeconds / 3600) * 100) / 100}h removed` : ''}${c.justification ? `. ${c.justification}` : ''}`
+	);
+	await logEvent(db, {
+		projectId,
+		actorId: null,
+		type: 'ari_fraud',
+		message: [headline, ...details].join('\n').slice(0, 5000),
+		internal: true,
+		data: { verdict, removedSeconds, checks }
+	});
 }
 
 /** The Tailon account of the Ari reviewer, matched by email, if they have one. */

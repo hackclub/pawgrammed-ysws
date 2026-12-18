@@ -197,8 +197,22 @@ export type AriDelivery = {
 		} | null;
 		reviewer?: { email?: string | null; slack_id?: string | null } | null;
 	};
+	/** The ship as it is now in Ari (sent on ship.updated and every review). */
+	ship?: Record<string, unknown> | null;
+	/** Only on ship.updated: one entry per field a reviewer corrected. */
 	changes?: unknown;
-	edited_by?: unknown;
+	edited_by?: { email?: string | null; slack_id?: string | null } | null;
+	/** Only on review.fraud: the after-approval fraud check's result. */
+	fraud?: {
+		verdict?: string | null;
+		checks?: {
+			email?: string | null;
+			slack_id?: string | null;
+			trust_score?: number | null;
+			justification?: string | null;
+			deflate_seconds?: number | null;
+		}[];
+	} | null;
 };
 
 /** The reviewer's write-up behind the approved hours, kept for the Airtable record. */
