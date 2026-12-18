@@ -181,21 +181,23 @@
 		<fieldset class="toggle-group">
 			<legend>Features</legend>
 			{#each featureKeys as key (key)}
-				<label class="check feature">
-					<input
-						type="checkbox"
-						name="feature_{key}"
-						checked={features[key] && !paused(key)}
-						disabled={paused(key)}
-						onchange={(e) => (features[key] = e.currentTarget.checked)}
-					/>
-					<span>
+				<!-- Only the box and its name are clickable, not the hint under them. -->
+				<div class="feature">
+					<label class="check">
+						<input
+							type="checkbox"
+							name="feature_{key}"
+							checked={features[key] && !paused(key)}
+							disabled={paused(key)}
+							aria-describedby="feature-hint-{key}"
+							onchange={(e) => (features[key] = e.currentTarget.checked)}
+						/>
 						{FEATURES[key].label}
-						<span class="hint">
-							{paused(key) ? 'Off while read-only mode is on.' : FEATURES[key].hint}
-						</span>
+					</label>
+					<span class="hint" id="feature-hint-{key}" class:off={paused(key)}>
+						{paused(key) ? 'Off while read-only mode is on.' : FEATURES[key].hint}
 					</span>
-				</label>
+				</div>
 			{/each}
 		</fieldset>
 
@@ -469,7 +471,9 @@
 		font-size: 11px;
 		color: #7a6e66;
 	}
+	/* Only as wide as the box and its name, so the pointer doesn't show over empty space. */
 	.check {
+		width: fit-content;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -481,6 +485,7 @@
 		cursor: not-allowed;
 	}
 	.check input {
+		cursor: inherit;
 		width: 18px;
 		height: 18px;
 		flex: none;
@@ -499,16 +504,17 @@
 		margin-bottom: 8px;
 		padding: 0;
 	}
-	.check.feature {
-		align-items: flex-start;
-	}
-	.check.feature > span {
+	.feature {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
 	}
-	.check.feature .hint {
-		font-weight: 400;
+	/* Lines up with the name, past the 18px box and the 8px gap. */
+	.feature .hint {
+		margin-left: 26px;
+	}
+	.feature .hint.off {
+		opacity: 0.5;
 	}
 	.form-message {
 		font-size: 12.5px;
