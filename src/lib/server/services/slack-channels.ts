@@ -13,9 +13,9 @@ export function shipPost(project: Project, maker: Pick<User, 'name' | 'firstName
 	const title = slackLink(`${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`, project.title);
 	if (project.ship > 1) {
 		const fresh = hours(Math.max(0, project.secondsLogged - project.creditedSeconds));
-		return `🔁 *Update ship ${project.ship}:* ${title} by ${who}, ${fresh}h logged since its last approval.\n>${slackEscape(project.updateDescription.trim().slice(0, 300))}`;
+		return `:real-chess-interesting: *Update ship ${project.ship}:* ${title} by ${who}, ${fresh}h logged since its last approval.\n>${slackEscape(project.updateDescription.trim().slice(0, 300))}`;
 	}
-	return `🚢 *New ship:* ${title} by ${who}, ${hours(project.secondsLogged)}h logged.`;
+	return `:shipyard_ship: *New ship:* ${title} by ${who}, ${hours(project.secondsLogged)}h logged.`;
 }
 
 /** Posts a new ship to the review channel, when that's switched on. Never throws. */

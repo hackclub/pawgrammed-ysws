@@ -56,7 +56,7 @@ describe('Feature switches', () => {
 			.values({ id: 'p1', userId: maker.id, title: 'Paw Bot', secondsLogged: 5 * 3600 })
 			.returning();
 		expect(shipPost(p!, maker)).toMatch(
-			/^🚢 \*New ship:\* <.*\/admin\/submissions\/p1\|Paw Bot> by Ana &lt;!here&gt;, 5h logged\.$/
+			/^:shipyard_ship: \*New ship:\* <.*\/admin\/submissions\/p1\|Paw Bot> by Ana &lt;!here&gt;, 5h logged\.$/
 		);
 		const update: Project = {
 			...p!,

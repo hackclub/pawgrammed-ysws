@@ -25,6 +25,8 @@ oauth_config:
       - chat:write # send DMs
       - im:write # open a DM with a maker
       - users:read # read profile pictures
+      - channels:manage # add approved makers to a public makers channel
+      - groups:write # same, for a private makers channel
 settings:
   org_deploy_enabled: false
   socket_mode_enabled: false
