@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { applyAction, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
-	import { FEATURES, type Feature } from '#lib/features.ts';
+	import { untrack } from 'svelte';
+	import { FEATURES, READ_ONLY_PAUSES, type Feature } from '#lib/features.ts';
 	import type { PageProps } from './$types';
 
 	const featureKeys = Object.keys(FEATURES) as Feature[];
@@ -9,14 +10,19 @@
 	let { data }: PageProps = $props();
 	const c = $derived(data.config);
 
-	let announcement = $state('');
-	let seeded = false;
-	$effect.pre(() => {
-		if (!seeded) {
-			seeded = true;
-			announcement = c.announcement;
-		}
-	});
+	// The form's starting values, read once (also during server rendering, so the page never
+	// shows every box unticked before its scripts start). Saving doesn't reset what's typed.
+	const initial = untrack(() => data.config);
+	let announcement = $state(initial.announcement);
+	// Read-only mode works like airplane mode: while it's ticked, submissions and the features in
+	// READ_ONLY_PAUSES show as off and can't be ticked. Their own settings are kept here (and on
+	// the server), so unticking read-only brings them back.
+	let readOnly = $state(initial.readOnly);
+	let submissionsOpen = $state(initial.submissionsOpen);
+	let resubmissionsOpen = $state(initial.resubmissionsOpen);
+	let features = $state({ ...initial.features });
+	const paused = (key: Feature) =>
+		readOnly && (READ_ONLY_PAUSES as readonly Feature[]).includes(key);
 
 	let busy = $state(false);
 	let message = $state<{ ok: boolean; text: string } | null>(null);
@@ -134,13 +140,28 @@
 			</div>
 		</div>
 
+		<div class="toggle-group">
+			<label class="check">
+				<input type="checkbox" id="eventCtrlReadOnly" name="readOnly" bind:checked={readOnly} />
+				Read-only mode
+			</label>
+			<span class="hint">
+				Pauses every maker change: projects, shipping, the shop and orders. Admins, Ari decisions
+				and Airtable keep working. Use it once the event is over, or while something is being fixed.
+				While it's on, submissions, resubmissions, shop orders and update ships are off and can't be
+				turned on; turning it off puts them back how they were.
+			</span>
+		</div>
+
 		<div style="display: flex; gap: 24px; padding: 6px 0; flex-wrap: wrap;">
 			<label class="check">
 				<input
 					type="checkbox"
 					id="eventCtrlSubmissionsOpen"
 					name="submissionsOpen"
-					checked={c.submissionsOpen}
+					checked={submissionsOpen && !readOnly}
+					disabled={readOnly}
+					onchange={(e) => (submissionsOpen = e.currentTarget.checked)}
 				/>
 				Submissions open
 			</label>
@@ -149,31 +170,30 @@
 					type="checkbox"
 					id="eventCtrlResubmissionsOpen"
 					name="resubmissionsOpen"
-					checked={c.resubmissionsOpen}
+					checked={resubmissionsOpen && !readOnly}
+					disabled={readOnly}
+					onchange={(e) => (resubmissionsOpen = e.currentTarget.checked)}
 				/>
 				Resubmissions open
 			</label>
-		</div>
-
-		<div class="toggle-group">
-			<label class="check">
-				<input type="checkbox" id="eventCtrlReadOnly" name="readOnly" checked={c.readOnly} />
-				Read-only mode
-			</label>
-			<span class="hint">
-				Pauses every maker change: projects, shipping, the shop and orders. Admins, Ari decisions
-				and Airtable keep working. Use it once the event is over, or while something is being fixed.
-			</span>
 		</div>
 
 		<fieldset class="toggle-group">
 			<legend>Features</legend>
 			{#each featureKeys as key (key)}
 				<label class="check feature">
-					<input type="checkbox" name="feature_{key}" checked={c.features[key]} />
+					<input
+						type="checkbox"
+						name="feature_{key}"
+						checked={features[key] && !paused(key)}
+						disabled={paused(key)}
+						onchange={(e) => (features[key] = e.currentTarget.checked)}
+					/>
 					<span>
 						{FEATURES[key].label}
-						<span class="hint">{FEATURES[key].hint}</span>
+						<span class="hint">
+							{paused(key) ? 'Off while read-only mode is on.' : FEATURES[key].hint}
+						</span>
 					</span>
 				</label>
 			{/each}
@@ -455,6 +475,10 @@
 		gap: 8px;
 		font-weight: 700;
 		cursor: pointer;
+	}
+	.check:has(input:disabled) {
+		opacity: 0.5;
+		cursor: not-allowed;
 	}
 	.check input {
 		width: 18px;

@@ -11,7 +11,7 @@ import {
 	sendReminder
 } from '#lib/server/services/slack-bot.ts';
 import { slackReady, isChannelId } from '#lib/server/integrations/slack.ts';
-import { FEATURES, featureSet, type Feature } from '#lib/features.ts';
+import { FEATURES, READ_ONLY_PAUSES, featureSet, type Feature } from '#lib/features.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -111,6 +111,15 @@ export const actions: Actions = {
 		const features = Object.fromEntries(
 			(Object.keys(FEATURES) as Feature[]).map((f) => [f, form[`feature_${f}`] === 'on'])
 		);
+		// Read-only mode greys out submissions and some features (unticked, so not sent). Keep their
+		// saved settings, so turning read-only off later brings them back as they were.
+		if (parsed.data.readOnly) {
+			const stored = await getEventConfig();
+			const storedFeatures = featureSet(stored.features);
+			parsed.data.submissionsOpen = stored.submissionsOpen;
+			parsed.data.resubmissionsOpen = stored.resubmissionsOpen;
+			for (const f of READ_ONLY_PAUSES) features[f] = storedFeatures[f];
+		}
 		await updateEventConfig({ ...parsed.data, features });
 		return { saved: true };
 	},

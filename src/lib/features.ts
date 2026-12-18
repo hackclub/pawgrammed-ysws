@@ -33,6 +33,10 @@ export const FEATURES = {
 } as const;
 
 export type Feature = keyof typeof FEATURES;
+
+/** Features that read-only mode switches off, like airplane mode turning off Wi-Fi. While it's on
+ *  they can't be turned on; their saved setting is kept and comes back when it's turned off. */
+export const READ_ONLY_PAUSES = ['shop', 'updateShips'] as const satisfies readonly Feature[];
 export type FeatureSet = Record<Feature, boolean>;
 
 /** Every feature's current state, filling in defaults for any that were never set. */
