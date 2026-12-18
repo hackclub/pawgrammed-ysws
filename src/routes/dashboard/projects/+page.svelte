@@ -93,8 +93,14 @@
 			messageEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 	});
 
+	// Read-only mode (Event controls) pauses every change, so projects can be looked at but not
+	// started, edited, shipped, withdrawn or deleted: those buttons stay in view but disabled.
+	// The server refuses those changes anyway.
+	const paused = $derived(data.event.readOnly);
 	const readOnly = $derived(
-		editing !== null && !updating && ['submitted', 'approved', 'rejected'].includes(editing.status)
+		editing !== null &&
+			!updating &&
+			(paused || ['submitted', 'approved', 'rejected'].includes(editing.status))
 	);
 	// An update is reviewed on the same Hackatime projects as the ship before it.
 	const isUpdate = $derived(updating || (editing?.ship ?? 1) > 1);
@@ -130,7 +136,7 @@
 	const newHours = (p: ProjectView) => fmtHours(Math.floor(p.newSeconds / 360) / 10);
 	function approvedNote(p: ProjectView) {
 		const kept = 'This project was approved, so it stays as it was shipped.';
-		if (!data.event.features.updateShips) return kept;
+		if (paused || !data.event.features.updateShips) return kept;
 		if (canShipUpdate(p))
 			return `${kept} You've logged ${newHours(p)} of new work since then, so you can ship an update.`;
 		return p.newSeconds >= 60
@@ -140,6 +146,7 @@
 	const canDelete = (p: ProjectView) => p.status !== 'approved' && p.status !== 'submitted';
 
 	function openProject(project: ProjectView | null, update = false) {
+		if (paused && (!project || update)) return;
 		editing = project;
 		updating = update;
 		screenshotUrl = project?.screenshotUrl ?? '';
@@ -233,7 +240,12 @@
 				{data.projects.length}
 				{data.projects.length === 1 ? 'project' : 'projects'}, {shippedCount} shipped
 			</p>
-			<button type="button" class="btn btn-primary" onclick={() => openProject(null)}>
+			<button
+				type="button"
+				class="btn btn-primary"
+				disabled={paused}
+				onclick={() => openProject(null)}
+			>
 				New project
 			</button>
 		</div>
@@ -251,7 +263,7 @@
 				p.ship > 1 && p.status === 'submitted'
 					? { ...STATUS.submitted, label: 'Update in review' }
 					: STATUS[p.status]}
-			{@const editable = p.status === 'draft' || p.status === 'changes_requested'}
+			{@const editable = !paused && (p.status === 'draft' || p.status === 'changes_requested')}
 			<article class="project-card">
 				<button
 					type="button"
@@ -319,6 +331,7 @@
 							<button
 								type="button"
 								class="btn btn-primary btn-small"
+								disabled={paused}
 								onclick={() => openProject(p, true)}
 							>
 								Ship an update
@@ -337,7 +350,9 @@
 								onsubmit={confirmWithdraw}
 							>
 								<input type="hidden" name="id" value={p.id} />
-								<button type="submit" class="btn btn-secondary btn-small">Withdraw</button>
+								<button type="submit" class="btn btn-secondary btn-small" disabled={paused}>
+									Withdraw
+								</button>
 							</form>
 						{/if}
 					</div>
@@ -348,7 +363,12 @@
 				<img src="/images/rex-studious.png" alt="" />
 				<h3>no projects yet</h3>
 				<p>Start one now and add the details as you go. Nothing is sent in until you ship it.</p>
-				<button type="button" class="btn btn-primary" onclick={() => openProject(null)}>
+				<button
+					type="button"
+					class="btn btn-primary"
+					disabled={paused}
+					onclick={() => openProject(null)}
+				>
 					Start a project
 				</button>
 			</div>
@@ -371,11 +391,13 @@
 	{#if readOnly && editing}
 		<div class="project-view">
 			<p class="readonly-note">
-				{editing.status === 'submitted'
-					? "This project is in review, so it can't be changed right now. To change something, withdraw it from review first."
-					: editing.status === 'approved'
-						? approvedNote(editing)
-						: "This project was rejected, so it can't be changed."}
+				{paused
+					? "Tailon is read-only for now, so projects can't be changed."
+					: editing.status === 'submitted'
+						? "This project is in review, so it can't be changed right now. To change something, withdraw it from review first."
+						: editing.status === 'approved'
+							? approvedNote(editing)
+							: "This project was rejected, so it can't be changed."}
 			</p>
 			{#if editing.screenshotUrl}
 				<img
@@ -752,7 +774,9 @@
 				onsubmit={confirmDelete}
 			>
 				<input type="hidden" name="id" value={editing.id} />
-				<button type="submit" class="btn-text danger-text" disabled={busy}>Delete project</button>
+				<button type="submit" class="btn-text danger-text" disabled={busy || paused}>
+					Delete project
+				</button>
 			</form>
 		{:else}
 			<span></span>
@@ -768,6 +792,7 @@
 					form="project-form"
 					disabled={busy ||
 						uploading ||
+						paused ||
 						!data.event.submissionsOpen ||
 						Boolean(viewer.eligibilityProblem)}
 					title={viewer.eligibilityProblem ?? undefined}
@@ -794,7 +819,10 @@
 					<button
 						class="btn btn-primary"
 						type="submit"
-						disabled={busy || !data.event.submissionsOpen || Boolean(viewer.eligibilityProblem)}
+						disabled={busy ||
+							paused ||
+							!data.event.submissionsOpen ||
+							Boolean(viewer.eligibilityProblem)}
 						title={viewer.eligibilityProblem ?? undefined}
 					>
 						Ship it
@@ -870,7 +898,7 @@
 	}
 	.btn-text:disabled {
 		opacity: 0.5;
-		cursor: default;
+		cursor: not-allowed;
 	}
 	#project-form {
 		display: flex;

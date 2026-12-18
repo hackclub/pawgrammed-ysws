@@ -84,6 +84,8 @@
 	});
 	const current = $derived(steps.find((s) => !s.done) ?? null);
 	/** Only the shipping step is blocked outright; earlier steps can still be done. */
+	// Read-only mode pauses starting and shipping projects: those steps keep their button, disabled.
+	const pausedStep = $derived(data.event.readOnly && (current?.id === 3 || current?.id === 5));
 	const blocked = $derived(Boolean(viewer.eligibilityProblem) && current?.id === 5);
 	// An expired Hackatime login is already the step above, with its own button.
 	const otherProblem = $derived(
@@ -162,6 +164,8 @@
 						Open Hack Club Auth
 					</a>
 				{/if}
+			{:else if current?.action && pausedStep}
+				<button type="button" class="btn btn-primary" disabled>{current.action.label}</button>
 			{:else if current?.action}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- hrefs are built with resolve() above -->
 				<a href={current.action.href} class="btn btn-primary">{current.action.label}</a>
