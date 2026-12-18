@@ -543,17 +543,16 @@ svg.nav-icon {
 	color: #211d1b;
 }
 
-/* Paw prints between two stops: solid once you have walked past, faint ahead of you. */
-/* A little trail of footprints between two stops, toes pointing on to the next step and
-   stepping left, right, left, right. Solid once walked, faint ahead of you. */
+/* Three single prints between two stops, spaced out and climbing gently towards the next step,
+   like the trail on the landing page. Solid once walked, faint ahead of you. */
 .step-paws {
 	flex: 1;
 	min-width: 20px;
 	height: clamp(34px, 3.2cqw, 44px);
-	margin: 0 6px;
+	margin: 0 clamp(8px, 1cqw, 16px);
 	display: flex;
 	align-items: center;
-	justify-content: space-evenly;
+	justify-content: space-between;
 	overflow: hidden;
 	opacity: 0.45;
 }
@@ -566,11 +565,15 @@ svg.nav-icon {
 	background: #211d1b;
 	mask: url('/images/paw-print-icon.png') center / contain no-repeat;
 	-webkit-mask: url('/images/paw-print-icon.png') center / contain no-repeat;
-	transform: translateY(-6px) rotate(90deg);
+	transform: translateY(6px) rotate(72deg);
 }
 
-.step-paws span:nth-child(even) {
-	transform: translateY(6px) rotate(90deg);
+.step-paws span:nth-child(2) {
+	transform: rotate(72deg);
+}
+
+.step-paws span:nth-child(3) {
+	transform: translateY(-6px) rotate(72deg);
 }
 
 .step-paws.walked {
@@ -673,6 +676,18 @@ svg.nav-icon {
 	display: flex;
 	flex-direction: column;
 	gap: 0.6cqw;
+}
+
+/* The board is a fixed-size frame, so on desktop the cards grow to fill it rather than leaving a
+   band of empty board under them. Phones stack the cards and scroll, so they keep their size. */
+@media (min-width: 821px) {
+	.home-lower-grid {
+		flex: 1 0 auto;
+	}
+
+	.right-stack > .info-card:last-child {
+		flex: 1 0 auto;
+	}
 }
 
 .btn {
@@ -2071,11 +2086,7 @@ body:has(.dashboard-viewport.admin-mode) {
 		height: 15px;
 	}
 
-	.step-paws span:nth-child(n + 3) {
-		display: none;
-	}
-
-	.step-paws span:nth-child(even) {
+	.step-paws span:nth-child(n + 2) {
 		display: none;
 	}
 

@@ -85,6 +85,18 @@
 	const shippedCount = $derived(data.projects.filter((p) => p.status !== 'draft').length);
 	const trackedLine = (p: ProjectView) =>
 		`${p.hackatimeProjects.join(', ') || 'None attached'}, ${fmtHours(p.hoursLogged)} tracked on this project`;
+	const canShipUpdate = (p: ProjectView) =>
+		p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS && data.event.features.updateShips;
+	const newHours = (p: ProjectView) => fmtHours(Math.floor(p.newSeconds / 360) / 10);
+	function approvedNote(p: ProjectView) {
+		const kept = 'This project was approved, so it stays as it was shipped.';
+		if (!data.event.features.updateShips) return kept;
+		if (canShipUpdate(p))
+			return `${kept} You've logged ${newHours(p)} of new work since then, so you can ship an update.`;
+		return p.newSeconds >= 60
+			? `${kept} You've logged ${newHours(p)} of new work since then. Once it reaches an hour, you can ship an update.`
+			: `${kept} Once you've logged an hour of new work on it, you can ship an update.`;
+	}
 	const canDelete = (p: ProjectView) => p.status !== 'approved' && p.status !== 'submitted';
 
 	function openProject(project: ProjectView | null, update = false) {
@@ -226,7 +238,7 @@
 						</span>
 						{#if p.status === 'approved' && p.paws > 0}<span>{p.paws} paws earned</span>{/if}
 						{#if p.status === 'approved' && p.newSeconds >= 60}
-							<span>{fmtHours(Math.floor(p.newSeconds / 360) / 10)} new since approval</span>
+							<span>{newHours(p)} new since approval</span>
 						{/if}
 						{#each p.hackatimeProjects as tag (tag)}<span>{tag}</span>{/each}
 					</div>
@@ -261,7 +273,7 @@
 						>
 							{editable ? 'Edit' : 'View'}
 						</button>
-						{#if p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS && data.event.features.updateShips}
+						{#if canShipUpdate(p)}
 							<button
 								type="button"
 								class="btn btn-primary btn-small"
@@ -320,7 +332,7 @@
 				{editing.status === 'submitted'
 					? "This project is in review, so it can't be changed right now. To change something, withdraw it from review first."
 					: editing.status === 'approved'
-						? 'This project was approved, so it stays as it was shipped. Log an hour of new work on it to ship an update.'
+						? approvedNote(editing)
 						: "This project was rejected, so it can't be changed."}
 			</p>
 			{#if editing.screenshotUrl}
@@ -348,7 +360,11 @@
 				<dd>{trackedLine(editing)}</dd>
 				{#if editing.status === 'approved' && editing.hoursApproved}
 					<dt>Approved</dt>
-					<dd>{fmtHours(editing.hoursApproved)}, {editing.paws} paws</dd>
+					<dd>
+						{fmtHours(editing.hoursApproved)}{editing.paws > 0
+							? `, ${editing.paws} paws`
+							: ' (no paws were added for it)'}
+					</dd>
 				{/if}
 				{#if editing.aiDeclaration}
 					<dt>AI use</dt>
@@ -664,44 +680,25 @@
 		</div>
 	{/if}
 
-	{#if editing && !updating && canDelete(editing)}
-		<form
-			method="POST"
-			action="?/delete"
-			class="delete-row"
-			use:enhance={() =>
-				handled(() => {
-					open = false;
-					return 'Project deleted.';
-				})}
-			onsubmit={confirmDelete}
-		>
-			<input type="hidden" name="id" value={editing.id} />
-			<button type="submit" class="btn btn-secondary btn-small danger">Delete project</button>
-		</form>
-	{/if}
-
 	{#snippet footer()}
-		{#if canShip && editing}
+		{#if editing && !updating && canDelete(editing)}
 			<form
 				method="POST"
-				action="?/submit"
-				use:enhance={() => handled(() => 'Shipped! Reviewers will take a look soon.')}
+				action="?/delete"
+				use:enhance={() =>
+					handled(() => {
+						open = false;
+						return 'Project deleted.';
+					})}
+				onsubmit={confirmDelete}
 			>
 				<input type="hidden" name="id" value={editing.id} />
-				<button
-					class="btn btn-primary"
-					type="submit"
-					disabled={busy || !data.event.submissionsOpen || Boolean(viewer.eligibilityProblem)}
-					title={viewer.eligibilityProblem ?? undefined}
-				>
-					Ship it
-				</button>
+				<button type="submit" class="btn-text danger-text" disabled={busy}>Delete project</button>
 			</form>
 		{:else}
 			<span></span>
 		{/if}
-		<div style="display: flex; gap: 8px;">
+		<div class="footer-actions">
 			<button class="btn btn-secondary" type="button" onclick={() => (open = false)}>
 				{readOnly ? 'Close' : 'Cancel'}
 			</button>
@@ -727,6 +724,23 @@
 				>
 					{editing ? 'Save' : 'Create project'}
 				</button>
+			{/if}
+			{#if canShip && editing && !updating}
+				<form
+					method="POST"
+					action="?/submit"
+					use:enhance={() => handled(() => 'Shipped! Reviewers will take a look soon.')}
+				>
+					<input type="hidden" name="id" value={editing.id} />
+					<button
+						class="btn btn-primary"
+						type="submit"
+						disabled={busy || !data.event.submissionsOpen || Boolean(viewer.eligibilityProblem)}
+						title={viewer.eligibilityProblem ?? undefined}
+					>
+						Ship it
+					</button>
+				</form>
 			{/if}
 		</div>
 	{/snippet}
@@ -772,10 +786,32 @@
 	.view-facts dd.long {
 		white-space: pre-wrap;
 	}
-	.delete-row {
+	.footer-actions {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
-		margin-top: 4px;
+		gap: 8px;
+	}
+	.btn-text {
+		background: none;
+		border: none;
+		padding: 6px 2px;
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+		cursor: pointer;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.danger-text {
+		color: #a33;
+	}
+	.danger-text:hover:not(:disabled) {
+		color: #7a1f1f;
+	}
+	.btn-text:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 	#project-form {
 		display: flex;
@@ -895,14 +931,6 @@
 		color: #211d1b;
 		text-decoration: underline;
 		text-underline-offset: 2px;
-	}
-	.danger {
-		color: #a33;
-		border-color: #a33;
-	}
-	.danger:hover {
-		background: #a33;
-		color: #fff8f0;
 	}
 	.label {
 		font-weight: 600;
@@ -1058,5 +1086,12 @@
 	.field-bad {
 		border-color: #a33 !important;
 		box-shadow: 0 0 0 3px rgba(170, 51, 51, 0.14);
+	}
+	/* Phones show one card per row, so a 16:9 cover was ~180px tall and the feed was mostly
+	   leopard print. A flatter cover keeps it to ~120px. */
+	@media (max-width: 820px) {
+		.shot {
+			aspect-ratio: 3 / 1;
+		}
 	}
 </style>

@@ -90,7 +90,7 @@
 		{#each steps as step, i (step.id)}
 			{#if i > 0}
 				<li class="step-paws" class:walked={steps[i - 1]?.done} aria-hidden="true">
-					<span></span><span></span><span></span><span></span>
+					<span></span><span></span><span></span>
 				</li>
 			{/if}
 			<li

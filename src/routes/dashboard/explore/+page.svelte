@@ -41,8 +41,7 @@
 			bind:value={query}
 			placeholder="Search projects or makers"
 			aria-label="Search projects or makers"
-			class="form-control"
-			style="width: 220px;"
+			class="form-control explore-search"
 		/>
 	</div>
 
@@ -207,5 +206,20 @@
 		font-size: 13px;
 		font-weight: 600;
 		color: #4f4742;
+	}
+	/* Phones show one card per row, so a 16:9 cover was ~180px tall and the feed was mostly
+	   leopard print. A flatter cover keeps it to ~120px. */
+	@media (max-width: 820px) {
+		.shot {
+			aspect-ratio: 3 / 1;
+		}
+	}
+	.explore-search {
+		width: 220px;
+	}
+	@media (max-width: 820px) {
+		.explore-search {
+			width: 100%;
+		}
 	}
 </style>
