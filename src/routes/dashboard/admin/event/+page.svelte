@@ -105,7 +105,10 @@
 					required
 					value={c.startDate}
 				/>
-				<span class="hint">Hackatime time only counts from this date.</span>
+				<span class="hint">
+					Hackatime time only counts from this date. Read-only mode turns off by itself when this
+					day begins, at 00:00 UTC.
+				</span>
 			</div>
 			<div class="form-group">
 				<label for="eventCtrlEndDate">Submission deadline</label>

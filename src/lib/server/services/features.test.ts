@@ -90,3 +90,35 @@ describe('Submission deadline', () => {
 		expect((await getEventConfig(db, new Date('2027-02-11T00:00:01Z'))).readOnly).toBe(true);
 	});
 });
+
+describe('Start date', () => {
+	beforeEach(resetDatabase);
+
+	it('switches read-only off when the start date begins in UTC, once per start date', async () => {
+		const before = new Date('2027-03-01T00:00:00Z');
+		await updateEventConfig(
+			{ startDate: '2027-03-10', endDate: '2027-04-30', readOnly: true },
+			before
+		);
+
+		// Still the 9th in UTC: read-only.
+		expect((await getEventConfig(db, new Date('2027-03-09T23:59:59Z'))).readOnly).toBe(true);
+		// 00:00 UTC on the 10th: open.
+		expect((await getEventConfig(db, new Date('2027-03-10T00:00:00Z'))).readOnly).toBe(false);
+
+		// An admin turns it back on mid-event, and it stays on.
+		await updateEventConfig({ readOnly: true }, new Date('2027-03-12T00:00:00Z'));
+		expect((await getEventConfig(db, new Date('2027-03-13T00:00:00Z'))).readOnly).toBe(true);
+
+		// After the deadline, the start date doesn't reopen anything.
+		await updateEventConfig({ startDate: '2027-03-20' }, new Date('2027-03-14T00:00:00Z'));
+		expect((await getEventConfig(db, new Date('2027-05-02T00:00:00Z'))).readOnly).toBe(true);
+	});
+
+	it("doesn't switch read-only off for a start date saved after it has begun", async () => {
+		const now = new Date('2027-03-15T00:00:00Z');
+		await updateEventConfig({ endDate: '2027-04-30', readOnly: true }, now);
+		await updateEventConfig({ startDate: '2027-03-10' }, now);
+		expect((await getEventConfig(db, now)).readOnly).toBe(true);
+	});
+});

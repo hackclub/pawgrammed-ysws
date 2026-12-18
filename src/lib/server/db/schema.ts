@@ -318,6 +318,8 @@ export const eventConfig = pgTable(
 		// The deadline (end_date) whose passing already switched read-only on, so it happens once per
 		// deadline and an admin can switch it back off afterwards.
 		deadlineLockedFor: date('deadline_locked_for'),
+		// The start date whose arrival already switched read-only off (likewise once per start date).
+		startUnlockedFor: date('start_unlocked_for'),
 		// Feature switches by name (see FEATURES); a missing key means the feature's default.
 		features: jsonb('features').$type<Partial<Record<string, boolean>>>().notNull().default({}),
 		slackReviewChannel: text('slack_review_channel').notNull().default(''),

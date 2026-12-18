@@ -15,34 +15,57 @@ export const DEFAULT_EVENT_CONFIG = {
 	announcement: ''
 } as const;
 
+/** The moment an event date begins: 00:00 UTC on that day. */
+const startOf = (day: string) => new Date(`${day}T00:00:00Z`);
+
 /** The moment a submission deadline has passed: 00:00 UTC on the day after its date. */
 export function deadlinePassesAt(endDate: string) {
-	return new Date(Date.parse(`${endDate}T00:00:00Z`) + 24 * 60 * 60 * 1000);
+	return new Date(startOf(endDate).getTime() + 24 * 60 * 60 * 1000);
 }
 
 /**
- * The event settings. Once the submission deadline has passed, this switches read-only mode on,
- * once per deadline: every maker change reads these settings first, so it takes effect the moment
- * the deadline passes. An admin can switch read-only back off afterwards and it stays off, unless
- * the deadline is moved and that new one passes too.
+ * The event settings, with read-only mode following the event's dates: it switches off when the
+ * start date begins (00:00 UTC) and on when the deadline day has ended (00:00 UTC the day after).
+ * Each happens once per date: every maker change reads these settings first, so it takes effect
+ * the moment the date passes, and an admin can flip read-only by hand afterwards without it
+ * flipping back. Moving a date gives it a new switch.
  */
 export async function getEventConfig(exec: Executor = db, now = new Date()): Promise<EventConfig> {
 	const row = await loadEventConfig(exec);
-	if (row.deadlineLockedFor === row.endDate || now < deadlinePassesAt(row.endDate)) return row;
-	const [locked] = await exec
-		.update(eventConfig)
-		.set({ readOnly: true, deadlineLockedFor: row.endDate })
-		.where(
-			and(
-				eq(eventConfig.id, 1),
-				eq(eventConfig.endDate, row.endDate),
-				or(isNull(eventConfig.deadlineLockedFor), ne(eventConfig.deadlineLockedFor, row.endDate))
+	const ended = now >= deadlinePassesAt(row.endDate);
+	if (ended && row.deadlineLockedFor !== row.endDate) {
+		const [locked] = await exec
+			.update(eventConfig)
+			.set({ readOnly: true, deadlineLockedFor: row.endDate })
+			.where(
+				and(
+					eq(eventConfig.id, 1),
+					eq(eventConfig.endDate, row.endDate),
+					or(isNull(eventConfig.deadlineLockedFor), ne(eventConfig.deadlineLockedFor, row.endDate))
+				)
 			)
-		)
-		.returning();
-	if (locked) console.info(`[event] deadline ${row.endDate} passed, read-only mode switched on`);
-	// Nothing updated means another request got there first (or the deadline just changed).
-	return locked ?? (await loadEventConfig(exec));
+			.returning();
+		if (locked) console.info(`[event] deadline ${row.endDate} passed, read-only mode switched on`);
+		// Nothing updated means another request got there first (or the deadline just changed).
+		return locked ?? (await loadEventConfig(exec));
+	}
+	if (!ended && now >= startOf(row.startDate) && row.startUnlockedFor !== row.startDate) {
+		const [opened] = await exec
+			.update(eventConfig)
+			.set({ readOnly: false, startUnlockedFor: row.startDate })
+			.where(
+				and(
+					eq(eventConfig.id, 1),
+					eq(eventConfig.startDate, row.startDate),
+					or(isNull(eventConfig.startUnlockedFor), ne(eventConfig.startUnlockedFor, row.startDate))
+				)
+			)
+			.returning();
+		if (opened)
+			console.info(`[event] start date ${row.startDate} began, read-only mode switched off`);
+		return opened ?? (await loadEventConfig(exec));
+	}
+	return row;
 }
 
 async function loadEventConfig(exec: Executor): Promise<EventConfig> {
@@ -80,9 +103,19 @@ export async function featureOn(feature: Feature, exec: Executor = db) {
 	return featureSet((await getEventConfig(exec)).features)[feature];
 }
 
-export async function updateEventConfig(update: EventConfigUpdate) {
-	// Applies a deadline that has just passed first, so an admin's change lands after it.
-	await getEventConfig();
-	const [row] = await db.update(eventConfig).set(update).where(eq(eventConfig.id, 1)).returning();
+export async function updateEventConfig(update: EventConfigUpdate, now = new Date()) {
+	// Applies a date that has just passed first, so an admin's change lands after it.
+	const current = await getEventConfig(db, now);
+	// A start date saved when it has already begun doesn't switch read-only off: only reaching it
+	// does. (A deadline moved into the past does switch it on, on the next read.)
+	const startAlreadyBegun =
+		update.startDate !== undefined &&
+		update.startDate !== current.startDate &&
+		now >= startOf(update.startDate);
+	const [row] = await db
+		.update(eventConfig)
+		.set(startAlreadyBegun ? { ...update, startUnlockedFor: update.startDate } : update)
+		.where(eq(eventConfig.id, 1))
+		.returning();
 	return row!;
 }

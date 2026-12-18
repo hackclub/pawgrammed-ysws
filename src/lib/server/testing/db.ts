@@ -24,9 +24,13 @@ export async function resetDatabase() {
 		truncate users, sessions, projects, project_events, paws_ledger, shop_items, orders,
 		notifications, event_config, ysws_submissions, uploads, ari_deliveries, slack_reminders restart identity cascade
 	`);
-	// A deadline far off, so read-only mode never switches itself on in tests that don't set one
-	// (the real default deadline would, once that date has passed).
-	await db.insert(eventConfig).values({ ...DEFAULT_EVENT_CONFIG, endDate: '2099-12-31' });
+	// A deadline far off and the start date already handled, so read-only mode never flips by
+	// itself in tests that don't set dates (the real defaults would, as those dates pass).
+	await db.insert(eventConfig).values({
+		...DEFAULT_EVENT_CONFIG,
+		endDate: '2099-12-31',
+		startUnlockedFor: DEFAULT_EVENT_CONFIG.startDate
+	});
 }
 
 let counter = 0;
