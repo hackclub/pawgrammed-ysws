@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import { orders, shopItems } from '../db/schema';
+import { notifications, orders, shopItems } from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { adjustPaws, balanceOf } from './paws';
 import {
+	cancelledMessage,
 	cancelOwnOrder,
 	createItem,
 	fulfilledMessage,
@@ -200,6 +201,10 @@ describe('shop', () => {
 		});
 		expect(done.status).toBe('shipped');
 		expect(done.fulfilmentNote).toBe('Enjoy!');
+		const notes = await db.select().from(notifications).where(eq(notifications.userId, maker.id));
+		expect(notes.map((n) => n.type)).toEqual(['order_fulfilled']);
+		expect(notes[0]!.message).toContain('Grant link: https://hcb.hackclub.com/grants/abc');
+		expect(notes[0]!.message).toContain('Note: Enjoy!');
 	});
 });
 
@@ -230,6 +235,15 @@ describe('fulfilledMessage', () => {
 			':package: *Your Tailon order has been fulfilled!*\n' +
 				'Hey there, your *2× furtail* is on its way!\n' +
 				'Tracking id/link: EE1IN'
+		);
+	});
+});
+
+describe('cancelledMessage', () => {
+	it('tells the maker an organizer cancelled it and the paws came back', () => {
+		expect(cancelledMessage({ itemName: 'furtail', quantity: 2, totalPaws: 60 }, 'Mira')).toBe(
+			':x: *Your Tailon order was cancelled*\n' +
+				'Hey Mira, your *2× furtail* was cancelled by an organizer. 60 paws were refunded to your balance.'
 		);
 	});
 });

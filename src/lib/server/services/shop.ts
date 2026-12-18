@@ -164,7 +164,7 @@ export async function listUserOrders(userId: string) {
 
 /** Cancels a pending order and refunds it, in one transaction. */
 async function cancel(orderId: string, by: 'maker' | 'admin', actor: User, ownerId?: string) {
-	return db.transaction(async (tx) => {
+	const updated = await db.transaction(async (tx) => {
 		const [order] = await tx
 			.select()
 			.from(orders)
@@ -208,6 +208,22 @@ async function cancel(orderId: string, by: 'maker' | 'admin', actor: User, owner
 		}
 		return updated!;
 	});
+	if (by === 'admin') {
+		const [maker] = await db.select().from(users).where(eq(users.id, updated.userId));
+		void sendDm(maker?.slackId, cancelledMessage(updated, maker?.firstName ?? ''));
+	}
+	return updated;
+}
+
+/** The Slack DM a maker gets when an organizer cancels their order. */
+export function cancelledMessage(
+	order: Pick<Order, 'itemName' | 'quantity' | 'totalPaws'>,
+	firstName: string
+) {
+	return [
+		':x: *Your Tailon order was cancelled*',
+		`Hey ${slackEscape(firstName || 'there')}, your *${order.quantity}× ${slackEscape(order.itemName)}* was cancelled by an organizer. ${order.totalPaws} paws were refunded to your balance.`
+	].join('\n');
 }
 
 export const cancelOwnOrder = (user: User, orderId: string) =>
@@ -263,7 +279,7 @@ export async function updateOrderAsAdmin(
 			throw new ShopError(
 				'Paste the grant link (starting with https://) before marking it fulfilled.'
 			);
-		const [updated] = await tx
+		const [row] = await tx
 			.update(orders)
 			.set({
 				...(input.status ? { status: input.status } : {}),
@@ -273,13 +289,30 @@ export async function updateOrderAsAdmin(
 			})
 			.where(eq(orders.id, orderId))
 			.returning();
+		const updated = row!;
+		if (becameShipped) {
+			const link = updated.trackingNumber
+				? ` ${updated.itemKind === 'grant' ? 'Grant link' : 'Tracking'}: ${updated.trackingNumber}.`
+				: '';
+			const note = updated.fulfilmentNote ? ` Note: ${updated.fulfilmentNote}` : '';
+			await notify(tx, order.userId, {
+				type: 'order_fulfilled',
+				title: 'Order fulfilled',
+				message:
+					(updated.itemKind === 'grant'
+						? `Your ${order.quantity}× ${order.itemName} has been sent. Only use it for its intended purpose.`
+						: `Your ${order.quantity}× ${order.itemName} is on its way!`) +
+					link +
+					note
+			});
+		}
 		return { order, updated, becameShipped };
 	});
 	if (becameShipped) {
 		const [maker] = await db.select().from(users).where(eq(users.id, order.userId));
-		void sendDm(maker?.slackId, fulfilledMessage(updated!, maker?.firstName ?? ''));
+		void sendDm(maker?.slackId, fulfilledMessage(updated, maker?.firstName ?? ''));
 	}
-	return updated!;
+	return updated;
 }
 
 export async function listAllOrders() {
