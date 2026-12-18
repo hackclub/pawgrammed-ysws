@@ -38,6 +38,7 @@ describe('Feature switches', () => {
 			description: '',
 			image: '',
 			price: 5,
+			kind: 'shipment',
 			variants: ['Pink'],
 			inStock: true,
 			stock: null

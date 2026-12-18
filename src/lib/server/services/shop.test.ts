@@ -4,7 +4,14 @@ import { db } from '../db';
 import { orders, shopItems } from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { adjustPaws, balanceOf } from './paws';
-import { cancelOwnOrder, createItem, placeOrder, ShopError, updateOrderAsAdmin } from './shop';
+import {
+	cancelOwnOrder,
+	createItem,
+	fulfilledMessage,
+	placeOrder,
+	ShopError,
+	updateOrderAsAdmin
+} from './shop';
 
 const address = {
 	name: 'K',
@@ -19,7 +26,11 @@ const address = {
 describe('shop', () => {
 	beforeEach(resetDatabase);
 
-	async function setup(balance: number, stock: number | null = null) {
+	async function setup(
+		balance: number,
+		stock: number | null = null,
+		kind: 'shipment' | 'grant' = 'shipment'
+	) {
 		const admin = await makeUser({ email: 'admin@example.test', role: 'admin' });
 		const maker = await makeUser({ address });
 		if (balance)
@@ -29,6 +40,7 @@ describe('shop', () => {
 			description: '',
 			image: '',
 			price: 5,
+			kind,
 			variants: ['Pink'],
 			inStock: true,
 			stock
@@ -106,12 +118,20 @@ describe('shop', () => {
 		});
 		const results = await Promise.allSettled([
 			cancelOwnOrder(maker, order.id),
-			updateOrderAsAdmin(admin, order.id, { status: 'cancelled', trackingNumber: '' })
+			updateOrderAsAdmin(admin, order.id, {
+				status: 'cancelled',
+				trackingNumber: '',
+				fulfilmentNote: ''
+			})
 		]);
 		expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
 		expect(await balanceOf(db, maker.id)).toBe(10);
 		await expect(
-			updateOrderAsAdmin(admin, order.id, { status: 'pending', trackingNumber: '' })
+			updateOrderAsAdmin(admin, order.id, {
+				status: 'pending',
+				trackingNumber: '',
+				fulfilmentNote: ''
+			})
 		).rejects.toThrow(/already refunded/);
 	});
 
@@ -137,15 +157,79 @@ describe('shop', () => {
 		});
 		await Promise.allSettled([
 			cancelOwnOrder(maker, order.id),
-			updateOrderAsAdmin(admin, order.id, { status: 'shipped', trackingNumber: 'T1' })
+			updateOrderAsAdmin(admin, order.id, {
+				status: 'shipped',
+				trackingNumber: 'T1',
+				fulfilmentNote: ''
+			})
 		]);
 		const [after] = await db.select().from(orders).where(eq(orders.id, order.id));
 		const refunded = (await balanceOf(db, maker.id)) === 10;
 		expect(after!.status === 'cancelled').toBe(refunded);
 		if (after!.status === 'shipped') {
 			await expect(
-				updateOrderAsAdmin(admin, order.id, { status: 'pending', trackingNumber: '' })
+				updateOrderAsAdmin(admin, order.id, {
+					status: 'pending',
+					trackingNumber: '',
+					fulfilmentNote: ''
+				})
 			).rejects.toThrow(/can not be moved back/);
 		}
+	});
+
+	it('copies the item type onto the order and needs a link to fulfil a grant', async () => {
+		const { admin, maker, item } = await setup(10, null, 'grant');
+		const { order } = await placeOrder(maker, {
+			itemId: item.id,
+			variant: 'Pink',
+			quantity: 1,
+			notes: ''
+		});
+		expect(order.itemKind).toBe('grant');
+		await expect(
+			updateOrderAsAdmin(admin, order.id, {
+				status: 'shipped',
+				trackingNumber: '',
+				fulfilmentNote: ''
+			})
+		).rejects.toThrow(/grant link/);
+		const done = await updateOrderAsAdmin(admin, order.id, {
+			status: 'shipped',
+			trackingNumber: 'https://hcb.hackclub.com/grants/abc',
+			fulfilmentNote: 'Enjoy!'
+		});
+		expect(done.status).toBe('shipped');
+		expect(done.fulfilmentNote).toBe('Enjoy!');
+	});
+});
+
+describe('fulfilledMessage', () => {
+	const base = { itemName: 'Coffee Grant', quantity: 2, trackingNumber: '', fulfilmentNote: '' };
+
+	it('writes the grant message with the link and note', () => {
+		expect(
+			fulfilledMessage(
+				{ ...base, itemKind: 'grant', trackingNumber: 'https://hcb.test/g', fulfilmentNote: 'Hi' },
+				'Mira'
+			)
+		).toBe(
+			':hcb-icon: *Your Tailon order has been fulfilled!*\n' +
+				'Heyaa Mira, your *2× Coffee Grant* has been sent. Just a reminder- only use it for its intended purpose.\n' +
+				'Grant link: https://hcb.test/g\n' +
+				'Note: Hi'
+		);
+	});
+
+	it('writes the shipment message and leaves out blank lines', () => {
+		expect(
+			fulfilledMessage(
+				{ ...base, itemKind: 'shipment', itemName: 'furtail', trackingNumber: 'EE1IN' },
+				''
+			)
+		).toBe(
+			':package: *Your Tailon order has been fulfilled!*\n' +
+				'Hey there, your *2× furtail* is on its way!\n' +
+				'Tracking id/link: EE1IN'
+		);
 	});
 });

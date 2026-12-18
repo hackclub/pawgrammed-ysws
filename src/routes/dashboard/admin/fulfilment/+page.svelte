@@ -21,6 +21,9 @@
 			minute: '2-digit'
 		});
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+	// 'shipped' is the stored status for both kinds; people see it as fulfilled.
+	const label = (s: OrderView['status'] | 'all') => (s === 'shipped' ? 'Fulfilled' : cap(s));
+	const isLink = (s: string) => /^https?:\/\//.test(s);
 
 	// --- filters ---
 	let statusFilter = $state<'all' | OrderView['status']>('all');
@@ -31,7 +34,17 @@
 			(o) =>
 				(statusFilter === 'all' || o.status === statusFilter) &&
 				(!q ||
-					[o.id, o.makerName, o.makerEmail, o.itemName, o.variant, o.address, o.trackingNumber]
+					[
+						o.id,
+						o.makerName,
+						o.makerEmail,
+						o.itemName,
+						o.itemKind,
+						o.variant,
+						o.address,
+						o.trackingNumber,
+						o.fulfilmentNote
+					]
 						.join(' ')
 						.toLowerCase()
 						.includes(q))
@@ -49,6 +62,7 @@
 	let target = $state<Order | null>(null);
 	let nextStatus = $state<OrderView['status']>('pending');
 	let tracking = $state('');
+	let note = $state('');
 	let trackingOpen = $state(false);
 	let busy = $state(false);
 	let message = $state<{ ok: boolean; text: string } | null>(null);
@@ -67,6 +81,7 @@
 		target = order;
 		nextStatus = status;
 		tracking = order.trackingNumber;
+		note = order.fulfilmentNote;
 		modalMessage = null;
 		if (status === 'shipped') {
 			trackingOpen = true;
@@ -94,7 +109,9 @@
 				trackingOpen = false;
 				message = {
 					ok: true,
-					text: `Order #${target?.id.slice(-8)} is now ${textOr(result.data?.status, nextStatus)}.`
+					text: `Order #${target?.id.slice(-8)} is now ${label(
+						textOr(result.data?.status, nextStatus) as OrderView['status']
+					).toLowerCase()}.`
 				};
 			} else if (result.type === 'failure') {
 				const text = textOr(result.data?.message, 'Failed to update order status.');
@@ -159,7 +176,7 @@
 
 	<p class="admin-summary">
 		{stats.total}
-		{stats.total === 1 ? 'order' : 'orders'}: {stats.pending} pending, {stats.shipped} shipped. {stats.paws}
+		{stats.total === 1 ? 'order' : 'orders'}: {stats.pending} pending, {stats.shipped} fulfilled. {stats.paws}
 		paws spent.
 	</p>
 
@@ -173,7 +190,7 @@
 					aria-pressed={statusFilter === s}
 					onclick={() => (statusFilter = s)}
 				>
-					{cap(s)}
+					{label(s)}
 				</button>
 			{/each}
 		</div>
@@ -182,7 +199,7 @@
 			<input
 				type="search"
 				class="form-control"
-				placeholder="Search maker, item, address, tracking…"
+				placeholder="Search maker, item, address, tracking, grant link…"
 				bind:value={search}
 			/>
 		</label>
@@ -199,7 +216,7 @@
 					<th>Date &amp; ID</th>
 					<th>Maker</th>
 					<th>Prize</th>
-					<th>Shipping address and notes</th>
+					<th>Delivery and notes</th>
 					<th>Status</th>
 					<th>Action</th>
 				</tr>
@@ -229,6 +246,9 @@
 								<img src={imgSrc(ord.itemImage, '/images/catears.jpg')} class="item-img" alt="" />
 								<div>
 									<div style="font-weight: 700; text-transform: capitalize;">{ord.itemName}</div>
+									<span class="kind {ord.itemKind}">
+										{ord.itemKind === 'grant' ? 'Grant' : 'Shipment'}
+									</span>
 									<div style="font-size: 11.5px; color: #666;">
 										{ord.variant} ({ord.quantity}x) &bull;
 										<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
@@ -238,27 +258,31 @@
 							</div>
 						</td>
 						<td style="max-width: 240px;">
-							<div
-								style="font-size: 12px; line-height: 1.3; color: #211d1b; display: flex; align-items: flex-start; gap: 4px;"
-							>
-								<svg
-									width="12"
-									height="12"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									style="flex-shrink: 0; margin-top: 2px;"
-									aria-hidden="true"
+							{#if ord.itemKind === 'grant'}
+								<div style="font-size: 12px; color: #6b5a4e;">HCB grant, nothing to post.</div>
+							{:else}
+								<div
+									style="font-size: 12px; line-height: 1.3; color: #211d1b; display: flex; align-items: flex-start; gap: 4px;"
 								>
-									<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle
-										cx="12"
-										cy="10"
-										r="3"
-									/>
-								</svg>
-								<span style="white-space: pre-line;">{ord.address}</span>
-							</div>
+									<svg
+										width="12"
+										height="12"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2"
+										style="flex-shrink: 0; margin-top: 2px;"
+										aria-hidden="true"
+									>
+										<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle
+											cx="12"
+											cy="10"
+											r="3"
+										/>
+									</svg>
+									<span style="white-space: pre-line;">{ord.address}</span>
+								</div>
+							{/if}
 							{#if ord.notes}
 								<div
 									style="font-size: 11px; color: #6b5a4e; margin-top: 3px; font-style: italic; display: flex; align-items: flex-start; gap: 4px;"
@@ -281,13 +305,26 @@
 								</div>
 							{/if}
 							{#if ord.trackingNumber}
-								<div style="font-size: 11px; color: #1e7e34; margin-top: 2px;">
-									Tracking: <strong>{ord.trackingNumber}</strong>
+								<div class="fulfil-detail">
+									{ord.itemKind === 'grant' ? 'Grant link' : 'Tracking'}:
+									{#if isLink(ord.trackingNumber)}
+										<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- external tracking/grant link -->
+										<a href={ord.trackingNumber} target="_blank" rel="noopener noreferrer">
+											<strong>{ord.trackingNumber}</strong>
+										</a>
+									{:else}
+										<strong>{ord.trackingNumber}</strong>
+									{/if}
 								</div>
+							{/if}
+							{#if ord.fulfilmentNote}
+								<div class="fulfil-detail">Note: {ord.fulfilmentNote}</div>
 							{/if}
 						</td>
 						<td>
-							<span class="fulfil-status-badge {ord.status}">{ord.status}</span>
+							<span class="fulfil-status-badge {ord.status}">
+								{label(ord.status).toLowerCase()}
+							</span>
 						</td>
 						<td>
 							{#if ord.status === 'cancelled'}
@@ -305,7 +342,7 @@
 										aria-label="Change status of order {ord.id.slice(-8)}"
 										onclick={(e) => toggleMenu(ord.id, e.currentTarget)}
 									>
-										<span>{cap(ord.status)}</span>
+										<span>{label(ord.status)}</span>
 										<svg
 											width="10"
 											height="10"
@@ -342,7 +379,7 @@
 												style="color: #1e7e34;"
 												onclick={() => choose(ord, 'shipped')}
 											>
-												{ord.status === 'shipped' ? 'Edit tracking' : 'Shipped'}
+												{ord.status === 'shipped' ? 'Edit details' : 'Fulfilled'}
 											</button>
 											<button
 												type="button"
@@ -384,26 +421,48 @@
 >
 	<input type="hidden" name="id" value={target?.id ?? ''} />
 	<input type="hidden" name="status" value={nextStatus} />
-	{#if !trackingOpen}<input type="hidden" name="trackingNumber" value={tracking} />{/if}
+	{#if !trackingOpen}
+		<input type="hidden" name="trackingNumber" value={tracking} />
+		<input type="hidden" name="fulfilmentNote" value={note} />
+	{/if}
 </form>
 
-<Modal open={trackingOpen} onclose={() => (trackingOpen = false)} title="Mark as Shipped">
+<Modal open={trackingOpen} onclose={() => (trackingOpen = false)} title="Mark as fulfilled">
 	{#if target}
+		{@const grant = target.itemKind === 'grant'}
 		<p style="font-size: 13px; color: #6a5e56; margin: 0 0 10px;">
-			{target.quantity}× {target.itemName} ({target.variant}) for {target.makerName ||
-				'this maker'}. They'll get a Slack DM when it ships.
+			{target.quantity}× {target.itemName}{target.variant && target.variant !== 'Default'
+				? ` (${target.variant})`
+				: ''} for {target.makerName || 'this maker'}.
+			{target.status === 'shipped'
+				? "Saving updates the details; it doesn't send another DM."
+				: "They'll get a Slack DM with these details."}
 		</p>
 		<div class="form-group">
-			<label for="tracking-number">Postal tracking number (optional)</label>
+			<label for="tracking-number">{grant ? 'Grant link' : 'Tracking id or link (optional)'}</label>
 			<input
 				id="tracking-number"
 				name="trackingNumber"
 				form="order-status-form"
 				class="form-control"
-				maxlength="200"
-				placeholder="Leave blank if there isn't one"
+				maxlength="500"
+				type={grant ? 'url' : 'text'}
+				required={grant}
+				placeholder={grant ? 'https://hcb.hackclub.com/…' : "Leave blank if there isn't one"}
 				bind:value={tracking}
 			/>
+		</div>
+		<div class="form-group">
+			<label for="fulfilment-note">Note (optional)</label>
+			<textarea
+				id="fulfilment-note"
+				name="fulfilmentNote"
+				form="order-status-form"
+				class="form-control"
+				rows="2"
+				maxlength="1000"
+				placeholder="Added to the DM. Leave blank for none."
+				bind:value={note}></textarea>
 		</div>
 		{#if modalMessage}<div class="form-message bad" role="alert">{modalMessage}</div>{/if}
 	{/if}
@@ -412,7 +471,7 @@
 			Cancel
 		</button>
 		<button type="submit" form="order-status-form" class="btn btn-primary" disabled={busy}>
-			{busy ? 'Saving…' : 'Save'}
+			{busy ? 'Saving…' : target?.status === 'shipped' ? 'Save' : 'Mark fulfilled'}
 		</button>
 	{/snippet}
 </Modal>
@@ -435,6 +494,30 @@
 		object-fit: contain;
 		background: #fff;
 		flex-shrink: 0;
+	}
+	.kind {
+		display: inline-block;
+		margin-top: 2px;
+		font-size: 10.5px;
+		font-weight: 700;
+		padding: 1px 7px;
+		border-radius: 999px;
+		border: 1.5px solid currentColor;
+	}
+	.kind.shipment {
+		color: #8a5a2b;
+	}
+	.kind.grant {
+		color: #2b6a8a;
+	}
+	.fulfil-detail {
+		font-size: 11px;
+		color: #1e7e34;
+		margin-top: 2px;
+		overflow-wrap: anywhere;
+	}
+	.fulfil-detail a {
+		color: inherit;
 	}
 	.fulfil-menu {
 		position: fixed;

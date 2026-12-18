@@ -89,6 +89,7 @@ export type ShopItemView = {
 	description: string;
 	image: string;
 	price: number;
+	kind: 'shipment' | 'grant';
 	hours: number;
 	variants: string[];
 	inStock: boolean;
@@ -100,6 +101,7 @@ export type OrderView = {
 	itemId: string;
 	itemName: string;
 	itemImage: string;
+	itemKind: 'shipment' | 'grant';
 	variant: string;
 	quantity: number;
 	unitPrice: number;
@@ -108,6 +110,7 @@ export type OrderView = {
 	notes: string;
 	status: 'pending' | 'shipped' | 'cancelled';
 	trackingNumber: string;
+	fulfilmentNote: string;
 	createdAt: string;
 	cancelledBy: 'maker' | 'admin' | null;
 };

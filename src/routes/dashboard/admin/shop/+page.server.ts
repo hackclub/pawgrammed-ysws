@@ -22,6 +22,7 @@ type AdminItemView = {
 	description: string;
 	image: string;
 	price: number;
+	kind: 'shipment' | 'grant';
 	hours: number;
 	variants: string[];
 	inStock: boolean;
@@ -42,6 +43,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		description: r.description,
 		image: r.image,
 		price: r.price,
+		kind: r.kind,
 		hours: hoursForPaws(r.price),
 		variants: r.variants,
 		inStock: r.inStock,

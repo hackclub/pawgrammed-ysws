@@ -220,6 +220,9 @@ export const pawsLedger = pgTable(
 	]
 );
 
+// How a prize reaches the maker: posted to them, or sent as an HCB grant.
+export const itemKindEnum = pgEnum('item_kind', ['shipment', 'grant']);
+
 export const shopItems = pgTable(
 	'shop_items',
 	{
@@ -229,6 +232,7 @@ export const shopItems = pgTable(
 		description: text('description').notNull().default(''),
 		image: text('image').notNull().default(''),
 		price: integer('price').notNull(),
+		kind: itemKindEnum('kind').notNull().default('shipment'),
 		hours: integer('hours').notNull().default(0),
 		variants: text('variants')
 			.array()
@@ -263,6 +267,7 @@ export const orders = pgTable(
 		// Copied from the item when ordered, so later edits to the item don't rewrite history.
 		itemName: text('item_name').notNull(),
 		itemImage: text('item_image').notNull().default(''),
+		itemKind: itemKindEnum('item_kind').notNull().default('shipment'),
 		variant: text('variant').notNull(),
 		quantity: smallint('quantity').notNull(),
 		unitPrice: integer('unit_price').notNull(),
@@ -270,7 +275,10 @@ export const orders = pgTable(
 		address: text('address').notNull(),
 		notes: text('notes').notNull().default(''),
 		status: orderStatusEnum('status').notNull().default('pending'),
+		// Postal tracking for shipments, the grant link for grants.
 		trackingNumber: text('tracking_number').notNull().default(''),
+		// Optional note from the fulfiller, sent to the maker with the fulfilled DM.
+		fulfilmentNote: text('fulfilment_note').notNull().default(''),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 		shippedAt: timestamp('shipped_at', { withTimezone: true }),

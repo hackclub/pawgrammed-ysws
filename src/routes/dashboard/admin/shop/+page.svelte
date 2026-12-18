@@ -76,6 +76,7 @@
 			<thead>
 				<tr>
 					<th>Item</th>
+					<th>Type</th>
 					<th>Price</th>
 					<th>Hours needed</th>
 					<th>Variants</th>
@@ -95,6 +96,9 @@
 									<div style="font-size: 11px; color: #7a6e66;">Item #{item.number}</div>
 								</div>
 							</div>
+						</td>
+						<td>
+							<span class="kind {item.kind}">{item.kind === 'grant' ? 'Grant' : 'Shipment'}</span>
 						</td>
 						<td style="font-weight: 700; color: #ff8c37; white-space: nowrap;">
 							<img
@@ -159,7 +163,7 @@
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="6" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="7" style="text-align: center; color: #888; padding: 24px;">
 							No shop items in catalog.
 						</td>
 					</tr>
@@ -193,6 +197,18 @@
 					maxlength="100"
 					value={editing?.name ?? ''}
 				/>
+			</div>
+			<div class="form-group">
+				<label for="si-kind">Type</label>
+				<select id="si-kind" name="kind" class="form-control" required value={editing?.kind ?? ''}>
+					<option value="" disabled>Pick one</option>
+					<option value="shipment">Shipment: posted to the maker's address</option>
+					<option value="grant">Grant: sent as an HCB grant link</option>
+				</select>
+				<div style="font-size: 11.5px; color: #7a6e66; margin-top: 3px;">
+					Decides what the fulfilment page asks for and which Slack message the maker gets. Orders
+					already placed keep the type they were placed with.
+				</div>
 			</div>
 			<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
 				<div class="form-group">
@@ -295,6 +311,21 @@
 		object-fit: contain;
 		background: #fff;
 		flex-shrink: 0;
+	}
+	.kind {
+		display: inline-block;
+		font-size: 11px;
+		font-weight: 700;
+		padding: 1px 8px;
+		border-radius: 999px;
+		border: 1.5px solid currentColor;
+		white-space: nowrap;
+	}
+	.kind.shipment {
+		color: #8a5a2b;
+	}
+	.kind.grant {
+		color: #2b6a8a;
 	}
 	.small {
 		font-size: 11px;

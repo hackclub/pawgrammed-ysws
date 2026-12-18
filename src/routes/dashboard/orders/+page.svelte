@@ -88,9 +88,9 @@
 								{ord.itemName}
 							</div>
 							<div style="font-size: 12px; color: #7a6e66; margin-top: 2px;">
-								{#if ord.variant}<span>{ord.variant}, </span>{/if}<span>
-									quantity {ord.quantity}
-								</span>
+								{ord.variant && ord.variant !== 'Default'
+									? `${ord.variant}, quantity ${ord.quantity}`
+									: `Quantity ${ord.quantity}`}
 							</div>
 							<div
 								style="font-size: 12.5px; font-weight: 600; margin-top: 2px; display: flex; align-items: center; gap: 4px;"
@@ -101,24 +101,51 @@
 						</div>
 					</div>
 					<div style="font-size: 12px; color: #6a5e56; max-width: 260px; line-height: 1.4;">
-						<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">Ships to</div>
-						<div style="white-space: pre-line;">{ord.address}</div>
+						{#if ord.itemKind === 'grant'}
+							<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">HCB grant</div>
+							{#if ord.status === 'pending'}
+								<div>You'll get the grant link here and on Slack once it's fulfilled.</div>
+							{/if}
+						{:else}
+							<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">Ships to</div>
+							<div style="white-space: pre-line;">{ord.address}</div>
+						{/if}
 						{#if ord.trackingNumber}
-							<div style="color: #211d1b; font-weight: 600; margin-top: 4px;">
-								Tracking: {ord.trackingNumber}
+							<div
+								style="color: #211d1b; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere;"
+							>
+								{ord.itemKind === 'grant' ? 'Grant link' : 'Tracking'}:
+								{#if /^https?:\/\//.test(ord.trackingNumber)}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- external tracking/grant link -->
+									<a
+										href={ord.trackingNumber}
+										class="ext"
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{ord.trackingNumber}
+									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
+								{:else}
+									{ord.trackingNumber}
+								{/if}
 							</div>
+						{/if}
+						{#if ord.fulfilmentNote}
+							<div style="margin-top: 4px;">Note: {ord.fulfilmentNote}</div>
 						{/if}
 						{#if ord.status === 'cancelled'}
 							<div style="color: #a33; margin-top: 4px;">
 								{ord.cancelledBy === 'admin'
-									? 'Cancelled by an organizer'
-									: 'You cancelled this order'}
-								, paws refunded
+									? 'Cancelled by an organizer, paws refunded'
+									: 'You cancelled this order, paws refunded'}
 							</div>
 						{/if}
 					</div>
 					<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px;">
-						<span class="fulfil-status-badge {ord.status}">{ord.status}</span>
+						<span class="fulfil-status-badge {ord.status}">
+							{ord.status === 'shipped' ? 'fulfilled' : ord.status}
+						</span>
 						<span style="font-size: 11px; color: #888;">{formatDate(ord.createdAt)}</span>
 						{#if ord.status === 'pending'}
 							<form method="POST" action="?/cancel" use:enhance={cancelOrder}>
@@ -140,6 +167,9 @@
 </div>
 
 <style>
+	.ext {
+		color: inherit;
+	}
 	.order-card {
 		background-color: #fff8f0;
 		border: 2px solid #211d1b;

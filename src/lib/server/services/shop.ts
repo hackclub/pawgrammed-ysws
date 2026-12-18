@@ -30,6 +30,7 @@ export function toItemView(item: ShopItem, index: number): ShopItemView {
 		description: item.description,
 		image: item.image,
 		price: item.price,
+		kind: item.kind,
 		// Worked out from the price, so it always matches the paws rate.
 		hours: hoursForPaws(item.price),
 		variants: item.variants.length ? item.variants : ['Default'],
@@ -44,6 +45,7 @@ export function toOrderView(o: Order): OrderView {
 		itemId: o.itemId,
 		itemName: o.itemName,
 		itemImage: o.itemImage,
+		itemKind: o.itemKind,
 		variant: o.variant,
 		quantity: o.quantity,
 		unitPrice: o.unitPrice,
@@ -52,6 +54,7 @@ export function toOrderView(o: Order): OrderView {
 		notes: o.notes,
 		status: o.status,
 		trackingNumber: o.trackingNumber,
+		fulfilmentNote: o.fulfilmentNote,
 		createdAt: o.createdAt.toISOString(),
 		cancelledBy: o.cancelledBy
 	};
@@ -122,6 +125,7 @@ export async function placeOrder(user: User, input: z.infer<typeof orderInput>) 
 				itemId: item.id,
 				itemName: item.name,
 				itemImage: item.image,
+				itemKind: item.kind,
 				variant,
 				quantity: input.quantity,
 				unitPrice: item.price,
@@ -211,8 +215,32 @@ export const cancelOwnOrder = (user: User, orderId: string) =>
 
 export const adminOrderInput = z.object({
 	status: z.enum(['pending', 'shipped', 'cancelled']).optional(),
-	trackingNumber: text(200)
+	trackingNumber: text(500),
+	fulfilmentNote: text(1000)
 });
+
+/** The Slack DM a maker gets when their order is fulfilled. Blank fields are left out. */
+export function fulfilledMessage(
+	order: Pick<Order, 'itemKind' | 'itemName' | 'quantity' | 'trackingNumber' | 'fulfilmentNote'>,
+	firstName: string
+) {
+	const name = slackEscape(firstName || 'there');
+	const item = `*${order.quantity}× ${slackEscape(order.itemName)}*`;
+	const lines =
+		order.itemKind === 'grant'
+			? [
+					':hcb-icon: *Your Tailon order has been fulfilled!*',
+					`Heyaa ${name}, your ${item} has been sent. Just a reminder- only use it for its intended purpose.`,
+					order.trackingNumber && `Grant link: ${slackEscape(order.trackingNumber)}`
+				]
+			: [
+					':package: *Your Tailon order has been fulfilled!*',
+					`Hey ${name}, your ${item} is on its way!`,
+					order.trackingNumber && `Tracking id/link: ${slackEscape(order.trackingNumber)}`
+				];
+	if (order.fulfilmentNote) lines.push(`Note: ${slackEscape(order.fulfilmentNote)}`);
+	return lines.filter(Boolean).join('\n');
+}
 
 export async function updateOrderAsAdmin(
 	admin: User,
@@ -230,11 +258,17 @@ export async function updateOrderAsAdmin(
 		if (order.status === 'shipped' && input.status === 'pending')
 			throw new ShopError('Shipped orders can not be moved back to pending.');
 		const becameShipped = input.status === 'shipped' && order.status !== 'shipped';
+		const fulfilling = input.status === 'shipped' || order.status === 'shipped';
+		if (fulfilling && order.itemKind === 'grant' && !/^https?:\/\/\S+$/.test(input.trackingNumber))
+			throw new ShopError(
+				'Paste the grant link (starting with https://) before marking it fulfilled.'
+			);
 		const [updated] = await tx
 			.update(orders)
 			.set({
 				...(input.status ? { status: input.status } : {}),
 				trackingNumber: input.trackingNumber,
+				fulfilmentNote: input.fulfilmentNote,
 				...(becameShipped ? { shippedAt: new Date() } : {})
 			})
 			.where(eq(orders.id, orderId))
@@ -243,13 +277,7 @@ export async function updateOrderAsAdmin(
 	});
 	if (becameShipped) {
 		const [maker] = await db.select().from(users).where(eq(users.id, order.userId));
-		const tracking = input.trackingNumber
-			? `\nTracking number: \`${slackEscape(input.trackingNumber).replace(/`/g, "'")}\``
-			: '';
-		void sendDm(
-			maker?.slackId,
-			`📦 *Your Tailon order has shipped!*\nHey ${slackEscape(maker?.firstName || 'there')}, your *${order.quantity}× ${slackEscape(order.itemName)}* is on its way!${tracking}`
-		);
+		void sendDm(maker?.slackId, fulfilledMessage(updated!, maker?.firstName ?? ''));
 	}
 	return updated!;
 }
@@ -282,13 +310,15 @@ export async function ordersCsv() {
 		'Maker',
 		'Email',
 		'Item',
+		'Type',
 		'Variant',
 		'Qty',
 		'Paws',
 		'Status',
-		'Tracking',
+		'Tracking / grant link',
 		'Address',
-		'Notes'
+		'Notes',
+		'Fulfilment note'
 	];
 	const lines = rows.map(({ order: o, makerName, makerEmail }) =>
 		[
@@ -297,13 +327,15 @@ export async function ordersCsv() {
 			makerName,
 			makerEmail,
 			o.itemName,
+			o.itemKind,
 			o.variant,
 			o.quantity,
 			o.totalPaws,
 			o.status,
 			o.trackingNumber,
 			o.address,
-			o.notes
+			o.notes,
+			o.fulfilmentNote
 		]
 			.map(csvCell)
 			.join(',')
@@ -316,6 +348,9 @@ export const itemInput = z.object({
 	description: text(1000),
 	image: text(2000),
 	price: z.coerce.number().int().min(1).max(1_000_000),
+	kind: z.enum(['shipment', 'grant'], {
+		message: 'Pick whether this prize is shipped or a grant.'
+	}),
 	variants: z
 		.union([z.string(), z.array(z.string())])
 		.optional()
