@@ -7,6 +7,7 @@
 	let { data }: PageProps = $props();
 	import { textOr } from '#lib/forms.ts';
 
+	const isLink = (s: string) => /^https?:\/\//.test(s);
 	const imgSrc = (src: string) =>
 		!src
 			? '/images/catears.jpg'
@@ -79,7 +80,7 @@
 		<div style="display: flex; flex-direction: column; gap: 12px;">
 			{#each data.orders as ord (ord.id)}
 				<article class="order-card">
-					<div style="display: flex; align-items: center; gap: 14px; min-width: 220px;">
+					<div style="display: flex; align-items: center; gap: 14px; min-width: 0;">
 						<img src={imgSrc(ord.itemImage)} class="order-thumb" alt="" />
 						<div>
 							<div
@@ -100,22 +101,40 @@
 							</div>
 						</div>
 					</div>
-					<div style="font-size: 12px; color: #6a5e56; max-width: 260px; line-height: 1.4;">
+					<div class="order-details">
 						{#if ord.itemKind === 'grant'}
 							<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">HCB grant</div>
-							{#if ord.status === 'pending'}
+							{#if ord.trackingNumber}
+								<div style="overflow-wrap: anywhere;">
+									Grant link:
+									{#if isLink(ord.trackingNumber)}
+										<!-- eslint-disable svelte/no-navigation-without-resolve -- external grant link -->
+										<a
+											href={ord.trackingNumber}
+											class="ext"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											{ord.trackingNumber}
+										</a>
+										<!-- eslint-enable svelte/no-navigation-without-resolve -->
+									{:else}
+										{ord.trackingNumber}
+									{/if}
+								</div>
+							{:else if ord.status === 'pending'}
 								<div>You'll get the grant link here and on Slack once it's fulfilled.</div>
 							{/if}
 						{:else}
 							<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">Ships to</div>
 							<div style="white-space: pre-line;">{ord.address}</div>
 						{/if}
-						{#if ord.trackingNumber}
+						{#if ord.trackingNumber && ord.itemKind !== 'grant'}
 							<div
 								style="color: #211d1b; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere;"
 							>
-								{ord.itemKind === 'grant' ? 'Grant link' : 'Tracking'}:
-								{#if /^https?:\/\//.test(ord.trackingNumber)}
+								Tracking:
+								{#if isLink(ord.trackingNumber)}
 									<!-- eslint-disable svelte/no-navigation-without-resolve -- external tracking/grant link -->
 									<a
 										href={ord.trackingNumber}
@@ -176,11 +195,25 @@
 		border-radius: 15px;
 		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
 		padding: 14px 16px;
-		display: flex;
-		justify-content: space-between;
+		/* Fixed middle column, so "Ships to" and "HCB grant" line up on every card. */
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 280px 120px;
 		align-items: center;
 		gap: 16px;
-		flex-wrap: wrap;
+	}
+	.order-details {
+		font-size: 12px;
+		color: #6a5e56;
+		line-height: 1.4;
+	}
+	@media (max-width: 640px) {
+		.order-card {
+			grid-template-columns: minmax(0, 1fr) auto;
+		}
+		.order-details {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
 	}
 	.order-thumb {
 		width: 54px;
