@@ -91,38 +91,51 @@ export async function syncLinkedChannels() {
 	if (channels.length < 2) return;
 
 	const members = new Map<string, Set<string>>();
-	const errors: string[] = [];
+	const problems: string[] = [];
 	for (const channel of channels) {
 		const res = await channelMembers(channel);
 		if (res.ok) members.set(channel, new Set(res.members));
-		else errors.push(`${channel}: ${res.error}`);
+		else problems.push(`${channel}: ${res.error}`);
 	}
 	// Without every channel's member list we can't tell who is missing where.
-	if (errors.length) return { errors };
+	if (problems.length) return { added: 0, refused: [], problems };
 
 	const bot = await botUserId();
 	const everyone = new Set<string>();
 	for (const set of members.values()) for (const id of set) if (id !== bot) everyone.add(id);
 
 	let added = 0;
-	const failed: string[] = [];
+	const refused: string[] = [];
 	for (const [channel, set] of members) {
 		const missing = [...everyone].filter((id) => !set.has(id) && !isSkipped(`${channel}:${id}`));
 		for (let i = 0; i < missing.length; i += BATCH) {
 			const batch = missing.slice(i, i + BATCH);
 			const res = await inviteManyToChannel(channel, batch);
 			if (!res.ok) {
-				errors.push(`${channel}: ${res.error}`);
+				problems.push(`${channel}: ${res.error}`);
 				break;
 			}
-			const refused = new Set(res.failed.map((f) => f.user));
+			const notAdded = new Set(res.failed.map((f) => f.user));
 			for (const f of res.failed) {
 				skipped.set(`${channel}:${f.user}`, Date.now() + SKIP_MS);
-				failed.push(`${f.user} in ${channel}: ${f.error}`);
+				refused.push(`${f.user} in ${channel} (${f.error})`);
 			}
-			added += batch.filter((id) => !refused.has(id)).length;
+			added += batch.filter((id) => !notAdded.has(id)).length;
 		}
 	}
-	if (!added && !failed.length && !errors.length) return;
-	return { added, failed, errors };
+	if (!added && !refused.length && !problems.length) return;
+	return { added, refused, problems };
+}
+
+/**
+ * The job wrapper: real problems are logged as errors and refusals as warnings, each on their
+ * own line, so the summary line only appears (as plain info) when people were added.
+ */
+export async function channelSyncJob() {
+	const report = await syncLinkedChannels();
+	if (!report) return;
+	for (const p of report.problems) console.error(`Channel sync stopped: ${p}`);
+	if (report.refused.length)
+		console.warn(`Channel sync skipped for 6h: ${report.refused.join(', ')}`);
+	return report.added ? { added: report.added } : undefined;
 }

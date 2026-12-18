@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { updateEventConfig } from './config';
-import { linkedChannels, resetChannelSync, syncLinkedChannels } from './slack-channels';
+import {
+	channelSyncJob,
+	linkedChannels,
+	resetChannelSync,
+	syncLinkedChannels
+} from './slack-channels';
 
 vi.mock('$app/env/private', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
@@ -70,7 +75,7 @@ describe('Linked Slack channels', () => {
 			C0HELP001: ['UBOT', 'UCAT']
 		};
 		const calls = fakeSlack(members);
-		expect(await syncLinkedChannels()).toEqual({ added: 5, failed: [], errors: [] });
+		expect(await syncLinkedChannels()).toEqual({ added: 5, refused: [], problems: [] });
 		expect(invites(calls)).toEqual([
 			{ channel: 'C0TAILON1', users: 'UCAT', force: true },
 			{ channel: 'C0BULLET1', users: 'UBEN,UCAT', force: true },
@@ -85,17 +90,29 @@ describe('Linked Slack channels', () => {
 		const members = { C0TAILON1: ['UANA', 'UAPP'], C0BULLET1: ['UANA'], C0HELP001: ['UANA'] };
 		const calls = fakeSlack(members, ['UAPP']);
 		const first = await syncLinkedChannels();
-		expect(first).toMatchObject({ added: 0, errors: [] });
-		expect(first?.failed).toHaveLength(2);
+		expect(first).toMatchObject({ added: 0, problems: [] });
+		expect(first?.refused).toHaveLength(2);
 		expect(await syncLinkedChannels()).toBeUndefined();
 		expect(invites(calls)).toHaveLength(2);
 	});
 
 	it('does nothing when a channel list fails or the switch is off', async () => {
 		const calls = fakeSlack({ C0TAILON1: ['UANA'], C0BULLET1: [] });
-		expect(await syncLinkedChannels()).toEqual({ errors: ['C0HELP001: channel_not_found'] });
+		expect(await syncLinkedChannels()).toEqual({
+			added: 0,
+			refused: [],
+			problems: ['C0HELP001: channel_not_found']
+		});
 		expect(invites(calls)).toHaveLength(0);
 		await updateEventConfig({ features: { linkChannels: false } });
 		expect(await syncLinkedChannels()).toBeUndefined();
+	});
+
+	it('logs a plain summary only when people were added, with no error wording', async () => {
+		fakeSlack({ C0TAILON1: ['UANA'], C0BULLET1: [], C0HELP001: ['UANA'] });
+		const log = await channelSyncJob();
+		expect(log).toEqual({ added: 1 });
+		expect(JSON.stringify(log)).not.toMatch(/error|fail/i);
+		expect(await channelSyncJob()).toBeUndefined();
 	});
 });
