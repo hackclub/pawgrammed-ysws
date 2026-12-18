@@ -218,7 +218,6 @@
 					<th>Prize</th>
 					<th>Delivery and notes</th>
 					<th>Status</th>
-					<th>Action</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -322,20 +321,16 @@
 							{/if}
 						</td>
 						<td>
-							<span class="fulfil-status-badge {ord.status}">
-								{label(ord.status).toLowerCase()}
-							</span>
-						</td>
-						<td>
 							{#if ord.status === 'cancelled'}
-								<span style="font-size: 11px; color: #888;">
+								<span class="fulfil-status-badge cancelled">Cancelled</span>
+								<div style="font-size: 11px; color: #888; margin-top: 3px;">
 									Refunded{ord.cancelledBy ? ` (by ${ord.cancelledBy})` : ''}
-								</span>
+								</div>
 							{:else}
 								<div class="fulfil-dropdown" style="position: relative; display: inline-block;">
 									<button
 										type="button"
-										class="btn btn-secondary"
+										class="btn btn-secondary status-btn {ord.status}"
 										style="font-size: 11.5px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 5px;"
 										aria-haspopup="menu"
 										aria-expanded={menuFor === ord.id}
@@ -398,7 +393,7 @@
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="6" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="5" style="text-align: center; color: #888; padding: 24px;">
 							{data.orders.length
 								? 'No orders match these filters.'
 								: 'No prize orders submitted yet.'}
@@ -513,6 +508,16 @@
 	}
 	.fulfil-detail a {
 		color: inherit;
+	}
+	.status-btn.pending {
+		border-color: #b8860b;
+		color: #856404;
+		background: #fff8e1;
+	}
+	.status-btn.shipped {
+		border-color: #1e7e34;
+		color: #1e7e34;
+		background: #eaf8ee;
 	}
 	.fulfil-menu {
 		position: fixed;

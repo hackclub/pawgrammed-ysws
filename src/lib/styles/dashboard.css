@@ -1509,6 +1509,13 @@ input[type='radio'] {
 
 .fulfil-status-badge.pending {
 	border-style: dashed;
+	border-color: #b8860b;
+	color: #856404;
+}
+
+.fulfil-status-badge.shipped {
+	border-color: #1e7e34;
+	color: #1e7e34;
 }
 
 .fulfil-status-badge.delivered {
