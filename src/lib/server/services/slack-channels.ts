@@ -1,6 +1,5 @@
 import { PUBLIC_URL } from '$app/env/private';
-import { db } from '../db';
-import { projectEvents, type Project, type User } from '../db/schema';
+import type { Project, User } from '../db/schema';
 import { inviteToChannel, postToChannel, slackEscape, slackLink } from '../integrations/slack';
 import { featureSet } from '#lib/features.ts';
 import { getEventConfig } from './config';
@@ -31,24 +30,16 @@ export async function announceShip(project: Project, maker: User) {
 }
 
 /**
- * Adds an approved maker to the makers channel, when that's switched on. A failure (often a
- * missing Slack scope) is noted on the project's timeline for admins. Never throws.
+ * Adds a maker to the makers channel when they log in, when that's switched on. Someone already
+ * in the channel counts as done. Never throws and never holds up the login.
  */
-export async function inviteApprovedMaker(projectId: string, maker: User) {
+export async function inviteMaker(maker: Pick<User, 'id' | 'slackId'>) {
 	try {
-		const config = await getEventConfig();
-		if (!featureSet(config.features).inviteApproved || !config.slackMakersChannel) return;
 		if (!maker.slackId) return;
+		const config = await getEventConfig();
+		if (!featureSet(config.features).inviteMakers || !config.slackMakersChannel) return;
 		const res = await inviteToChannel(config.slackMakersChannel, maker.slackId);
-		if (res.ok) return;
-		await db.insert(projectEvents).values({
-			projectId,
-			actorId: null,
-			type: 'note',
-			internal: true,
-			message: `Couldn't add the maker to the makers channel on Slack (${res.error}). Invite them by hand.`,
-			data: {}
-		});
+		if (!res.ok) console.error(`Makers channel invite failed for ${maker.id}: ${res.error}`);
 	} catch (err) {
 		console.error('Makers channel invite failed:', (err as Error).message);
 	}

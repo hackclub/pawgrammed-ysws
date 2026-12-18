@@ -21,7 +21,7 @@ import { notify } from './notifications';
 import { lockUser, pawsForMinutes, reconcileProjectPaws } from './paws';
 import { isAllowedScreenshotUrl } from './uploads';
 import { shipProblems } from './ship-checks';
-import { announceShip, inviteApprovedMaker } from './slack-channels';
+import { announceShip } from './slack-channels';
 import {
 	absoluteUrl,
 	DEFLATION_SLACK_MINUTES,
@@ -840,7 +840,6 @@ export async function applyDecision(d: {
 			console.error('Airtable revoke failed:', err)
 		);
 	void sendDm(maker.slackId, decisionDm(maker, outcome.news));
-	if (decision === 'approved') void inviteApprovedMaker(projectId, maker);
 	return outcome.project;
 }
 

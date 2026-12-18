@@ -20,9 +20,9 @@ export const FEATURES = {
 		hint: 'Each ship (and update) is posted to the review channel below.',
 		default: false
 	},
-	inviteApproved: {
-		label: 'Invite approved makers to the makers channel',
-		hint: 'When a project is approved, its maker is added to the makers channel below.',
+	inviteMakers: {
+		label: 'Add makers to the makers channel',
+		hint: 'Everyone who logs in is added to the makers channel below.',
 		default: false
 	}
 } as const;

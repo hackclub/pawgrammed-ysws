@@ -205,8 +205,8 @@
 					value={c.slackMakersChannel}
 				/>
 				<span class="hint">
-					Inviting needs the bot in the channel and the channels:manage scope (groups:write for a
-					private channel).
+					Makers are added when they log in. Needs the bot in the channel and the channels:manage
+					scope (groups:write for a private channel).
 				</span>
 			</div>
 		</div>

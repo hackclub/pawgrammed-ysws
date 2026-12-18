@@ -4,6 +4,7 @@ import { HACKATIME_STATE_PREFIX } from '#lib/server/integrations/hackatime.ts';
 import { fetchSlackProfile } from '#lib/server/integrations/slack.ts';
 import { checkBanBySlack, connectHackatime } from '#lib/server/services/hackatime.ts';
 import { cookieName, createSession, setSessionCookie } from '#lib/server/services/sessions.ts';
+import { inviteMaker } from '#lib/server/services/slack-channels.ts';
 import { isAdminIdentity, upsertFromHca } from '#lib/server/services/users.ts';
 import { FRAUD_URL } from '#lib/server/security.ts';
 import { safeReturnTo } from '#lib/server/validation.ts';
@@ -54,6 +55,7 @@ export const GET: RequestHandler = async ({ url, cookies, locals }) => {
 	// the fraud team's page. Admins still get in, so a wrong flag can't lock organizers out.
 	const banned = await checkBanBySlack(user);
 	if (banned && !(user.role === 'admin' && isAdminIdentity(user))) redirect(303, FRAUD_URL);
+	void inviteMaker(user);
 
 	const returnTo = safeReturnTo(cookies.get(cookieName(secure, 'return_to')));
 	cookies.delete(cookieName(secure, 'return_to'), { path: '/' });
