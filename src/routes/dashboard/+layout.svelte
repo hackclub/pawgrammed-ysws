@@ -344,7 +344,8 @@
 						</a>
 					</span>
 				</div>
-			{:else if data.event.readOnly}
+			{:else if data.event.readOnly && !adminPage}
+				<!-- Makers only: admins keep working in read-only mode and switch it on Event controls. -->
 				<div class="notice-banner" role="status">
 					Tailon is read-only for now. You can look around, but projects, the shop and orders are
 					paused.{#if data.event.announcement}&nbsp;{data.event.announcement}{/if}
