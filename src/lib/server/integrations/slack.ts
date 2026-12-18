@@ -1,13 +1,13 @@
-import { SLACK_BOT_TOKEN, STAGING } from '$app/env/private';
+import { LAZY_REX_BOT_TOKEN, SLACK_BOT_TOKEN, STAGING } from '$app/env/private';
 import { fetchWithTimeout, readJson } from '../http';
 
-async function slack(method: string, body: Record<string, unknown>) {
+async function slack(method: string, body: Record<string, unknown>, token = SLACK_BOT_TOKEN) {
 	const res = await fetchWithTimeout(
 		`https://slack.com/api/${method}`,
 		{
 			method: 'POST',
 			headers: {
-				Authorization: `Bearer ${SLACK_BOT_TOKEN}`,
+				Authorization: `Bearer ${token}`,
 				'Content-Type': 'application/json; charset=utf-8'
 			},
 			body: JSON.stringify(body)
@@ -20,6 +20,7 @@ async function slack(method: string, body: Record<string, unknown>) {
 				error?: string;
 				channel?: { id?: string };
 				user?: Record<string, unknown>;
+				errors?: { user?: string; error?: string }[];
 			}>(res)
 		: null;
 }
@@ -90,18 +91,104 @@ export async function postToChannel(channel: string, text: string) {
 }
 
 /**
- * Adds someone to a channel. Needs channels:manage (public) or groups:write (private), and the
- * bot must be in the channel. Someone already there counts as done.
+ * Adds someone to a channel. Done by Lazy Rex: needs channels:manage (public) or groups:write
+ * (private), and Lazy Rex in the channel. Someone already there counts as done.
  */
 export async function inviteToChannel(channel: string, slackId: string) {
-	if (!SLACK_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured' };
+	if (!LAZY_REX_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured' };
 	if (!isChannelId(channel)) return { ok: false, error: 'invalid_channel' };
 	try {
-		const res = await slack('conversations.invite', { channel, users: slackId });
+		const res = await slack(
+			'conversations.invite',
+			{ channel, users: slackId },
+			LAZY_REX_BOT_TOKEN
+		);
 		if (res?.ok || res?.error === 'already_in_channel') return { ok: true, error: null };
 		return { ok: false, error: res?.error ?? 'request_failed' };
 	} catch {
 		return { ok: false, error: 'request_failed' };
+	}
+}
+
+/** Form-encoded Web API call, for the read methods that don't take a JSON body. */
+async function slackForm<T>(method: string, params: Record<string, string>) {
+	const res = await fetchWithTimeout(
+		`https://slack.com/api/${method}`,
+		{
+			method: 'POST',
+			headers: {
+				Authorization: `Bearer ${LAZY_REX_BOT_TOKEN}`,
+				'Content-Type': 'application/x-www-form-urlencoded'
+			},
+			body: new URLSearchParams(params).toString()
+		},
+		10_000
+	);
+	return res.ok ? readJson<T & { ok?: boolean; error?: string }>(res) : null;
+}
+
+let ownUserId: string | null = null;
+/** The bot's own Slack user id (it's a member of every channel it works in). */
+export async function botUserId() {
+	if (ownUserId || !LAZY_REX_BOT_TOKEN) return ownUserId;
+	const res = await slackForm<{ user_id?: string }>('auth.test', {});
+	ownUserId = res?.ok ? (res.user_id ?? null) : null;
+	return ownUserId;
+}
+
+/**
+ * Everyone in a channel. Needs channels:read (public) or groups:read (private), and the bot in
+ * a private channel. Returns Slack's error instead of a partial list.
+ */
+export async function channelMembers(
+	channel: string
+): Promise<{ ok: true; members: string[] } | { ok: false; error: string }> {
+	if (!LAZY_REX_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured' };
+	if (!isChannelId(channel)) return { ok: false, error: 'invalid_channel' };
+	const members: string[] = [];
+	let cursor = '';
+	try {
+		for (let page = 0; page < 50; page++) {
+			const res = await slackForm<{
+				members?: string[];
+				response_metadata?: { next_cursor?: string };
+			}>('conversations.members', { channel, limit: '1000', ...(cursor ? { cursor } : {}) });
+			if (!res?.ok) return { ok: false, error: res?.error ?? 'request_failed' };
+			members.push(...(res.members ?? []));
+			cursor = res.response_metadata?.next_cursor ?? '';
+			if (!cursor) break;
+		}
+		return { ok: true, members };
+	} catch {
+		return { ok: false, error: 'request_failed' };
+	}
+}
+
+/**
+ * Adds several people to a channel at once. With force, Slack adds everyone it can and lists
+ * the ones it couldn't (bots, guests, deactivated accounts) instead of failing the batch.
+ */
+export async function inviteManyToChannel(channel: string, slackIds: string[]) {
+	if (!LAZY_REX_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured', failed: [] };
+	if (!isChannelId(channel)) return { ok: false, error: 'invalid_channel', failed: [] };
+	try {
+		const res = await slack(
+			'conversations.invite',
+			{
+				channel,
+				users: slackIds.join(','),
+				force: true
+			},
+			LAZY_REX_BOT_TOKEN
+		);
+		const failed = (res?.errors ?? [])
+			.filter((e) => e.user && e.error !== 'already_in_channel')
+			.map((e) => ({ user: e.user ?? '', error: e.error ?? 'unknown' }));
+		if (res?.ok || res?.error === 'already_in_channel') return { ok: true, error: null, failed };
+		// A batch-level error (missing scope, bot not in channel) names no users.
+		return { ok: failed.length > 0, error: res?.error ?? 'request_failed', failed };
+	} catch {
+		return { ok: false, error: 'request_failed', failed: [] };
 	}
 }
 

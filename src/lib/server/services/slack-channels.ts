@@ -1,6 +1,15 @@
 import { PUBLIC_URL } from '$app/env/private';
 import type { Project, User } from '../db/schema';
-import { inviteToChannel, postToChannel, slackEscape, slackLink } from '../integrations/slack';
+import {
+	botUserId,
+	channelMembers,
+	inviteManyToChannel,
+	inviteToChannel,
+	isChannelId,
+	postToChannel,
+	slackEscape,
+	slackLink
+} from '../integrations/slack';
 import { featureSet } from '#lib/features.ts';
 import { getEventConfig } from './config';
 
@@ -43,4 +52,77 @@ export async function inviteMaker(maker: Pick<User, 'id' | 'slackId'>) {
 	} catch (err) {
 		console.error('Makers channel invite failed:', (err as Error).message);
 	}
+}
+
+/** The linked channel IDs from the event settings, cleaned up and deduplicated. */
+export function linkedChannels(stored: string) {
+	return [
+		...new Set(
+			stored
+				.split(/[\s,]+/)
+				.map((v) => v.trim().toUpperCase())
+				.filter(isChannelId)
+		)
+	];
+}
+
+// People Slack won't let us add (bots, guests, deactivated accounts), skipped for a while so
+// the sweep doesn't retry them every minute.
+const SKIP_MS = 6 * 60 * 60_000;
+const skipped = new Map<string, number>();
+const isSkipped = (key: string) => (skipped.get(key) ?? 0) > Date.now();
+
+/** For tests: forget the skip list. */
+export function resetChannelSync() {
+	skipped.clear();
+}
+
+const BATCH = 100;
+
+/**
+ * Keeps the linked channels in step: anyone in one of them is added to the others. Nobody is
+ * ever removed. Runs every minute; returns nothing when there was nothing to do, so the job log
+ * stays quiet.
+ */
+export async function syncLinkedChannels() {
+	const config = await getEventConfig();
+	if (!featureSet(config.features).linkChannels) return;
+	const channels = linkedChannels(config.slackLinkedChannels);
+	if (channels.length < 2) return;
+
+	const members = new Map<string, Set<string>>();
+	const errors: string[] = [];
+	for (const channel of channels) {
+		const res = await channelMembers(channel);
+		if (res.ok) members.set(channel, new Set(res.members));
+		else errors.push(`${channel}: ${res.error}`);
+	}
+	// Without every channel's member list we can't tell who is missing where.
+	if (errors.length) return { errors };
+
+	const bot = await botUserId();
+	const everyone = new Set<string>();
+	for (const set of members.values()) for (const id of set) if (id !== bot) everyone.add(id);
+
+	let added = 0;
+	const failed: string[] = [];
+	for (const [channel, set] of members) {
+		const missing = [...everyone].filter((id) => !set.has(id) && !isSkipped(`${channel}:${id}`));
+		for (let i = 0; i < missing.length; i += BATCH) {
+			const batch = missing.slice(i, i + BATCH);
+			const res = await inviteManyToChannel(channel, batch);
+			if (!res.ok) {
+				errors.push(`${channel}: ${res.error}`);
+				break;
+			}
+			const refused = new Set(res.failed.map((f) => f.user));
+			for (const f of res.failed) {
+				skipped.set(`${channel}:${f.user}`, Date.now() + SKIP_MS);
+				failed.push(`${f.user} in ${channel}: ${f.error}`);
+			}
+			added += batch.filter((id) => !refused.has(id)).length;
+		}
+	}
+	if (!added && !failed.length && !errors.length) return;
+	return { added, failed, errors };
 }

@@ -317,6 +317,8 @@ export const eventConfig = pgTable(
 		features: jsonb('features').$type<Partial<Record<string, boolean>>>().notNull().default({}),
 		slackReviewChannel: text('slack_review_channel').notNull().default(''),
 		slackMakersChannel: text('slack_makers_channel').notNull().default(''),
+		// Channels kept in step: anyone in one of them is added to the rest (comma-separated IDs).
+		slackLinkedChannels: text('slack_linked_channels').notNull().default(''),
 		updatedAt: updatedAt()
 	},
 	(t) => [

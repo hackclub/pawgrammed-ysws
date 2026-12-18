@@ -109,6 +109,10 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	SLACK_BOT_TOKEN: { description: 'Slack bot token for maker DMs.', schema: optional },
+	LAZY_REX_BOT_TOKEN: {
+		description: 'Lazy Rex Slack bot token: adds makers to the Tailon channels.',
+		schema: optional
+	},
 	STAGING: {
 		description: 'Set to 1 on staging copies: never writes to Airtable or sends Slack DMs.',
 		schema: (value) => value === '1' || value === 'true'

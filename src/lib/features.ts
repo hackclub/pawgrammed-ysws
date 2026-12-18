@@ -24,6 +24,11 @@ export const FEATURES = {
 		label: 'Add makers to the makers channel',
 		hint: 'Everyone who logs in is added to the makers channel below.',
 		default: false
+	},
+	linkChannels: {
+		label: 'Keep the linked channels in step',
+		hint: 'Anyone in one of the linked channels below is added to the others, checked every minute.',
+		default: false
 	}
 } as const;
 

@@ -1,0 +1,1 @@
+ALTER TABLE "event_config" ADD COLUMN "slack_linked_channels" text DEFAULT '' NOT NULL;

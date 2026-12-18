@@ -205,8 +205,21 @@
 					value={c.slackMakersChannel}
 				/>
 				<span class="hint">
-					Makers are added when they log in. Needs the bot in the channel and the channels:manage
-					scope (groups:write for a private channel).
+					Makers are added by Lazy Rex when they log in. Lazy Rex has to be in the channel.
+				</span>
+			</div>
+			<div class="form-group">
+				<label for="eventCtrlLinkedChannels">Linked channel IDs</label>
+				<input
+					id="eventCtrlLinkedChannels"
+					name="slackLinkedChannels"
+					class="form-control"
+					placeholder="C0123ABCDEF, C0456GHIJKL"
+					value={c.slackLinkedChannels}
+				/>
+				<span class="hint">
+					Anyone in one of these is added to all the others by Lazy Rex, who has to be in every one.
+					Nobody is removed.
 				</span>
 			</div>
 		</div>

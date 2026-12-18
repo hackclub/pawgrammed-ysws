@@ -5,6 +5,7 @@ import { sweepHackatimeBans } from '../services/hackatime';
 import { deleteExpiredSessions } from '../services/sessions';
 import { deleteOrphanUploads } from '../services/uploads';
 import { syncSlackAvatars } from '../services/slack-bot';
+import { syncLinkedChannels } from '../services/slack-channels';
 import { pushSubmission, syncSubmissionsFromAirtable } from '../services/submissions';
 
 type Job = { name: string; everyMs: number; lock: number; run: () => Promise<unknown> };
@@ -34,7 +35,9 @@ const JOBS: Job[] = [
 		everyMs: 60 * 60_000,
 		lock: 734_221_915,
 		run: () => syncSlackAvatars()
-	}
+	},
+	// Anyone who joins one linked channel is added to the others within a minute.
+	{ name: 'slack-channels', everyMs: 60_000, lock: 734_221_916, run: syncLinkedChannels }
 ];
 
 /** Runs a job only if no other instance is running it (Postgres advisory lock). */

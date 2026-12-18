@@ -41,6 +41,7 @@ export type EventConfigUpdate = Partial<
 		| 'features'
 		| 'slackReviewChannel'
 		| 'slackMakersChannel'
+		| 'slackLinkedChannels'
 	>
 >;
 

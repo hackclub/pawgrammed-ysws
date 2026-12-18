@@ -29,7 +29,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			readOnly: c.readOnly,
 			features: featureSet(c.features),
 			slackReviewChannel: c.slackReviewChannel,
-			slackMakersChannel: c.slackMakersChannel
+			slackMakersChannel: c.slackMakersChannel,
+			slackLinkedChannels: c.slackLinkedChannels
 		},
 		slack: {
 			ready: slackReady(),
@@ -75,6 +76,20 @@ const eventInput = z
 		readOnly: checkbox,
 		slackReviewChannel: channel('The review channel'),
 		slackMakersChannel: channel('The makers channel'),
+		slackLinkedChannels: z
+			.string()
+			.optional()
+			.transform((v) =>
+				(v ?? '')
+					.split(/[\s,]+/)
+					.map((id) => id.trim().toUpperCase())
+					.filter(Boolean)
+			)
+			.refine(
+				(ids) => ids.every(isChannelId),
+				'Linked channels must be Slack channel IDs, like C0123ABCDEF, separated by commas.'
+			)
+			.transform((ids) => [...new Set(ids)].join(', ')),
 		announcement: z
 			.string()
 			.optional()

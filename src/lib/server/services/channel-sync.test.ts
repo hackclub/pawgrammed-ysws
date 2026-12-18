@@ -1,0 +1,101 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetDatabase } from '../testing/db';
+import { mockFetch } from '../testing/fetch';
+import { updateEventConfig } from './config';
+import { linkedChannels, resetChannelSync, syncLinkedChannels } from './slack-channels';
+
+vi.mock('$app/env/private', async (importOriginal) => ({
+	...(await importOriginal<Record<string, unknown>>()),
+	SLACK_BOT_TOKEN: 'xoxb-test',
+	LAZY_REX_BOT_TOKEN: 'xoxb-rex',
+	STAGING: false
+}));
+
+const ok = (body: unknown) =>
+	new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+/** A fake Slack workspace: channel members, plus users Slack refuses to add. */
+function fakeSlack(members: Record<string, string[]>, refuse: string[] = []) {
+	const calls = mockFetch((url, init) => {
+		const method = url.pathname.split('/').pop();
+		if (method === 'auth.test') return ok({ ok: true, user_id: 'UBOT' });
+		if (method === 'conversations.members') {
+			const channel = new URLSearchParams(init?.body as string).get('channel')!;
+			const list = members[channel];
+			return ok(list ? { ok: true, members: list } : { ok: false, error: 'channel_not_found' });
+		}
+		if (method === 'conversations.invite') {
+			const body = JSON.parse(init?.body as string) as { channel: string; users: string };
+			const errors = body.users
+				.split(',')
+				.filter((u) => refuse.includes(u))
+				.map((user) => ({ user, ok: false, error: 'user_is_bot' }));
+			for (const u of body.users.split(','))
+				if (!refuse.includes(u)) members[body.channel]!.push(u);
+			return ok(errors.length ? { ok: false, error: errors[0]!.error, errors } : { ok: true });
+		}
+		return undefined;
+	});
+	return calls;
+}
+
+const invites = (calls: ReturnType<typeof mockFetch>) =>
+	calls
+		.filter((c) => c.url.pathname.endsWith('conversations.invite'))
+		.map((c) => c.body as { channel: string; users: string });
+
+describe('Linked Slack channels', () => {
+	beforeEach(async () => {
+		await resetDatabase();
+		resetChannelSync();
+		await updateEventConfig({
+			features: { linkChannels: true },
+			slackLinkedChannels: 'C0TAILON1, C0BULLET1, C0HELP001'
+		});
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('reads the channel list loosely and drops junk', () => {
+		expect(linkedChannels(' c0tailon1,C0BULLET1  C0HELP001, nope, C0TAILON1')).toEqual([
+			'C0TAILON1',
+			'C0BULLET1',
+			'C0HELP001'
+		]);
+	});
+
+	it('adds everyone in any linked channel to all the others, both ways', async () => {
+		const members = {
+			C0TAILON1: ['UBOT', 'UANA', 'UBEN'],
+			C0BULLET1: ['UBOT', 'UANA'],
+			C0HELP001: ['UBOT', 'UCAT']
+		};
+		const calls = fakeSlack(members);
+		expect(await syncLinkedChannels()).toEqual({ added: 5, failed: [], errors: [] });
+		expect(invites(calls)).toEqual([
+			{ channel: 'C0TAILON1', users: 'UCAT', force: true },
+			{ channel: 'C0BULLET1', users: 'UBEN,UCAT', force: true },
+			{ channel: 'C0HELP001', users: 'UANA,UBEN', force: true }
+		]);
+		// The bot is never invited, and a second run finds nothing to do.
+		expect(invites(calls).some((i) => i.users.includes('UBOT'))).toBe(false);
+		expect(await syncLinkedChannels()).toBeUndefined();
+	});
+
+	it("skips people Slack won't add instead of retrying them every minute", async () => {
+		const members = { C0TAILON1: ['UANA', 'UAPP'], C0BULLET1: ['UANA'], C0HELP001: ['UANA'] };
+		const calls = fakeSlack(members, ['UAPP']);
+		const first = await syncLinkedChannels();
+		expect(first).toMatchObject({ added: 0, errors: [] });
+		expect(first?.failed).toHaveLength(2);
+		expect(await syncLinkedChannels()).toBeUndefined();
+		expect(invites(calls)).toHaveLength(2);
+	});
+
+	it('does nothing when a channel list fails or the switch is off', async () => {
+		const calls = fakeSlack({ C0TAILON1: ['UANA'], C0BULLET1: [] });
+		expect(await syncLinkedChannels()).toEqual({ errors: ['C0HELP001: channel_not_found'] });
+		expect(invites(calls)).toHaveLength(0);
+		await updateEventConfig({ features: { linkChannels: false } });
+		expect(await syncLinkedChannels()).toBeUndefined();
+	});
+});
