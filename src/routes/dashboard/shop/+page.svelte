@@ -32,7 +32,10 @@
 	const total = $derived(item ? item.price * quantity : 0);
 	const needed = $derived(Math.max(0, total - paws));
 	const stockLeft = $derived(item?.stock ?? null);
-	const shopOpen = $derived(data.event.features.shop);
+	// Read-only mode pauses orders too; its own banner at the top of the page already says so,
+	// so the shop's notices below stay hidden then.
+	const readOnly = $derived(data.event.readOnly);
+	const shopOpen = $derived(data.event.features.shop && !readOnly);
 	const canOrder = $derived(
 		!!item && item.inStock && needed === 0 && !viewer.eligibilityProblem && shopOpen && !busy
 	);
@@ -90,7 +93,9 @@
 		</p>
 	</div>
 
-	{#if !shopOpen}
+	{#if readOnly}
+		<!-- Said once, by the read-only banner. -->
+	{:else if !shopOpen}
 		<div class="banner" role="status">
 			The shop is closed for orders right now. Your paws stay safe until it reopens.
 		</div>
