@@ -10,6 +10,7 @@ import { eligibilityProblem } from './eligibility';
 import { featureOn } from './config';
 import { notify } from './notifications';
 import { formatAddress } from './users';
+import { PUBLIC_URL } from '$app/env/private';
 import { sendDm, slackEscape } from '../integrations/slack';
 
 export class ShopError extends Error {
@@ -210,10 +211,13 @@ async function cancel(orderId: string, by: 'maker' | 'admin', actor: User, owner
 	});
 	if (by === 'admin') {
 		const [maker] = await db.select().from(users).where(eq(users.id, updated.userId));
-		void sendDm(maker?.slackId, cancelledMessage(updated, maker?.firstName ?? ''));
+		void sendDm(maker?.slackId, cancelledMessage(updated, maker?.firstName ?? ''), ordersButton());
 	}
 	return updated;
 }
+
+/** The button under order DMs, to the maker's Orders page. */
+const ordersButton = () => ({ label: 'Your Orders', url: `${PUBLIC_URL}/dashboard/orders` });
 
 /** The Slack DM a maker gets when an organizer cancels their order. */
 export function cancelledMessage(
@@ -310,7 +314,7 @@ export async function updateOrderAsAdmin(
 	});
 	if (becameShipped) {
 		const [maker] = await db.select().from(users).where(eq(users.id, order.userId));
-		void sendDm(maker?.slackId, fulfilledMessage(updated, maker?.firstName ?? ''));
+		void sendDm(maker?.slackId, fulfilledMessage(updated, maker?.firstName ?? ''), ordersButton());
 	}
 	return updated;
 }

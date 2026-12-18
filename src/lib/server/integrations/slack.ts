@@ -48,8 +48,31 @@ export function slackLink(url: string, label: string) {
 	return `<${url}|${slackEscape(label).replace(/\|/g, '¦')}>`;
 }
 
+export type DmButton = { label: string; url: string };
+
+/**
+ * The blocks for a DM with a link button under the text, after an empty line. The app has no
+ * interactivity URL, so Slack just opens the link.
+ */
+export function dmBlocks(text: string, button: DmButton) {
+	return [
+		// A zero-width space keeps the trailing empty line, which Slack would otherwise trim.
+		{ type: 'section', text: { type: 'mrkdwn', text: `${text}\n\u200b` } },
+		{
+			type: 'actions',
+			elements: [
+				{
+					type: 'button',
+					text: { type: 'plain_text', text: button.label, emoji: true },
+					url: button.url
+				}
+			]
+		}
+	];
+}
+
 /** Best effort: a failed DM never fails the action that triggered it. */
-export async function sendDm(slackId: string | null | undefined, text: string) {
+export async function sendDm(slackId: string | null | undefined, text: string, button?: DmButton) {
 	if (!slackId || !SLACK_BOT_TOKEN || STAGING) return false;
 	try {
 		const open = await slack('conversations.open', { users: slackId });
@@ -58,6 +81,7 @@ export async function sendDm(slackId: string | null | undefined, text: string) {
 		const posted = await slack('chat.postMessage', {
 			channel,
 			text,
+			...(button ? { blocks: dmBlocks(text, button) } : {}),
 			mrkdwn: true,
 			unfurl_links: false
 		});
