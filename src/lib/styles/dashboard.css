@@ -678,18 +678,6 @@ svg.nav-icon {
 	gap: 0.6cqw;
 }
 
-/* The board is a fixed-size frame, so on desktop the cards grow to fill it rather than leaving a
-   band of empty board under them. Phones stack the cards and scroll, so they keep their size. */
-@media (min-width: 821px) {
-	.home-lower-grid {
-		flex: 1 0 auto;
-	}
-
-	.right-stack > .info-card:last-child {
-		flex: 1 0 auto;
-	}
-}
-
 .btn {
 	padding: clamp(5px, 0.6cqw, 9px) clamp(12px, 1.1cqw, 18px);
 	border-radius: 10px;

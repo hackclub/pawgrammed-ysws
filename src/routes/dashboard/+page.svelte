@@ -286,9 +286,8 @@
 		font-weight: 600;
 		color: #c25e10;
 	}
-	/* Fills the space the taller cards beside it leave, and says the list is done. */
+	/* Sits right under the last notification and says the list is done. */
 	.notif-end {
-		margin-top: auto;
 		display: flex;
 		align-items: center;
 		justify-content: center;

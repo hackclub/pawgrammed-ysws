@@ -514,9 +514,7 @@
 						>{editing?.description ?? ''}</textarea
 					>
 				</div>
-				<div
-					style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px;"
-				>
+				<div class="link-fields">
 					<div class="form-group">
 						<label for="p-repo">Code link</label>
 						<input
@@ -1092,6 +1090,18 @@
 	@media (max-width: 820px) {
 		.shot {
 			aspect-ratio: 3 / 1;
+		}
+	}
+	.link-fields {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 10px;
+	}
+	/* Side by side, each field is ~155px on a phone and cuts the URL off. */
+	@media (max-width: 560px) {
+		.link-fields {
+			grid-template-columns: minmax(0, 1fr);
+			gap: 16px;
 		}
 	}
 </style>
