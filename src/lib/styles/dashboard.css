@@ -419,6 +419,9 @@ svg.nav-icon {
 	padding-right: clamp(22px, 2.8cqw, 44px);
 	overflow-y: auto;
 	overflow-x: hidden;
+	/* A scrollbar that takes space (Windows, most Linux) only eats the right side, which pushed
+	   everything left of centre; reserve the same space on the left too. */
+	scrollbar-gutter: stable both-edges;
 	box-sizing: border-box;
 	border-radius: clamp(16px, 2cqw, 28px);
 }
