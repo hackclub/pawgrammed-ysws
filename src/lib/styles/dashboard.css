@@ -57,6 +57,16 @@ body {
 }
 
 .dashboard-viewport {
+	/* Set here, not on the stage, so the sidebar can line up with the board too.
+	   The board outline in final-final-dash.png spans 7.9%–92.1% of the image width (84.2%).
+	   On screens squarer than 16:9 (F11, 16:10 and 3:2 laptops) the stage is width-bound, so it
+	   also has to shrink enough for the board to fit beside the sidebar instead of under it. */
+	--sb-space: calc(clamp(12px, 1.8vw, 32px) + clamp(210px, 15.5vw, 265px));
+	--stage-w: min(
+		calc(100vw - clamp(45px, 5vw, 90px)),
+		calc(100vh * (2560 / 1440)),
+		calc((100vw - var(--sb-space) - 32px) / 0.842)
+	);
 	position: relative;
 	width: 100vw;
 	height: 100vh;
@@ -70,15 +80,6 @@ body {
 }
 
 .dashboard-stage {
-	/* The board outline in final-final-dash.png spans 7.9%–92.1% of the image width (84.2%).
-	   On screens squarer than 16:9 (F11, 16:10 and 3:2 laptops) the stage is width-bound, so it
-	   also has to shrink enough for the board to fit beside the sidebar instead of under it. */
-	--sb-space: calc(clamp(12px, 1.8vw, 32px) + clamp(210px, 15.5vw, 265px));
-	--stage-w: min(
-		calc(100vw - clamp(45px, 5vw, 90px)),
-		calc(100vh * (2560 / 1440)),
-		calc((100vw - var(--sb-space) - 32px) / 0.842)
-	);
 	position: relative;
 	width: var(--stage-w);
 	aspect-ratio: 2560 / 1440;
@@ -1579,6 +1580,17 @@ input[type='radio'] {
 	color: #a33;
 }
 
+/* Maker pages on desktop: the sidebar starts level with the top of the board's cream panel
+   (10.2% down the stage), not at the top of the screen. The stage is 16:9 and centred
+   vertically, so its top is half the spare height. */
+@media (min-width: 821px) {
+	.dashboard-viewport:not(.admin-mode) .dashboard-sidebar {
+		--stage-h: calc(var(--stage-w) * 1440 / 2560);
+		top: calc((100vh - var(--stage-h)) / 2 + 0.102 * var(--stage-h));
+		top: calc((100dvh - var(--stage-h)) / 2 + 0.102 * var(--stage-h));
+	}
+}
+
 /* The sidebar is an icon rail with hover/focus labels on screens squarer than about 16:10.
    There the board fills the width and the labelled sidebar would cover its left edge.
    Keep RAIL_QUERY in +layout.svelte in step. */
@@ -1587,7 +1599,7 @@ input[type='radio'] {
 		width: 66px;
 	}
 
-	.dashboard-stage {
+	.dashboard-viewport {
 		--sb-space: calc(clamp(12px, 1.8vw, 32px) + 66px);
 	}
 
