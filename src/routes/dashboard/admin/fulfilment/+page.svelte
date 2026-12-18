@@ -27,10 +27,30 @@
 
 	// --- filters ---
 	let statusFilter = $state<'all' | OrderView['status']>('all');
+	let kindFilter = $state<'all' | OrderView['itemKind']>('all');
+	let itemFilter = $state('all');
 	let search = $state('');
+	// Every item that has been ordered, named as it was when last ordered.
+	const itemOptions = $derived(
+		[...new Map(data.orders.map((o) => [o.itemId, o])).values()]
+			.filter((o) => kindFilter === 'all' || o.itemKind === kindFilter)
+			.map((o) => ({ id: o.itemId, name: o.itemName }))
+			.sort((a, b) => a.name.localeCompare(b.name))
+	);
+	$effect(() => {
+		if (itemFilter !== 'all' && !itemOptions.some((i) => i.id === itemFilter)) itemFilter = 'all';
+	});
+	// The type and item filters narrow the counts too; status and search only narrow the table.
+	const scoped = $derived(
+		data.orders.filter(
+			(o) =>
+				(kindFilter === 'all' || o.itemKind === kindFilter) &&
+				(itemFilter === 'all' || o.itemId === itemFilter)
+		)
+	);
 	const filtered = $derived.by(() => {
 		const q = search.trim().toLowerCase();
-		return data.orders.filter(
+		return scoped.filter(
 			(o) =>
 				(statusFilter === 'all' || o.status === statusFilter) &&
 				(!q ||
@@ -51,10 +71,9 @@
 		);
 	});
 	const stats = $derived({
-		total: data.orders.length,
-		pending: data.orders.filter((o) => o.status === 'pending').length,
-		shipped: data.orders.filter((o) => o.status === 'shipped').length,
-		paws: data.orders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.totalPaws, 0)
+		pending: scoped.filter((o) => o.status === 'pending').length,
+		fulfilled: scoped.filter((o) => o.status === 'shipped').length,
+		total: scoped.filter((o) => o.status !== 'cancelled').length
 	});
 
 	// --- status changes ---
@@ -174,11 +193,18 @@
 		</div>
 	</div>
 
-	<p class="admin-summary">
-		{stats.total}
-		{stats.total === 1 ? 'order' : 'orders'}: {stats.pending} pending, {stats.shipped} fulfilled. {stats.paws}
-		paws spent.
-	</p>
+	<div class="metrics">
+		<div class="metric">
+			<div class="metric-label">Pending orders</div>
+			<div class="metric-value pending">{stats.pending}</div>
+			<div class="metric-sub">left to fulfil</div>
+		</div>
+		<div class="metric">
+			<div class="metric-label">Total orders</div>
+			<div class="metric-value">{stats.total}</div>
+			<div class="metric-sub">{stats.fulfilled} fulfilled, {stats.pending} pending</div>
+		</div>
+	</div>
 
 	<div class="filters">
 		<div class="filter-pills" role="group" aria-label="Filter by status">
@@ -193,6 +219,25 @@
 					{label(s)}
 				</button>
 			{/each}
+		</div>
+		<div class="selects">
+			<label>
+				<span class="sr-only">Filter by type</span>
+				<select class="form-control" bind:value={kindFilter}>
+					<option value="all">All types</option>
+					<option value="shipment">Shipments</option>
+					<option value="grant">Grants</option>
+				</select>
+			</label>
+			<label>
+				<span class="sr-only">Filter by item</span>
+				<select class="form-control" bind:value={itemFilter}>
+					<option value="all">All items</option>
+					{#each itemOptions as item (item.id)}
+						<option value={item.id}>{item.name}</option>
+					{/each}
+				</select>
+			</label>
 		</div>
 		<label class="search">
 			<span class="sr-only">Search orders</span>
@@ -541,6 +586,46 @@
 		background: transparent;
 		cursor: pointer;
 		white-space: nowrap;
+	}
+	.metrics {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 240px));
+		gap: 10px;
+	}
+	.metric {
+		background: #fff8f0;
+		border: 2px solid #211d1b;
+		border-radius: 14px;
+		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.12);
+		padding: 10px 14px;
+	}
+	.metric-label {
+		font-size: 12.5px;
+		font-weight: 700;
+		color: #6b5a4e;
+	}
+	.metric-value {
+		font-size: 30px;
+		font-weight: 700;
+		line-height: 1.15;
+		color: #211d1b;
+	}
+	.metric-value.pending {
+		color: #b8860b;
+	}
+	.metric-sub {
+		font-size: 12px;
+		color: #6b5a4e;
+	}
+	.selects {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.selects select {
+		font-size: 12.5px;
+		padding: 5px 10px;
+		width: auto;
 	}
 	.filters {
 		display: flex;
