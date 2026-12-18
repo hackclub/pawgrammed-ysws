@@ -192,6 +192,49 @@ export async function inviteManyToChannel(channel: string, slackIds: string[]) {
 	}
 }
 
+// Whether an account is a real, active person never changes back, so answers are kept.
+const personCache = new Map<string, boolean>();
+
+/** For tests: forget cached account lookups. */
+export function resetPersonCache() {
+	personCache.clear();
+}
+
+/**
+ * True for an active human account; false for bots, apps, Slackbot and deactivated accounts;
+ * null when Slack couldn't be asked. Uses the Tailon Updates token, which has users:read.
+ */
+export async function isActivePerson(slackId: string): Promise<boolean | null> {
+	if (slackId === 'USLACKBOT') return false;
+	const known = personCache.get(slackId);
+	if (known !== undefined) return known;
+	if (!SLACK_BOT_TOKEN) return null;
+	try {
+		const res = await fetchWithTimeout(
+			`https://slack.com/api/users.info?user=${encodeURIComponent(slackId)}`,
+			{ headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}` } },
+			5_000
+		);
+		const data = res.ok
+			? await readJson<{
+					ok?: boolean;
+					error?: string;
+					user?: { is_bot?: boolean; is_app_user?: boolean; deleted?: boolean };
+				}>(res)
+			: null;
+		if (!data?.ok || !data.user) {
+			if (data?.error === 'user_not_found') personCache.set(slackId, false);
+			return data?.error === 'user_not_found' ? false : null;
+		}
+		const person = !data.user.is_bot && !data.user.is_app_user && !data.user.deleted;
+		// A person can be deactivated later, so only "not a person" answers are kept for good.
+		if (!person) personCache.set(slackId, false);
+		return person;
+	} catch {
+		return null;
+	}
+}
+
 export async function fetchSlackProfile(slackId: string | null) {
 	if (!slackId || !SLACK_BOT_TOKEN) return null;
 	try {

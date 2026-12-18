@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
+import { resetPersonCache } from '../integrations/slack';
 import { updateEventConfig } from './config';
 import {
 	channelSyncJob,
@@ -24,6 +25,11 @@ function fakeSlack(members: Record<string, string[]>, refuse: string[] = []) {
 	const calls = mockFetch((url, init) => {
 		const method = url.pathname.split('/').pop();
 		if (method === 'auth.test') return ok({ ok: true, user_id: 'UBOT' });
+		if (method === 'users.info') {
+			const id = url.searchParams.get('user')!;
+			const bot = id.startsWith('UAPP') || id.startsWith('UBOT');
+			return ok({ ok: true, user: { id, is_bot: bot, deleted: id === 'UGONE' } });
+		}
 		if (method === 'conversations.members') {
 			const channel = new URLSearchParams(init?.body as string).get('channel')!;
 			const list = members[channel];
@@ -34,7 +40,7 @@ function fakeSlack(members: Record<string, string[]>, refuse: string[] = []) {
 			const errors = body.users
 				.split(',')
 				.filter((u) => refuse.includes(u))
-				.map((user) => ({ user, ok: false, error: 'user_is_bot' }));
+				.map((user) => ({ user, ok: false, error: 'user_is_restricted' }));
 			for (const u of body.users.split(','))
 				if (!refuse.includes(u)) members[body.channel]!.push(u);
 			return ok(errors.length ? { ok: false, error: errors[0]!.error, errors } : { ok: true });
@@ -53,6 +59,7 @@ describe('Linked Slack channels', () => {
 	beforeEach(async () => {
 		await resetDatabase();
 		resetChannelSync();
+		resetPersonCache();
 		await updateEventConfig({
 			features: { linkChannels: true },
 			slackLinkedChannels: 'C0TAILON1, C0BULLET1, C0HELP001'
@@ -87,8 +94,8 @@ describe('Linked Slack channels', () => {
 	});
 
 	it("skips people Slack won't add instead of retrying them every minute", async () => {
-		const members = { C0TAILON1: ['UANA', 'UAPP'], C0BULLET1: ['UANA'], C0HELP001: ['UANA'] };
-		const calls = fakeSlack(members, ['UAPP']);
+		const members = { C0TAILON1: ['UANA', 'UGUEST'], C0BULLET1: ['UANA'], C0HELP001: ['UANA'] };
+		const calls = fakeSlack(members, ['UGUEST']);
 		const first = await syncLinkedChannels();
 		expect(first).toMatchObject({ added: 0, problems: [] });
 		expect(first?.refused).toHaveLength(2);
@@ -114,5 +121,19 @@ describe('Linked Slack channels', () => {
 		expect(log).toEqual({ added: 1 });
 		expect(JSON.stringify(log)).not.toMatch(/error|fail/i);
 		expect(await channelSyncJob()).toBeUndefined();
+	});
+
+	it('never copies bots, apps or deactivated accounts between channels', async () => {
+		const members = {
+			C0TAILON1: ['UANA', 'UAPPGITHUB', 'UGONE', 'USLACKBOT'],
+			C0BULLET1: ['UANA'],
+			C0HELP001: ['UANA', 'UAPPZAP']
+		};
+		const calls = fakeSlack(members);
+		expect(await syncLinkedChannels()).toBeUndefined();
+		expect(invites(calls)).toHaveLength(0);
+		// A person joining later is still copied.
+		members.C0HELP001.push('UBEN');
+		expect(await syncLinkedChannels()).toEqual({ added: 2, refused: [], problems: [] });
 	});
 });

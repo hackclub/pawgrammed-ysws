@@ -5,6 +5,7 @@ import {
 	channelMembers,
 	inviteManyToChannel,
 	inviteToChannel,
+	isActivePerson,
 	isChannelId,
 	postToChannel,
 	slackEscape,
@@ -104,10 +105,19 @@ export async function syncLinkedChannels() {
 	const everyone = new Set<string>();
 	for (const set of members.values()) for (const id of set) if (id !== bot) everyone.add(id);
 
+	// Only people are copied across: bots, apps and deactivated accounts stay where they are.
+	// Accounts are looked up only when they're missing somewhere, and a failed lookup waits
+	// for the next run rather than guessing.
+	const people = new Set<string>();
+	for (const id of everyone) {
+		const missingSomewhere = [...members.values()].some((set) => !set.has(id));
+		if (missingSomewhere && (await isActivePerson(id))) people.add(id);
+	}
+
 	let added = 0;
 	const refused: string[] = [];
 	for (const [channel, set] of members) {
-		const missing = [...everyone].filter((id) => !set.has(id) && !isSkipped(`${channel}:${id}`));
+		const missing = [...people].filter((id) => !set.has(id) && !isSkipped(`${channel}:${id}`));
 		for (let i = 0; i < missing.length; i += BATCH) {
 			const batch = missing.slice(i, i + BATCH);
 			const res = await inviteManyToChannel(channel, batch);
