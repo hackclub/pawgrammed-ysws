@@ -512,7 +512,7 @@
 	}
 	.fulfil-detail {
 		font-size: 11px;
-		color: #1e7e34;
+		color: #6b5a4e;
 		margin-top: 2px;
 		overflow-wrap: anywhere;
 	}
