@@ -57,6 +57,13 @@
       "when": 1797572110315,
       "tag": "0007_linked_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797578794630,
+      "tag": "0008_name_note",
+      "breakpoints": true
     }
   ]
 }

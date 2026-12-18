@@ -343,6 +343,21 @@
 					<p style="font-size: 11.5px; color: #7a6e66; margin: 6px 0 0;">
 						Built from the current data; approved hours use the saved value until you approve.
 					</p>
+					<form method="POST" action="?/nameNote" use:enhance={onAction} class="name-note">
+						<label for="nameNote">Name note</label>
+						<textarea
+							id="nameNote"
+							name="nameNote"
+							rows="2"
+							class="form-control"
+							placeholder="e.g. Checked with them on Slack: they have no surname."
+							value={data.nameNote}></textarea>
+						<span class="hint">
+							Only when the maker really has no last name, or it really is an initial: say how you
+							checked. It clears the name check and goes into the Unified justification.
+						</span>
+						<button class="btn btn-secondary" type="submit" disabled={busy}>Save name note</button>
+					</form>
 					<details>
 						<summary>Show fields</summary>
 						<pre class="payload">{JSON.stringify(data.payload.fields, null, 2)}</pre>
@@ -940,5 +955,21 @@
 		.review-grid {
 			grid-template-columns: 1fr;
 		}
+	}
+	.name-note {
+		display: grid;
+		gap: 6px;
+		margin-top: 12px;
+	}
+	.name-note label {
+		font-weight: 600;
+		font-size: 13px;
+	}
+	.name-note .hint {
+		font-size: 11.5px;
+		color: #7a6e66;
+	}
+	.name-note button {
+		justify-self: start;
 	}
 </style>

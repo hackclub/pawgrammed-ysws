@@ -15,6 +15,7 @@ import {
 	reviewInput,
 	reviewProject,
 	sendToAri,
+	setNameNote,
 	toProjectView
 } from '#lib/server/services/projects.ts';
 import { currentShipFacts, previewPayload } from '#lib/server/services/submissions.ts';
@@ -89,6 +90,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			...toAdminMaker(maker),
 			hackatimeHours: Math.round((maker.hackatimeSeconds / 3600) * 10) / 10
 		},
+		nameNote: maker.nameNote,
 		isOwnProject: project.userId === requireUser(locals).id,
 		duplicates: { ...duplicates, hasLinks },
 		payload,
@@ -118,6 +120,18 @@ export const actions: Actions = {
 			return fail(409, { message: 'Only a shipped project that is not in Ari yet can be sent.' });
 		const sent = await sendToAri(row.project, row.maker, 'draft', locals.user.id);
 		return sent.ok ? { done: 'Sent to Ari.' } : fail(sent.status, { message: sent.message });
+	},
+	nameNote: async ({ request, locals, params }) => {
+		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
+		const raw = (await request.formData()).get('nameNote');
+		const note = typeof raw === 'string' ? raw : '';
+		try {
+			await setNameNote(params.id, locals.user.id, note);
+			return { done: note.trim() ? 'Name note saved.' : 'Name note removed.' };
+		} catch (err) {
+			if (err instanceof ProjectError) return fail(err.status, { message: err.message });
+			throw err;
+		}
 	},
 	applyHeld: async ({ locals, params }) => {
 		if (!locals.isAdmin || !locals.user) error(404, 'Not found');

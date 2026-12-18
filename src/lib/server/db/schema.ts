@@ -57,6 +57,8 @@ export const users = pgTable(
 		email: text('email').notNull(),
 		firstName: text('first_name').notNull().default(''),
 		lastName: text('last_name').notNull().default(''),
+		// An organizer's confirmation that an unusual last name (none, initials) is the real one.
+		nameNote: text('name_note').notNull().default(''),
 		name: text('name').notNull().default(''),
 		nickname: text('nickname').notNull().default(''),
 		slackId: text('slack_id'),

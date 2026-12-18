@@ -155,24 +155,49 @@ describe('reviewing projects', () => {
 		).rejects.toBeInstanceOf(ProjectError);
 	});
 
-	it('holds incomplete records back from Airtable instead of sending them', async () => {
+	it('sends a ship back to the maker instead of approving what Unified would turn away', async () => {
 		const { admin, maker } = await seed({ address: null, birthday: null });
 		const calls = externalServices();
-		await reviewProject(admin, 'p1', {
+		const updated = await reviewProject(admin, 'p1', {
 			decision: 'approved',
 			approvedHours: 3,
-			noteToMaker: '',
+			noteToMaker: 'Lovely bot!',
 			internalNote: '',
 			duplicateJustification: ''
 		});
-		expect(await balanceOf(db, maker.id)).toBe(15);
-		const [sub] = await db
-			.select()
-			.from(yswsSubmissions)
-			.where(eq(yswsSubmissions.projectId, 'p1'));
-		expect(sub!.state).toBe('blocked');
-		expect(sub!.error).toMatch(/Missing birthday/);
+		expect(updated.status).toBe('changes_requested');
+		expect(updated.noteToMaker).toMatch(/can't be approved until[\s\S]*Missing birthday/);
+		expect(await balanceOf(db, maker.id)).toBe(0);
+		const subs = await db.select().from(yswsSubmissions).where(eq(yswsSubmissions.projectId, 'p1'));
+		expect(subs).toHaveLength(0);
 		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
+	});
+
+	it('refuses an approval only the reviewer can fix', async () => {
+		const { admin } = await seed();
+		const other = await makeUser({ email: 'twin@example.test' });
+		await db.insert(projects).values({
+			id: 'p2',
+			userId: other.id,
+			title: 'Paw Bot too',
+			description: 'Same repo',
+			repoUrl: 'https://github.com/Kid/paw-bot.git',
+			demoUrl: 'https://kid.dev',
+			screenshotUrl: 'https://cdn.hackclub.com/x/shot.png',
+			hackatimeProjects: ['other'],
+			secondsLogged: 3600,
+			status: 'approved'
+		});
+		externalServices();
+		await expect(
+			reviewProject(admin, 'p1', {
+				decision: 'approved',
+				approvedHours: 3,
+				noteToMaker: '',
+				internalNote: '',
+				duplicateJustification: ''
+			})
+		).rejects.toThrow(/Can't approve yet: .*no duplicate justification/);
 	});
 });
 
@@ -211,6 +236,7 @@ describe('buildPayload', () => {
 		email: 'kid@example.test',
 		firstName: 'Kid',
 		lastName: 'A',
+		nameNote: '',
 		birthday: '2010-05-05',
 		address,
 		yswsEligible: true,
@@ -222,9 +248,21 @@ describe('buildPayload', () => {
 
 	it('is valid for a complete, eligible maker, with the date range', () => {
 		const payload = buildPayload(project, maker, { startDate: '2026-12-15', otherProjects: [] });
-		expect(payload.validation).toMatchObject({ valid: true, errors: [] });
-		// "A" could be a real surname, so it's flagged for the reviewer but doesn't block.
-		expect(payload.validation.warnings).toEqual([expect.stringMatching(/initials/)]);
+		// "A" could be a real surname, but Unified flags initials: it needs an organizer's note.
+		expect(payload.validation.errors).toEqual([expect.stringMatching(/initials.*name note/)]);
+		const noted = buildPayload(
+			project,
+			{ ...maker!, nameNote: 'Checked on Slack: A is it.' },
+			{
+				startDate: '2026-12-15',
+				otherProjects: []
+			}
+		);
+		expect(noted.validation).toMatchObject({ valid: true, errors: [] });
+		const why = String(noted.fields['Optional - Override Hours Spent Justification']);
+		// The override replaces the combined justification, so it carries all of it.
+		expect(why).toMatch(/\[NAME\]\nChecked on Slack: A is it\./);
+		expect(why).toMatch(/Hackatime ID: 42/);
 		expect(payload.fields['GitHub Username']).toBe('kid');
 		expect(payload.fields['Justification - Hackatime Project Name(s) + Date Range(s)']).toBe(
 			'paw-bot (2026-12-15 to 2026-12-22)'
@@ -306,7 +344,7 @@ describe('buildPayload', () => {
 					deflationReason: 'Cut from 3h to 2.5h: idle time.'
 				}
 			},
-			maker,
+			{ ...maker!, nameNote: 'Checked with them.' },
 			{ startDate: '2026-12-15', otherProjects: [] }
 		);
 		expect(payload.validation.valid).toBe(true);

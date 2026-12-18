@@ -44,6 +44,51 @@ export function lastNameProblem(lastName: string | null | undefined): string | n
 }
 
 /**
+ * A first name that can't be a real one: missing, a placeholder, digits, or only an initial.
+ * Preferred names are fine; Unified needs an actual name.
+ */
+export function firstNameProblem(firstName: string | null | undefined): string | null {
+	const first = firstName?.trim() ?? '';
+	if (!first) return 'There is no first name on the Hack Club account.';
+	if (!LETTER.test(first) || PLACEHOLDER_NAMES.has(first.toLowerCase().replace(/\.$/, '')))
+		return `The first name "${first}" on the Hack Club account is a placeholder, not a name.`;
+	if (/\d/.test(first))
+		return `The first name "${first}" on the Hack Club account has numbers in it.`;
+	if (
+		first
+			.split(/[\s.]+/)
+			.filter(Boolean)
+			.every((w) => [...w].length === 1)
+	)
+		return `The first name "${first}" on the Hack Club account is only an initial.`;
+	return null;
+}
+
+/**
+ * Every name problem that keeps a ship out of Unified. A missing last name, or one that is only
+ * initials or repeats the first name, can be real: an organizer who has checked writes a name
+ * note, which clears it and goes into the justification.
+ */
+export function nameProblems(
+	firstName: string | null | undefined,
+	lastName: string | null | undefined,
+	nameNote: string | null | undefined
+): string[] {
+	const problems: string[] = [];
+	const first = firstNameProblem(firstName);
+	if (first) problems.push(first);
+	const last = lastName?.trim() ?? '';
+	const hard = last ? lastNameProblem(last) : null;
+	if (hard) return [...problems, hard];
+	const unsure = last
+		? lastNameWarning(firstName, last)
+		: 'There is no last name on the Hack Club account.';
+	if (unsure && !nameNote?.trim())
+		problems.push(`${unsure} An organizer has to confirm it with a name note first.`);
+	return problems;
+}
+
+/**
  * A last name that is probably not the full legal one, but could be (some real surnames are
  * short or match a first name). Shown to reviewers, never blocking.
  */
@@ -145,14 +190,40 @@ export async function githubRepoCheck(
 /** Problems a maker can fix before shipping. Empty when the project is good to go. */
 export async function shipProblems(
 	project: { repoUrl: string; demoUrl: string; screenshotUrl: string },
-	maker: { lastName: string | null }
+	maker: {
+		firstName: string | null;
+		lastName: string | null;
+		nameNote?: string | null;
+		birthday?: string | null;
+		address?: {
+			line1?: string;
+			city?: string;
+			state?: string;
+			postalCode?: string;
+			country?: string;
+		} | null;
+	}
 ): Promise<string[]> {
 	const problems: string[] = [];
-	const name = lastNameProblem(maker.lastName);
-	if (name)
-		problems.push(
-			`${name} Put your legal last name in Hack Club Auth (auth.hackclub.com), then log in here again.`
-		);
+	const auth = 'in Hack Club Auth (auth.hackclub.com), then log in here again.';
+	const first = firstNameProblem(maker.firstName);
+	if (first) problems.push(`${first} Put your real first name (a preferred name is fine) ${auth}`);
+	const last = maker.lastName?.trim() ?? '';
+	const hard = last ? lastNameProblem(last) : null;
+	if (hard) problems.push(`${hard} Put your legal last name ${auth}`);
+	else if (!maker.nameNote?.trim()) {
+		const unsure = last
+			? lastNameWarning(maker.firstName, last)
+			: 'There is no last name on your Hack Club account.';
+		if (unsure)
+			problems.push(
+				`${unsure.replace(/ Check it's the maker's legal (last )?name\./, '')} Put your full legal last name ${auth} If that already is your full legal name, ask in #tailon-help and an organizer will confirm it.`
+			);
+	}
+	if (!maker.birthday) problems.push(`Add your birthday ${auth}`);
+	const a = maker.address;
+	if (!a?.line1 || !a.city || !a.state || !a.postalCode || !a.country)
+		problems.push(`Add your full shipping address ${auth}`);
 	if (isMovingImage(project.screenshotUrl))
 		problems.push('Use a still screenshot (PNG, JPG or WebP), not a GIF or a video.');
 	if (isVideoLink(project.demoUrl))

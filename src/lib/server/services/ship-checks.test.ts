@@ -11,6 +11,14 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const fullAddress = {
+	line1: '1 St',
+	city: 'Pune',
+	state: 'MH',
+	postalCode: '411001',
+	country: 'IN'
+};
+
 describe('ship checks', () => {
 	it('blocks placeholder last names and lets real ones through', () => {
 		for (const bad of ['', 'x', 'N/A', 'none', '123', 'Smith2', '-'])
@@ -64,8 +72,34 @@ describe('ship checks', () => {
 				demoUrl: 'https://youtu.be/x',
 				screenshotUrl: 'https://cdn.hackclub.com/a.gif'
 			},
-			{ lastName: 'x' }
+			{ firstName: 'Ana', lastName: 'x', birthday: '2010-01-01', address: fullAddress }
 		);
 		expect(problems).toHaveLength(4);
+	});
+
+	it('asks for a real name, birthday and address before shipping', async () => {
+		mockFetch(() => new Response('', { status: 503 }));
+		const links = { repoUrl: '', demoUrl: 'https://a.dev', screenshotUrl: 'https://a.dev/a.png' };
+		const ok = {
+			firstName: 'Ana',
+			lastName: 'Silva',
+			birthday: '2010-01-01',
+			address: fullAddress
+		};
+		expect(await shipProblems(links, ok)).toEqual([]);
+		expect(await shipProblems(links, { ...ok, firstName: 'A.' })).toEqual([
+			expect.stringMatching(/only an initial/)
+		]);
+		// An initial surname needs an organizer's note; with one it ships.
+		expect(await shipProblems(links, { ...ok, lastName: 'S' })).toEqual([
+			expect.stringMatching(/initials.*#tailon-help/)
+		]);
+		expect(await shipProblems(links, { ...ok, lastName: 'S', nameNote: 'Checked.' })).toEqual([]);
+		expect(await shipProblems(links, { ...ok, lastName: '' })).toEqual([
+			expect.stringMatching(/no last name/)
+		]);
+		expect(
+			await shipProblems(links, { ...ok, birthday: null, address: { ...fullAddress, city: '' } })
+		).toEqual([expect.stringMatching(/birthday/), expect.stringMatching(/address/)]);
 	});
 });

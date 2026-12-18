@@ -21,7 +21,7 @@ import {
 import { normalizeLink } from '../integrations/unified';
 import { getEventConfig } from './config';
 import { ageOn } from './eligibility';
-import { isMovingImage, isVideoLink, lastNameProblem, lastNameWarning } from './ship-checks';
+import { isMovingImage, isVideoLink, nameProblems } from './ship-checks';
 
 export type Validation = { valid: boolean; errors: string[]; warnings: string[] };
 export type Payload = { fields: Record<string, unknown>; validation: Validation };
@@ -117,11 +117,8 @@ export function buildPayload(
 
 	if (!maker) errors.push('The maker no longer has an account');
 	if (!maker?.email) errors.push('Missing email address');
-	if (!firstName) errors.push('Missing first name');
-	const nameProblem = lastNameProblem(lastName);
-	if (nameProblem) errors.push(nameProblem);
-	const nameWarning = lastNameWarning(firstName, lastName);
-	if (nameWarning) warnings.push(nameWarning);
+	const nameNote = maker?.nameNote?.trim() ?? '';
+	if (maker) errors.push(...nameProblems(firstName, lastName, nameNote));
 	if (!maker?.birthday) errors.push('Missing birthday');
 	if (!address?.line1) errors.push('Missing street address');
 	if (!address?.city) errors.push('Missing city');
@@ -209,6 +206,11 @@ export function buildPayload(
 		? `Approved in ${reviewedIn} for ${hours}h of new work (update ship ${facts.ship}).`
 		: `Approved in ${reviewedIn} for ${hours}h.`;
 
+	// This field replaces the combined justification in Unified, so it carries everything the
+	// separate Justification fields say.
+	const hackatimeId = maker?.hackatimeId || (viaAri ? review?.hackatimeUserId : '') || '';
+	const duplicateNote = project.duplicateJustification.trim();
+
 	set('Optional - Override Hours Spent', hours);
 	set(
 		'Optional - Override Hours Spent Justification',
@@ -216,20 +218,19 @@ export function buildPayload(
 			isUpdate
 				? `[UPDATE SHIP - NOT A DUPLICATE]\n${updateNote}${project.updateDescription ? `\nWhat's new: ${project.updateDescription}` : ''}`
 				: '',
-			`[HACKATIME]\nProjects: ${hackatimeRanges || 'none'}\nDates: ${dateRange}\nLogged: ${logged}h`,
+			`[HACKATIME]\nProjects: ${hackatimeRanges || 'none'}\nDates: ${dateRange}\nLogged: ${logged}h${hackatimeId ? `\nHackatime ID: ${hackatimeId}` : ''}`,
 			review?.lapseLinks ? `[LAPSE]\n${review.lapseLinks}` : '',
 			`[PROJECT]\n${features}`,
 			`[REVIEW]\n${approvedFor}`,
-			deflation ? `[DEFLATION]\n${deflation}` : ''
+			deflation ? `[DEFLATION]\n${deflation}` : '',
+			nameNote ? `[NAME]\n${nameNote}` : '',
+			duplicateNote ? `[DUPLICATE]\n${duplicateNote}` : ''
 		]
 			.filter(Boolean)
 			.join('\n\n')
 	);
 	set('Justification - Hackatime Project Name(s) + Date Range(s)', hackatimeRanges);
-	set(
-		'Justification - Submitter Hackatime ID',
-		maker?.hackatimeId || (viaAri ? review?.hackatimeUserId : '')
-	);
+	set('Justification - Submitter Hackatime ID', hackatimeId);
 	set('Justification - Lapse Links, comma-separated', review?.lapseLinks);
 	set('Justification - Specific Technical Features', features);
 	set('Justification - Deflation Justification', deflation);
@@ -250,6 +251,12 @@ async function payloadFor(exec: Executor, project: Project, facts?: ShipFacts) {
 		.where(inArray(projects.status, ['submitted', 'approved']));
 	const { startDate } = await getEventConfig(exec);
 	return buildPayload(project, maker ?? null, { startDate, otherProjects: others, facts });
+}
+
+/** What would keep this ship out of Airtable if it were approved now for `minutes`. */
+export async function approvalProblems(project: Project, minutes: number) {
+	const payload = await payloadFor(db, project, { ...currentShipFacts(project), minutes });
+	return payload.validation.errors;
 }
 
 /** Makes sure an approved ship has a submission row, queued for sending. */

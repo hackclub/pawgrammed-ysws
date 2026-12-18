@@ -31,7 +31,7 @@ export async function makeUser(overrides: Partial<typeof users.$inferInsert> = {
 		.values({
 			hcaId: `ident!test${counter}`,
 			email: `maker${counter}@example.test`,
-			firstName: 'Test',
+			firstName: 'Tess',
 			lastName: 'Maker',
 			name: `Test Maker${counter}`,
 			yswsEligible: true,

@@ -24,6 +24,7 @@ import { shipProblems } from './ship-checks';
 import { announceShip } from './slack-channels';
 import {
 	absoluteUrl,
+	approvalProblems,
 	DEFLATION_SLACK_MINUTES,
 	currentShipFacts,
 	pushSubmission,
@@ -727,7 +728,46 @@ export async function reviewProject(admin: User, projectId: string, input: Revie
  * Saves a decision, settles paws, notifies the maker, then sends or revokes the Airtable record.
  * Used by both admin reviews and Ari's webhooks.
  */
-export async function applyDecision(d: {
+// Problems only the reviewer can fix: an approval with these is refused, not sent back.
+const REVIEWER_PROBLEMS = [/^Approved hours must be/, /no duplicate justification$/];
+
+/**
+ * Nothing is approved that Unified would turn away. An approval whose ship is missing something
+ * the maker has to fix (legal name, address, links…) becomes a changes request listing it, so
+ * the maker hears what to fix instead of the record silently stalling before Airtable.
+ */
+async function guardApproval<T extends Parameters<typeof applyDecision>[0]>(d: T): Promise<T> {
+	if (d.decision !== 'approved') return d;
+	const project = d.duplicateJustification
+		? { ...d.project, duplicateJustification: d.duplicateJustification }
+		: d.project;
+	// A ship that already has a record keeps it; its numbers were checked when first approved.
+	if (await submissionFor(project.id, project.ship)) return d;
+	const problems = await approvalProblems(project, d.minutes);
+	if (!problems.length) return d;
+	const reviewerOnly = problems.filter((p) => REVIEWER_PROBLEMS.some((r) => r.test(p)));
+	if (reviewerOnly.length && d.via !== 'ari')
+		throw new ProjectError(`Can't approve yet: ${reviewerOnly.join(' ')}`);
+	return {
+		...d,
+		decision: 'changes_requested',
+		noteToMaker: [
+			"Your project was reviewed, but it can't be approved until these are fixed:",
+			...problems.map((p) => `• ${p}`),
+			'',
+			'Your name, birthday and address come from Hack Club Auth: change them at auth.hackclub.com, then log in here again and ship.'
+		].join('\n'),
+		internalNote: [
+			`Approval for ${Math.round((d.minutes / 60) * 100) / 100}h held back: the ship isn't ready for Unified (${problems.join('; ')}). Sent back to the maker as changes requested.`,
+			d.noteToMaker ? `Reviewer's note: ${d.noteToMaker}` : '',
+			d.internalNote ?? ''
+		]
+			.filter(Boolean)
+			.join('\n\n')
+	};
+}
+
+export async function applyDecision(input: {
 	project: Project;
 	maker: User;
 	decision: Decision;
@@ -740,6 +780,7 @@ export async function applyDecision(d: {
 	reviewerId: string | null;
 	via?: 'ari';
 }) {
+	const d = await guardApproval(input);
 	const { maker, decision, minutes, noteToMaker } = d;
 	const projectId = d.project.id;
 	const config = await getEventConfig();
@@ -998,4 +1039,27 @@ export async function listApprovedForExplore() {
 		.innerJoin(users, eq(users.id, projects.userId))
 		.where(eq(projects.status, 'approved'))
 		.orderBy(desc(projects.decidedAt));
+}
+
+/**
+ * An organizer confirms an unusual name (no last name, or initials) is the maker's real one.
+ * The note is kept on the maker and goes into the Unified justification.
+ */
+export async function setNameNote(projectId: string, actorId: string, note: string) {
+	const text = note.trim().slice(0, 500);
+	await db.transaction(async (tx) => {
+		const [project] = await tx
+			.select({ userId: projects.userId })
+			.from(projects)
+			.where(eq(projects.id, projectId));
+		if (!project) throw new ProjectError('Project not found.', 404);
+		await tx.update(users).set({ nameNote: text }).where(eq(users.id, project.userId));
+		await logEvent(tx, {
+			projectId,
+			actorId,
+			type: 'note',
+			internal: true,
+			message: text ? `Name confirmed: ${text}` : 'Name note removed.'
+		});
+	});
 }
