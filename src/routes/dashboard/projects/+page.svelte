@@ -82,6 +82,10 @@
 	);
 
 	const RESHIP_SECONDS = 3600;
+	const shippedCount = $derived(data.projects.filter((p) => p.status !== 'draft').length);
+	const trackedLine = (p: ProjectView) =>
+		`${p.hackatimeProjects.join(', ') || 'None attached'}, ${fmtHours(p.hoursLogged)} tracked on this project`;
+	const canDelete = (p: ProjectView) => p.status !== 'approved' && p.status !== 'submitted';
 
 	function openProject(project: ProjectView | null, update = false) {
 		editing = project;
@@ -171,6 +175,10 @@
 <div style="display: flex; flex-direction: column; gap: 14px; width: 100%;">
 	{#if data.projects.length}
 		<div class="pane-actions">
+			<p class="grow">
+				{data.projects.length}
+				{data.projects.length === 1 ? 'project' : 'projects'}, {shippedCount} shipped
+			</p>
 			<button type="button" class="btn btn-primary" onclick={() => openProject(null)}>
 				New project
 			</button>
@@ -214,7 +222,7 @@
 					</p>
 					<div class="card-meta">
 						<span>
-							{p.hoursLogged > 0 ? `${fmtHours(p.hoursLogged)} logged` : 'No time logged yet'}
+							{p.hoursLogged > 0 ? `${fmtHours(p.hoursLogged)} tracked` : 'No time tracked yet'}
 						</span>
 						{#if p.status === 'approved' && p.paws > 0}<span>{p.paws} paws earned</span>{/if}
 						{#if p.status === 'approved' && p.newSeconds >= 60}
@@ -246,22 +254,21 @@
 							</a>{/if}
 					</div>
 					<div style="display: flex; gap: 6px;">
-						{#if p.status !== 'approved' && p.status !== 'submitted'}
-							<form
-								method="POST"
-								action="?/delete"
-								use:enhance={() => handled(() => 'Project deleted.')}
-								onsubmit={confirmDelete}
+						<button
+							type="button"
+							class="btn btn-secondary btn-small"
+							onclick={() => openProject(p)}
+						>
+							{editable ? 'Edit' : 'View'}
+						</button>
+						{#if p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS && data.event.features.updateShips}
+							<button
+								type="button"
+								class="btn btn-primary btn-small"
+								onclick={() => openProject(p, true)}
 							>
-								<input type="hidden" name="id" value={p.id} />
-								<button
-									type="submit"
-									class="btn btn-secondary btn-small danger"
-									aria-label="Delete {p.title}"
-								>
-									Delete
-								</button>
-							</form>
+								Ship an update
+							</button>
 						{/if}
 						{#if p.status === 'submitted'}
 							<form
@@ -278,22 +285,6 @@
 								<input type="hidden" name="id" value={p.id} />
 								<button type="submit" class="btn btn-secondary btn-small">Withdraw</button>
 							</form>
-						{/if}
-						<button
-							type="button"
-							class="btn btn-secondary btn-small"
-							onclick={() => openProject(p)}
-						>
-							{editable ? 'Edit' : 'View'}
-						</button>
-						{#if p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS && data.event.features.updateShips}
-							<button
-								type="button"
-								class="btn btn-primary btn-small"
-								onclick={() => openProject(p, true)}
-							>
-								Ship an update
-							</button>
 						{/if}
 					</div>
 				</div>
@@ -323,292 +314,339 @@
 		: 'New project'}
 	maxWidth="540px"
 >
-	<form
-		id="project-form"
-		method="POST"
-		action={updating ? '?/shipUpdate' : '?/save'}
-		use:enhance={() =>
-			handled((result) => {
-				// Creating, saving or shipping an update closes the popup.
-				open = false;
-				return updating
-					? 'Update shipped! Reviewers will look at the new work.'
-					: afterSave(result);
-			})}
-	>
-		<input type="hidden" name="id" value={editing?.id ?? ''} />
-		<input type="hidden" name="screenshotUrl" value={screenshotUrl} />
-		{#each selectedTags as tag (tag)}<input
-				type="hidden"
-				name="hackatimeProjects"
-				value={tag}
-			/>{/each}
-		<fieldset
-			disabled={readOnly || busy}
-			style="border: none; padding: 0; margin: 0; display: contents;"
-		>
-			{#if updating && editing}
-				<p class="readonly-note">
-					You've logged {fmtHours(Math.floor(editing.newSeconds / 360) / 10)} since this was approved.
-					Reviewers look at the new work only, and the hours approved before still count.
-				</p>
-			{/if}
-			{#if readOnly && editing}
-				<p class="readonly-note">
-					{editing.status === 'submitted'
-						? "This project is in review, so it can't be changed right now. To change something, withdraw it from review first."
-						: editing.status === 'approved'
-							? `This project was approved, so it stays as it was shipped. Log an hour of new work on it to ship an update.`
-							: "This project was rejected, so it can't be changed."}
-				</p>
-			{/if}
-			<div class="form-group">
-				<span class="label">Screenshot</span>
-				{#if readOnly}
-					{#if screenshotUrl}
-						<img class="readonly-shot" src={screenshotUrl} alt="Screenshot of {editing?.title}" />
-					{:else}
-						<p class="hint">No screenshot.</p>
-					{/if}
-				{:else}
-					<div
-						class="screenshot-dropzone"
-						class:field-bad={badField === 'shot'}
-						class:dragover={dragging}
-						class:drop-empty={!screenshotUrl}
-						role="button"
-						tabindex="0"
-						aria-label="Upload a screenshot"
-						onclick={() => fileInput?.click()}
-						onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput?.click()}
-						ondragenter={(e) => {
-							e.preventDefault();
-							dragging = true;
-						}}
-						ondragover={(e) => {
-							e.preventDefault();
-							dragging = true;
-						}}
-						ondragleave={() => (dragging = false)}
-						ondrop={(e) => {
-							e.preventDefault();
-							dragging = false;
-							void upload(e.dataTransfer?.files[0]);
-						}}
-					>
-						<input
-							bind:this={fileInput}
-							type="file"
-							accept="image/png,image/jpeg,image/webp"
-							hidden
-							onchange={(e) => void upload(e.currentTarget.files?.[0])}
-						/>
-						{#if screenshotUrl}
-							<div style="position: relative; width: 100%; text-align: center;">
-								<img class="preview" src={screenshotUrl} alt="Screenshot preview" />
-								{#if !readOnly}
-									<button
-										type="button"
-										class="btn btn-secondary remove"
-										onclick={(e) => {
-											e.stopPropagation();
-											screenshotUrl = '';
-										}}
-									>
-										Remove
-									</button>
-								{/if}
-							</div>
-						{:else}
-							<div
-								style="display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;"
-							>
-								<img class="drop-icon" src="/images/gallery-plus.png" alt="" />
-								<div
-									style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: #211d1b;"
-								>
-									{uploading ? 'Uploading…' : 'Add a screenshot'}
-								</div>
-								<div style="font-size: 11.5px; color: #5c4632;">
-									Click, drop a file here, or paste one. A still PNG, JPG or WebP, up to 5 MB.
-								</div>
-							</div>
-						{/if}
-					</div>
-				{/if}
-			</div>
-
-			<div class="form-group">
-				<label for="p-title">Title <span class="req">*</span></label>
-				<input
-					id="p-title"
-					aria-invalid={badField === 'title' || undefined}
-					name="title"
-					class="form-control"
-					placeholder="e.g. Protogen Visor Firmware"
-					required
-					maxlength="200"
-					value={editing?.title ?? ''}
+	{#if readOnly && editing}
+		<div class="project-view">
+			<p class="readonly-note">
+				{editing.status === 'submitted'
+					? "This project is in review, so it can't be changed right now. To change something, withdraw it from review first."
+					: editing.status === 'approved'
+						? 'This project was approved, so it stays as it was shipped. Log an hour of new work on it to ship an update.'
+						: "This project was rejected, so it can't be changed."}
+			</p>
+			{#if editing.screenshotUrl}
+				<img
+					class="readonly-shot"
+					src={editing.screenshotUrl}
+					alt="Screenshot of {editing.title}"
 				/>
-			</div>
-			<div class="form-group">
-				<label for="p-desc">Description</label>
-				<textarea
-					id="p-desc"
-					aria-invalid={badField === 'desc' || undefined}
-					name="description"
-					class="form-control"
-					rows="3"
-					maxlength="5000"
-					placeholder="What does your project do? How does it connect to the animal theme?"
-					>{editing?.description ?? ''}</textarea
-				>
-			</div>
-			<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px;">
-				<div class="form-group">
-					<label for="p-repo">Code link</label>
-					<input
-						id="p-repo"
-						aria-invalid={badField === 'repo' || undefined}
-						name="repoUrl"
-						type="url"
-						class="form-control"
-						placeholder="https://github.com/..."
-						value={editing?.repoUrl ?? ''}
-					/>
+			{/if}
+			{#if editing.description}<p class="view-text">{editing.description}</p>{/if}
+			{#if editing.repoUrl || editing.demoUrl}
+				<div class="view-links">
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- external links -->
+					{#if editing.repoUrl}<a href={editing.repoUrl} target="_blank" rel="noopener noreferrer">
+							Code ↗
+						</a>{/if}
+					{#if editing.demoUrl}<a href={editing.demoUrl} target="_blank" rel="noopener noreferrer">
+							Try it ↗
+						</a>{/if}
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</div>
-				<div class="form-group">
-					<label for="p-demo">Playable link</label>
-					<input
-						id="p-demo"
-						aria-invalid={badField === 'demo' || undefined}
-						name="demoUrl"
-						type="url"
-						class="form-control"
-						placeholder="A site or download people can try"
-						value={editing?.demoUrl ?? ''}
-					/>
-				</div>
-			</div>
-
-			<div class="form-group">
-				<div class="tags-head">
-					<span class="label">Hackatime projects</span>
-					{#if viewer.hackatime.connected || selectedTags.length}
-						<span class="hours-total">{fmtHours(selectedHours)} tracked</span>
-					{/if}
-				</div>
-				{#if !viewer.hackatime.connected && !tagOptions.length}
-					<div class="connect-box">
-						<span>Connect Hackatime to pick which tracked projects count toward this one.</span>
-						{#if !readOnly}
-							<a href={resolve('/auth/hackatime')} class="btn btn-primary btn-small">
-								Connect Hackatime
-							</a>
-						{/if}
-					</div>
-				{:else}
-					<div class="tag-list" class:field-bad={badField === 'tags'}>
-						{#each tagOptions as option (option.name)}
-							<label class="tag-row">
-								<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
-									<input
-										type="checkbox"
-										disabled={isUpdate}
-										checked={selectedTags.some(
-											(t) => t.toLowerCase() === option.name.toLowerCase()
-										)}
-										onchange={(e) => toggleTag(option.name, e.currentTarget.checked)}
-									/>
-									<span class="tag-name">{option.name}</span>
-								</span>
-								<span class="tag-hours">{fmtHours(option.hours)}</span>
-							</label>
-						{:else}
-							<div class="hint" style="padding: 6px; text-align: center;">
-								No tracked time since {data.event.startDate} yet.
-							</div>
-						{/each}
-					</div>
-					<p class="hint">
-						{isUpdate
-							? 'An update is counted on the same Hackatime projects as before.'
-							: `Only time tracked since ${data.event.startDate} counts.`}
+			{/if}
+			<dl class="view-facts">
+				<dt>Hackatime</dt>
+				<dd>{trackedLine(editing)}</dd>
+				{#if editing.status === 'approved' && editing.hoursApproved}
+					<dt>Approved</dt>
+					<dd>{fmtHours(editing.hoursApproved)}, {editing.paws} paws</dd>
+				{/if}
+				{#if editing.aiDeclaration}
+					<dt>AI use</dt>
+					<dd class="long">{editing.aiDeclaration}</dd>
+				{/if}
+				{#if editing.updateDescription && (editing.isPriorProject || editing.ship > 1)}
+					<dt>{editing.ship > 1 ? "What's new" : 'What was added'}</dt>
+					<dd class="long">{editing.updateDescription}</dd>
+				{/if}
+				{#if editing.reviewerNote}
+					<dt>Notes for reviewers</dt>
+					<dd class="long">{editing.reviewerNote}</dd>
+				{/if}
+			</dl>
+		</div>
+	{:else}
+		<form
+			id="project-form"
+			method="POST"
+			action={updating ? '?/shipUpdate' : '?/save'}
+			use:enhance={() =>
+				handled((result) => {
+					// Creating, saving or shipping an update closes the popup.
+					open = false;
+					return updating
+						? 'Update shipped! Reviewers will look at the new work.'
+						: afterSave(result);
+				})}
+		>
+			<input type="hidden" name="id" value={editing?.id ?? ''} />
+			<input type="hidden" name="screenshotUrl" value={screenshotUrl} />
+			{#each selectedTags as tag (tag)}<input
+					type="hidden"
+					name="hackatimeProjects"
+					value={tag}
+				/>{/each}
+			<fieldset
+				disabled={readOnly || busy}
+				style="border: none; padding: 0; margin: 0; display: contents;"
+			>
+				{#if updating && editing}
+					<p class="readonly-note">
+						You've logged {fmtHours(Math.floor(editing.newSeconds / 360) / 10)} since this was approved.
+						Reviewers look at the new work only, and the hours approved before still count.
 					</p>
 				{/if}
-			</div>
 
-			<div class="form-group">
-				<label for="p-ai">How did you use AI?</label>
-				<textarea
-					id="p-ai"
-					name="aiDeclaration"
-					class="form-control"
-					rows="2"
-					maxlength="5000"
-					placeholder="Write &quot;none&quot; if you didn't."
-					>{editing?.aiDeclaration ?? ''}</textarea
-				>
-				{#if !isUpdate}
-					<label class="check-row">
-						<input type="checkbox" name="isPriorProject" bind:checked={isPrior} />
-						<span>
-							This project was started before the event, or was <strong>previously shipped</strong> to
-							a Hack Club event.
-						</span>
-					</label>
-					{#if isPrior}
-						<div class="form-group" style="margin-top: 8px;">
-							<label for="p-update">What did you add? <span class="req">*</span></label>
-							<textarea
-								id="p-update"
-								aria-invalid={badField === 'update' || undefined}
-								name="updateDescription"
-								class="form-control"
-								rows="2"
-								maxlength="5000"
-								required
-								placeholder="What did you update and why?"
-								>{editing?.updateDescription ?? ''}</textarea
-							>
+				<div class="form-group">
+					<span class="label">Screenshot</span>
+					{#if readOnly}
+						{#if screenshotUrl}
+							<img class="readonly-shot" src={screenshotUrl} alt="Screenshot of {editing?.title}" />
+						{:else}
+							<p class="hint">No screenshot.</p>
+						{/if}
+					{:else}
+						<div
+							class="screenshot-dropzone"
+							class:field-bad={badField === 'shot'}
+							class:dragover={dragging}
+							class:drop-empty={!screenshotUrl}
+							role="button"
+							tabindex="0"
+							aria-label="Upload a screenshot"
+							onclick={() => fileInput?.click()}
+							onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && fileInput?.click()}
+							ondragenter={(e) => {
+								e.preventDefault();
+								dragging = true;
+							}}
+							ondragover={(e) => {
+								e.preventDefault();
+								dragging = true;
+							}}
+							ondragleave={() => (dragging = false)}
+							ondrop={(e) => {
+								e.preventDefault();
+								dragging = false;
+								void upload(e.dataTransfer?.files[0]);
+							}}
+						>
+							<input
+								bind:this={fileInput}
+								type="file"
+								accept="image/png,image/jpeg,image/webp"
+								hidden
+								onchange={(e) => void upload(e.currentTarget.files?.[0])}
+							/>
+							{#if screenshotUrl}
+								<div style="position: relative; width: 100%; text-align: center;">
+									<img class="preview" src={screenshotUrl} alt="Screenshot preview" />
+									{#if !readOnly}
+										<button
+											type="button"
+											class="btn btn-secondary remove"
+											onclick={(e) => {
+												e.stopPropagation();
+												screenshotUrl = '';
+											}}
+										>
+											Remove
+										</button>
+									{/if}
+								</div>
+							{:else}
+								<div
+									style="display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none;"
+								>
+									<img class="drop-icon" src="/images/gallery-plus.png" alt="" />
+									<div
+										style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: #211d1b;"
+									>
+										{uploading ? 'Uploading…' : 'Add a screenshot'}
+									</div>
+									<div style="font-size: 11.5px; color: #5c4632;">
+										Click, drop a file here, or paste one. A still PNG, JPG or WebP, up to 5 MB.
+									</div>
+								</div>
+							{/if}
 						</div>
 					{/if}
-				{/if}
-			</div>
-			{#if isUpdate}
-				<input type="hidden" name="isPriorProject" value={isPrior ? 'on' : ''} />
+				</div>
+
 				<div class="form-group">
-					<label for="p-update">What's new since the last ship? <span class="req">*</span></label>
+					<label for="p-title">Title <span class="req">*</span></label>
+					<input
+						id="p-title"
+						aria-invalid={badField === 'title' || undefined}
+						name="title"
+						class="form-control"
+						placeholder="e.g. Protogen Visor Firmware"
+						required
+						maxlength="200"
+						value={editing?.title ?? ''}
+					/>
+				</div>
+				<div class="form-group">
+					<label for="p-desc">Description</label>
 					<textarea
-						id="p-update"
-						aria-invalid={badField === 'update' || undefined}
-						name="updateDescription"
+						id="p-desc"
+						aria-invalid={badField === 'desc' || undefined}
+						name="description"
 						class="form-control"
 						rows="3"
 						maxlength="5000"
-						required
-						placeholder="What did you add or change?"
-						>{updating ? '' : (editing?.updateDescription ?? '')}</textarea
+						placeholder="What does your project do? How does it connect to the animal theme?"
+						>{editing?.description ?? ''}</textarea
 					>
 				</div>
-			{/if}
-
-			<div class="form-group">
-				<label for="p-note">
-					Notes for reviewers <span style="font-weight: 400; color: #887a70;">(optional)</span>
-				</label>
-				<textarea
-					id="p-note"
-					name="reviewerNote"
-					class="form-control"
-					rows="2"
-					maxlength="2000"
-					placeholder="Test logins, how to run it, what to try first"
-					>{editing?.reviewerNote ?? ''}</textarea
+				<div
+					style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px;"
 				>
-			</div>
-		</fieldset>
-	</form>
+					<div class="form-group">
+						<label for="p-repo">Code link</label>
+						<input
+							id="p-repo"
+							aria-invalid={badField === 'repo' || undefined}
+							name="repoUrl"
+							type="url"
+							class="form-control"
+							placeholder="https://github.com/..."
+							value={editing?.repoUrl ?? ''}
+						/>
+					</div>
+					<div class="form-group">
+						<label for="p-demo">Playable link</label>
+						<input
+							id="p-demo"
+							aria-invalid={badField === 'demo' || undefined}
+							name="demoUrl"
+							type="url"
+							class="form-control"
+							placeholder="A site or download people can try"
+							value={editing?.demoUrl ?? ''}
+						/>
+					</div>
+				</div>
+
+				<div class="form-group">
+					<div class="tags-head">
+						<span class="label">Hackatime projects</span>
+						{#if viewer.hackatime.connected || selectedTags.length}
+							<span class="hours-total">{fmtHours(selectedHours)} tracked in total</span>
+						{/if}
+					</div>
+					{#if !viewer.hackatime.connected && !tagOptions.length}
+						<div class="connect-box">
+							<span>Connect Hackatime to pick which tracked projects count toward this one.</span>
+							{#if !readOnly}
+								<a href={resolve('/auth/hackatime')} class="btn btn-primary btn-small">
+									Connect Hackatime
+								</a>
+							{/if}
+						</div>
+					{:else}
+						<div class="tag-list" class:field-bad={badField === 'tags'}>
+							{#each tagOptions as option (option.name)}
+								<label class="tag-row">
+									<span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+										<input
+											type="checkbox"
+											disabled={isUpdate}
+											checked={selectedTags.some(
+												(t) => t.toLowerCase() === option.name.toLowerCase()
+											)}
+											onchange={(e) => toggleTag(option.name, e.currentTarget.checked)}
+										/>
+										<span class="tag-name">{option.name}</span>
+									</span>
+									<span class="tag-hours">{fmtHours(option.hours)}</span>
+								</label>
+							{:else}
+								<div class="hint" style="padding: 6px; text-align: center;">
+									No tracked time since {data.event.startDate} yet.
+								</div>
+							{/each}
+						</div>
+						<p class="hint">
+							{isUpdate
+								? 'An update is counted on the same Hackatime projects as before.'
+								: `Only time tracked since ${data.event.startDate} counts.`}
+						</p>
+					{/if}
+				</div>
+
+				<div class="form-group">
+					<label for="p-ai">How did you use AI?</label>
+					<textarea
+						id="p-ai"
+						name="aiDeclaration"
+						class="form-control"
+						rows="2"
+						maxlength="5000"
+						placeholder="Write &quot;none&quot; if you didn't."
+						>{editing?.aiDeclaration ?? ''}</textarea
+					>
+					{#if !isUpdate}
+						<label class="check-row">
+							<input type="checkbox" name="isPriorProject" bind:checked={isPrior} />
+							<span>
+								This project was started before the event, or was <strong>
+									previously shipped
+								</strong> to a Hack Club event.
+							</span>
+						</label>
+						{#if isPrior}
+							<div class="form-group" style="margin-top: 8px;">
+								<label for="p-update">What did you add? <span class="req">*</span></label>
+								<textarea
+									id="p-update"
+									aria-invalid={badField === 'update' || undefined}
+									name="updateDescription"
+									class="form-control"
+									rows="2"
+									maxlength="5000"
+									required
+									placeholder="What did you update and why?"
+									>{editing?.updateDescription ?? ''}</textarea
+								>
+							</div>
+						{/if}
+					{/if}
+				</div>
+				{#if isUpdate}
+					<input type="hidden" name="isPriorProject" value={isPrior ? 'on' : ''} />
+					<div class="form-group">
+						<label for="p-update">What's new since the last ship? <span class="req">*</span></label>
+						<textarea
+							id="p-update"
+							aria-invalid={badField === 'update' || undefined}
+							name="updateDescription"
+							class="form-control"
+							rows="3"
+							maxlength="5000"
+							required
+							placeholder="What did you add or change?"
+							>{updating ? '' : (editing?.updateDescription ?? '')}</textarea
+						>
+					</div>
+				{/if}
+
+				<div class="form-group">
+					<label for="p-note">
+						Notes for reviewers <span style="font-weight: 400; color: #887a70;">(optional)</span>
+					</label>
+					<textarea
+						id="p-note"
+						name="reviewerNote"
+						class="form-control"
+						rows="2"
+						maxlength="2000"
+						placeholder="Test logins, how to run it, what to try first"
+						>{editing?.reviewerNote ?? ''}</textarea
+					>
+				</div>
+			</fieldset>
+		</form>
+	{/if}
 
 	{#if message}
 		<div
@@ -624,6 +662,23 @@
 					/>
 				</svg>{/if}{message.text}
 		</div>
+	{/if}
+
+	{#if editing && !updating && canDelete(editing)}
+		<form
+			method="POST"
+			action="?/delete"
+			class="delete-row"
+			use:enhance={() =>
+				handled(() => {
+					open = false;
+					return 'Project deleted.';
+				})}
+			onsubmit={confirmDelete}
+		>
+			<input type="hidden" name="id" value={editing.id} />
+			<button type="submit" class="btn btn-secondary btn-small danger">Delete project</button>
+		</form>
 	{/if}
 
 	{#snippet footer()}
@@ -678,6 +733,50 @@
 </Modal>
 
 <style>
+	.project-view {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.view-text {
+		margin: 0;
+		white-space: pre-wrap;
+		font-size: 14px;
+		line-height: 1.5;
+		color: #3b342f;
+	}
+	.view-links {
+		display: flex;
+		gap: 14px;
+		font-weight: 700;
+		font-size: 14px;
+	}
+	.view-links a {
+		color: #211d1b;
+	}
+	.view-facts {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 6px 14px;
+		margin: 0;
+		font-size: 13.5px;
+	}
+	.view-facts dt {
+		font-weight: 700;
+		color: #211d1b;
+	}
+	.view-facts dd {
+		margin: 0;
+		color: #4f4742;
+	}
+	.view-facts dd.long {
+		white-space: pre-wrap;
+	}
+	.delete-row {
+		display: flex;
+		justify-content: flex-end;
+		margin-top: 4px;
+	}
 	#project-form {
 		display: flex;
 		flex-direction: column;
@@ -701,12 +800,23 @@
 		height: 100%;
 		object-fit: cover;
 	}
+	/* No screenshot: the site's leopard print with the project's initial on a tag, so it reads
+	   as a cover rather than a missing image. */
 	.shot-empty {
-		background: #d9b895;
+		background: #fff8f0 url('/bg.jpg') center / 320px auto;
 	}
 	.shot-letter {
+		width: 58px;
+		height: 58px;
+		border-radius: 50%;
+		border: 2px solid #211d1b;
+		background: #fff8f0;
+		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.15);
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		font-family: 'main', cursive, sans-serif;
-		font-size: 64px;
+		font-size: 28px;
 		line-height: 1;
 		color: #211d1b;
 		text-transform: uppercase;

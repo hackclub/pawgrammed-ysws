@@ -89,7 +89,7 @@
 	<ol class="step-trail" aria-label="Your progress">
 		{#each steps as step, i (step.id)}
 			{#if i > 0}
-				<li class="step-paws" class:walked={step.done} aria-hidden="true">
+				<li class="step-paws" class:walked={steps[i - 1]?.done} aria-hidden="true">
 					<span></span><span></span><span></span><span></span>
 				</li>
 			{/if}
@@ -99,7 +99,13 @@
 				class:current={step.id === current?.id}
 				aria-current={step.id === current?.id ? 'step' : undefined}
 			>
-				<span class="step-num" aria-hidden="true">{pad(step.id)}</span>
+				<span class="step-num" aria-hidden="true">
+					{#if step.done}
+						<svg viewBox="0 0 20 20"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg>
+					{:else}
+						{pad(step.id)}
+					{/if}
+				</span>
 				<span class="step-name">
 					{step.name}<span class="visually-hidden">{step.done ? ', done' : ''}</span>
 				</span>
@@ -201,16 +207,22 @@
 					<div>{n.message}</div>
 				</div>
 			{:else}
-				<p class="quiet">nothing yet. reviews, paws and order updates land here.</p>
+				<p class="quiet">Nothing yet. Reviews, paws and order updates land here.</p>
 			{/each}
 		</div>
+		{#if data.notifications.length}
+			<div class="notif-end">
+				<img src="/images/rex-tired.png" alt="" />
+				<span>That's everything.</span>
+			</div>
+		{/if}
 	</section>
 
 	<div class="right-stack">
 		<section class="info-card" aria-labelledby="help-title">
 			<div class="info-card-header"><h2 class="card-title" id="help-title">Need any help?</h2></div>
 			<p class="info-card-body">
-				Ask in <a href={HELP} target="_blank" rel="noopener">#tailon-help</a> on Slack. no question is
+				Ask in <a href={HELP} target="_blank" rel="noopener">#tailon-help</a> on Slack. No question is
 				too small, promise.
 			</p>
 			<div>
@@ -273,6 +285,26 @@
 		font-size: 13px;
 		font-weight: 600;
 		color: #c25e10;
+	}
+	/* Fills the space the taller cards beside it leave, and says the list is done. */
+	.notif-end {
+		margin-top: auto;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding-top: 10px;
+		font-size: 12.5px;
+		color: #6b5e55;
+	}
+	.notif-end img {
+		width: 44px;
+		height: auto;
+	}
+	@media (max-width: 820px) {
+		.notif-end {
+			display: none;
+		}
 	}
 	.quiet {
 		margin: 0;

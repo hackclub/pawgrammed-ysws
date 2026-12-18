@@ -511,9 +511,20 @@ svg.nav-icon {
 	justify-content: center;
 }
 
+/* A finished step trades its number for a tick, so it can't be mistaken for the current one. */
 .step-stop.done .step-num {
 	background: #211d1b;
 	color: #fff8f0;
+}
+
+.step-num svg {
+	width: 58%;
+	height: 58%;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 .step-stop.current .step-num {
@@ -544,14 +555,17 @@ svg.nav-icon {
 	align-items: center;
 	justify-content: space-evenly;
 	overflow: hidden;
-	opacity: 0.22;
+	opacity: 0.45;
 }
 
+/* Drawn in ink through the paw shape, so they read as prints rather than grey smudges. */
 .step-paws span {
 	flex: none;
-	width: 16px;
-	height: 16px;
-	background: url('/images/paw-print-icon.png') center / contain no-repeat;
+	width: 19px;
+	height: 19px;
+	background: #211d1b;
+	mask: url('/images/paw-print-icon.png') center / contain no-repeat;
+	-webkit-mask: url('/images/paw-print-icon.png') center / contain no-repeat;
 	transform: translateY(-6px) rotate(90deg);
 }
 
@@ -560,7 +574,7 @@ svg.nav-icon {
 }
 
 .step-paws.walked {
-	opacity: 0.85;
+	opacity: 1;
 }
 
 .step-now {
@@ -717,14 +731,16 @@ svg.nav-icon {
 	white-space: nowrap;
 }
 
-/* Rex peeks over the bottom edge of the board on Home. */
+/* Rex peeks over the top edge of the board on Home, his paws hidden behind the frame. */
 .home-fox {
 	position: absolute;
-	right: 11.5%;
-	bottom: 6.5%;
-	width: clamp(90px, 9.5cqw, 170px);
+	right: 17%;
+	/* The frame's top edge is at about 7% of the stage; z-index 0 tucks him behind it. */
+	top: 7.2%;
+	transform: translateY(-74%);
+	width: clamp(64px, 5.6cqw, 110px);
 	height: auto;
-	z-index: 6;
+	z-index: 0;
 	pointer-events: none;
 	user-select: none;
 	filter: drop-shadow(0 4px 6px rgba(33, 29, 27, 0.2));
@@ -1507,10 +1523,10 @@ svg.nav-icon {
 	white-space: nowrap;
 }
 
-.status-pill.draft,
+/* Waiting on someone else: a warm tint, so it differs from a draft's plain outline. */
 .status-pill.submitted,
 .status-pill.queued {
-	border-style: dashed;
+	background: #ffe6cf;
 }
 
 .status-pill.approved,
@@ -1931,12 +1947,46 @@ body:has(.dashboard-viewport.admin-mode) {
 		height: 18px;
 	}
 
+	/* Admin links get one row of their own that scrolls sideways, so they don't push the
+	   page down. The fade on the right says there's more. */
 	.admin-nav-group {
-		display: contents !important;
+		display: flex !important;
+		flex: 0 0 100%;
+		flex-direction: row;
+		align-items: center;
+		gap: 4px;
+		overflow-x: auto;
+		scrollbar-width: none;
+		margin-top: 2px;
+		padding-top: 6px;
+		border-top: 1.5px solid rgba(33, 29, 27, 0.12);
+		mask-image: linear-gradient(to right, #000 85%, transparent);
+		-webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+	}
+
+	.admin-nav-group::-webkit-scrollbar {
+		display: none;
+	}
+
+	.admin-nav-group .nav-item {
+		flex: 0 0 auto;
 	}
 
 	.sidebar-section-label {
 		display: none;
+	}
+
+	.admin-nav-group .sidebar-section-label {
+		display: block;
+		flex: none;
+		margin: 0 4px 0 2px;
+		padding: 0;
+		border: none;
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 0;
+		text-transform: none;
+		color: #6b5e55;
 	}
 
 	.dashboard-card {
@@ -1995,6 +2045,7 @@ body:has(.dashboard-viewport.admin-mode) {
 		right: 14px;
 		bottom: auto;
 		top: -74px;
+		transform: none;
 		width: 92px;
 		z-index: 1;
 	}
@@ -2010,14 +2061,14 @@ body:has(.dashboard-viewport.admin-mode) {
 	}
 
 	.step-paws {
-		flex: 0 0 14px;
-		min-width: 14px;
+		flex: 0 0 16px;
+		min-width: 16px;
 		margin: 0;
 	}
 
 	.step-paws span {
-		width: 11px;
-		height: 11px;
+		width: 15px;
+		height: 15px;
 	}
 
 	.step-paws span:nth-child(n + 3) {

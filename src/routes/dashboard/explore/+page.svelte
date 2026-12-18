@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { fmtHours } from '#lib/forms.ts';
 	import type { PageProps } from './$types';
@@ -7,7 +6,6 @@
 	let { data }: PageProps = $props();
 
 	let query = $state('');
-	let refreshing = $state(false);
 	const brokenShots = new SvelteSet<string>();
 
 	const filtered = $derived.by(() => {
@@ -25,12 +23,6 @@
 
 	/** Links come from makers, so only allow real web links. */
 	const safeUrl = (url: string) => (/^https?:\/\//i.test(url) ? url : '');
-
-	async function refresh() {
-		refreshing = true;
-		await invalidateAll();
-		refreshing = false;
-	}
 </script>
 
 <div style="display: flex; flex-direction: column; gap: 14px; width: 100%;">
@@ -52,9 +44,6 @@
 			class="form-control"
 			style="width: 220px;"
 		/>
-		<button type="button" class="btn btn-secondary" onclick={refresh} disabled={refreshing}>
-			{refreshing ? 'Refreshing…' : 'Refresh'}
-		</button>
 	</div>
 
 	<div class="project-grid">
@@ -148,12 +137,23 @@
 		height: 100%;
 		object-fit: cover;
 	}
+	/* No screenshot: the site's leopard print with the project's initial on a tag, so it reads
+	   as a cover rather than a missing image. */
 	.shot-empty {
-		background: #d9b895;
+		background: #fff8f0 url('/bg.jpg') center / 320px auto;
 	}
 	.shot-letter {
+		width: 58px;
+		height: 58px;
+		border-radius: 50%;
+		border: 2px solid #211d1b;
+		background: #fff8f0;
+		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.15);
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		font-family: 'main', cursive, sans-serif;
-		font-size: 64px;
+		font-size: 28px;
 		line-height: 1;
 		color: #211d1b;
 		text-transform: uppercase;
