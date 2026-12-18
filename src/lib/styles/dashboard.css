@@ -99,67 +99,23 @@ body {
 
 .dashboard-frame {
 	position: absolute;
-	inset: 0;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
 	pointer-events: none;
 	user-select: none;
 	z-index: 1;
 }
 
-/* final-final-dash.png in three parts, so the board can grow taller than the picture when a page
-   needs more room: rows 0–450 (the board's top), rows 450–1440 (ears, arms and bottom edge), and
-   between them a middle that stretches to fill any extra height. With no extra height the middle
-   is 0px tall and it looks exactly like the one picture.
-   The middle is a gradient of the picture's row 450 (outline, tan rim, shading, outline, cream),
-   with stops at the picture's own pixel columns out of 2560. A stretched image strip didn't work:
-   the browser resamples it differently from the big picture, so at some widths (1280px) its
-   outline sat a pixel or two off, with a light line at each join. It also runs 1px under each
-   neighbour, so rounding can't open a gap. */
-.frame-top,
-.frame-bottom {
-	position: absolute;
-	left: 0;
-	width: 100%;
-	background: url('/images/final-final-dash.png') no-repeat;
-	background-size: 100% auto;
-}
-
-.frame-top {
-	top: 0;
-	height: calc(450 / 2560 * 100cqw);
-	background-position: top;
-}
-
-.frame-bottom {
-	bottom: 0;
-	height: calc(990 / 2560 * 100cqw);
-	background-position: bottom;
-}
-
-.frame-mid {
-	position: absolute;
-	left: 0;
-	width: 100%;
-	top: calc(450 / 2560 * 100cqw - 1px);
-	bottom: calc(990 / 2560 * 100cqw - 1px);
-	background: linear-gradient(
-		to right,
-		transparent 7.890625%,
-		#000 7.890625% 8.3203125%,
-		#d9b895 8.3203125% 9.453125%,
-		#c4a687 9.609375%,
-		#000 9.609375% 9.765625%,
-		#fff8ee 9.765625% 90.1953125%,
-		#000 90.1953125% 90.3515625%,
-		#c5a787 90.3515625%,
-		#d9b895 90.46875% 91.7578125%,
-		#000 91.7578125% 92.1875%,
-		transparent 92.1875%
-	);
-}
-
+/* The board is centred, so on squarer screens there's space under it. This carries the arms on
+   down past the bottom of the screen so they still look like they come from offscreen.
+   dash-arms-extension.webp is built from final-final-dash.png's lowest arm rows (from row 1432 on),
+   flaring outwards at the art's own angle, at half scale and 400px wider than the art on each side. */
 .dashboard-arms {
 	position: absolute;
-	top: calc(100% - 8 / 2560 * 100cqw);
+	top: calc(1432 / 1440 * 100%);
 	left: calc(-400 / 2560 * 100%);
 	width: calc(3360 / 2560 * 100%);
 	height: 100vh;
@@ -171,8 +127,7 @@ body {
 
 .dash-heading-card {
 	position: absolute;
-	/* 6.94% of the board picture's height. */
-	top: calc(0.0694 * 1440 / 2560 * 100cqw);
+	top: 6.94%;
 	left: 50%;
 	transform: translate(-50%, -50%);
 	width: clamp(140px, 19.5cqw, 500px);
@@ -785,8 +740,8 @@ svg.nav-icon {
 .home-fox {
 	position: absolute;
 	right: 17%;
-	/* The frame's top edge is at about 7% of the picture's height; z-index 0 tucks him behind it. */
-	top: calc(0.072 * 1440 / 2560 * 100cqw);
+	/* The frame's top edge is at about 7% of the stage; z-index 0 tucks him behind it. */
+	top: 7.2%;
 	transform: translateY(-74%);
 	width: clamp(64px, 5.6cqw, 110px);
 	height: auto;
@@ -1624,63 +1579,10 @@ input[type='radio'] {
 	color: #a33;
 }
 
-/* Maker pages on desktop: the board grows with its content and the page scrolls, instead of the
-   board scrolling inside itself. The stage keeps the picture's 16:9 shape as its minimum height;
-   anything taller stretches the board's middle (.frame-mid). */
-@media (min-width: 821px) {
-	html:has(.dashboard-viewport:not(.admin-mode)),
-	body:has(.dashboard-viewport:not(.admin-mode)) {
-		height: auto;
-		min-height: 100vh;
-		min-height: 100dvh;
-	}
-
-	html:has(.dashboard-viewport:not(.admin-mode)) {
-		overflow-x: hidden;
-		overflow-y: auto;
-	}
-
-	body:has(.dashboard-viewport:not(.admin-mode)) {
-		overflow: visible;
-	}
-
-	/* Clipped, so the arms reach the bottom of the page without making it taller or wider. */
-	.dashboard-viewport:not(.admin-mode) {
-		width: 100%;
-		height: auto;
-		min-height: 100vh;
-		min-height: 100dvh;
-		overflow: clip;
-	}
-
-	.dashboard-viewport:not(.admin-mode) .dashboard-sidebar {
-		position: fixed;
-	}
-
-	.dashboard-viewport:not(.admin-mode) .dashboard-stage {
-		max-height: none;
-		display: block;
-		/* Room for the heading tag above and the arms below when the board runs past the screen. */
-		margin: clamp(12px, 2vh, 28px) 0;
-	}
-
-	.dashboard-viewport:not(.admin-mode) .dashboard-card {
-		position: relative;
-		left: auto;
-		top: auto;
-		/* The inner board in the picture: 10.2% from the top, 79.2% tall, 10.6% left below. */
-		margin: calc(0.102 * 1440 / 2560 * 100cqw) 0 calc(0.106 * 1440 / 2560 * 100cqw) 9.85%;
-		height: auto;
-		min-height: calc(0.792 * 1440 / 2560 * 100cqw);
-		overflow: visible;
-	}
-}
-
-/* The sidebar is an icon rail with hover/focus labels on every desktop screen except wide ones
-   (16:9 or wider and at least 1600px across). With less room than that, the labelled sidebar
-   crowded the board and covered the left arm. Keep RAIL_QUERY in +layout.svelte in step. */
-@media (min-width: 821px) and (max-aspect-ratio: 17 / 10),
-	(min-width: 821px) and (max-width: 1599px) {
+/* The sidebar is an icon rail with hover/focus labels on screens squarer than about 16:10.
+   There the board fills the width and the labelled sidebar would cover its left edge.
+   Keep RAIL_QUERY in +layout.svelte in step. */
+@media (min-width: 821px) and (max-aspect-ratio: 17 / 10) {
 	.dashboard-sidebar {
 		width: 66px;
 	}

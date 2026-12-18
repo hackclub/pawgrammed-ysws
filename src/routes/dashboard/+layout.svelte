@@ -70,8 +70,7 @@
 
 	// Labels for the icon-only sidebar (same query as the rail rules in dashboard.css). Drawn
 	// outside the sidebar so it can scroll on short windows without clipping them.
-	const RAIL_QUERY =
-		'(min-width: 821px) and (max-aspect-ratio: 17 / 10), (min-width: 821px) and (max-width: 1599px)';
+	const RAIL_QUERY = '(min-width: 821px) and (max-aspect-ratio: 17 / 10)';
 	let railTip = $state<{ label: string; x: number; y: number } | null>(null);
 	function showRailTip(e: Event) {
 		if (adminPage || !matchMedia(RAIL_QUERY).matches) return;
@@ -318,12 +317,7 @@
 
 	<div class="dashboard-stage">
 		{#if !adminPage}
-			<div class="dashboard-frame" aria-hidden="true">
-				<!-- The middle first, so the top and bottom pieces paint over its 1px overlaps. -->
-				<div class="frame-mid"></div>
-				<div class="frame-top"></div>
-				<div class="frame-bottom"></div>
-			</div>
+			<img src="/images/final-final-dash.png" class="dashboard-frame" alt="" aria-hidden="true" />
 			<div class="dashboard-arms" aria-hidden="true"></div>
 			<div class="dash-heading-card">
 				<img
