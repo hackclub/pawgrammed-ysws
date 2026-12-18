@@ -3,11 +3,13 @@ import { DATABASE_URL } from '$app/env/private';
 import { db } from '../db';
 import { users } from '../db/schema';
 import { migrateDatabase } from '../migrate';
+import { settleBackground } from '../services/projects';
 
 let migrated = false;
 
 /** Fresh, migrated database for a test file. Only ever points at the test database. */
 export async function resetDatabase() {
+	await settleBackground();
 	if (!/\/pawgrammed_test(\?|$)/.test(DATABASE_URL))
 		throw new Error('Refusing to reset a database that is not the test database');
 	if (!migrated) {

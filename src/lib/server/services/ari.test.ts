@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { db } from '../db';
-import { ariDeliveries, projectEvents, projects, users, yswsSubmissions } from '../db/schema';
+import {
+	ariDeliveries,
+	notifications,
+	projectEvents,
+	projects,
+	users,
+	yswsSubmissions
+} from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import {
@@ -15,7 +22,14 @@ import {
 } from '../integrations/ari';
 import { applyHeldApproval, handleAriDelivery } from './ari';
 import { balanceOf } from './paws';
-import { ariShipFor, deleteProject, reviewProject, sendToAri, submitProject } from './projects';
+import {
+	ariShipFor,
+	deleteProject,
+	reviewProject,
+	sendToAri,
+	settleBackground,
+	submitProject
+} from './projects';
 
 vi.mock('$app/env/private', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
@@ -89,7 +103,11 @@ const approved = (overrides: Record<string, unknown> = {}) => ({
 	...overrides
 });
 
-const deliver = (id: string, body: Record<string, unknown>) => handleAriDelivery(id, body, body);
+const deliver = async (id: string, body: Record<string, unknown>) => {
+	const outcome = await handleAriDelivery(id, body, body);
+	await settleBackground();
+	return outcome;
+};
 
 describe('Ari signatures', () => {
 	it('signs ingest requests over "<timestamp>.<body>"', () => {
@@ -206,13 +224,41 @@ describe('Ari reviews', () => {
 		});
 	});
 
-	it('requests changes with a fallback note, and rolls back on a revert', async () => {
+	it('sends a reverted decision back to the maker: a revert is final in Ari', async () => {
+		const { maker } = await seed();
+		services();
+		await deliver('d1', approved());
+		expect(await balanceOf(db, maker.id)).toBeGreaterThan(0);
+		const reverted = {
+			event: 'review.reverted',
+			external_id: 'p1',
+			review: { note_to_maker: 'The demo link is broken.' }
+		};
+		expect(await deliver('d2', reverted)).toBe('reopened');
+		await settleBackground();
+		const [back] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(back).toMatchObject({
+			status: 'changes_requested',
+			approvedMinutes: 0,
+			noteToMaker: 'The demo link is broken.',
+			ariShipId: null
+		});
+		expect(await balanceOf(db, maker.id)).toBe(0);
+		const [sub] = await db
+			.select()
+			.from(yswsSubmissions)
+			.where(eq(yswsSubmissions.projectId, 'p1'));
+		expect(sub!.state).toBe('revoked');
+	});
+
+	it('requests changes with a fallback note, and rolls back on a requeue', async () => {
 		const { maker } = await seed();
 		services();
 		await deliver('d1', approved());
 		expect(await balanceOf(db, maker.id)).toBeGreaterThan(0);
 
-		expect(await deliver('d2', { event: 'review.reverted', external_id: 'p1' })).toBe('reopened');
+		expect(await deliver('d2', { event: 'review.requeued', external_id: 'p1' })).toBe('reopened');
+		await settleBackground();
 		const [reopened] = await db.select().from(projects).where(eq(projects.id, 'p1'));
 		expect(reopened).toMatchObject({ status: 'submitted', approvedMinutes: 0 });
 		expect(await balanceOf(db, maker.id)).toBe(0);
@@ -397,7 +443,7 @@ describe('Ari reviews', () => {
 			return undefined;
 		});
 		expect(await deliver('d1', approved())).toBe('held_ineligible');
-		await expect(applyHeldApproval(admin.id, 'p1')).rejects.toThrow(/still not eligible/);
+		await expect(applyHeldApproval(admin.id, 'p1')).rejects.toThrow(/still can't be approved/);
 		verdict = 'verified_eligible';
 		await expect(applyHeldApproval(maker.id, 'p1')).rejects.toThrow(/your own project/);
 		expect(await applyHeldApproval(admin.id, 'p1')).toBe('applied');
@@ -417,7 +463,7 @@ describe('Ari reviews', () => {
 		expect(sent).toMatchObject({ ok: true, project: { ariShipId: 'ship_5' } });
 		expect(calls.find((c) => c.url.hostname === 'ari.test')!.body).toMatchObject({
 			external_id: 'p1',
-			evidence: ['commits', 'elapsed', 'devlog']
+			evidence: ['commits', 'elapsed']
 		});
 	});
 });
@@ -535,5 +581,61 @@ describe('Ari corrections and fraud checks', () => {
 		expect(await balanceOf(db, maker.id)).toBe(paws);
 		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
 		expect(row!.status).toBe('approved');
+	});
+});
+
+describe('Ari decisions Tailon handles with care', () => {
+	beforeEach(resetDatabase);
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('holds an Ari approval that Unified would turn away and tells the maker what to fix', async () => {
+		const { maker } = await seed();
+		await db.update(users).set({ lastName: 'S' }).where(eq(users.id, maker.id));
+		const calls = services();
+		expect(await deliver('d1', approved())).toBe('held_ineligible');
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row!.status).toBe('submitted');
+		expect(await balanceOf(db, maker.id)).toBe(0);
+		const [note] = await db.select().from(notifications).where(eq(notifications.userId, maker.id));
+		expect(note!.message).toMatch(/looks like initials[\s\S]*#tailon-help/);
+		expect(note!.message).not.toMatch(/maker's legal/);
+		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
+	});
+
+	it('turns an automatic Ari rejection into changes the maker can fix', async () => {
+		const { maker } = await seed();
+		services();
+		const auto = approved({
+			event: 'review.rejected',
+			decision: 'rejected',
+			review: { note_to_maker: 'Repo unreachable.', reviewer: { email: 'system@ari' } }
+		});
+		expect(await deliver('d1', auto)).toBe('applied');
+		const [row] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(row).toMatchObject({ status: 'changes_requested', noteToMaker: 'Repo unreachable.' });
+		expect(await balanceOf(db, maker.id)).toBe(0);
+	});
+
+	it('skips a resent delivery that changes nothing, so the maker hears once', async () => {
+		const { maker } = await seed();
+		services();
+		expect(await deliver('d1', approved())).toBe('applied');
+		expect(await deliver('d9', approved())).toBe('unchanged');
+		const notes = await db.select().from(notifications).where(eq(notifications.userId, maker.id));
+		expect(notes.filter((n) => n.type === 'project_approved')).toHaveLength(1);
+	});
+
+	it('tells Ari where earlier approvals end, so update hours are never counted twice', async () => {
+		const { maker } = await seed();
+		const creditedAt = new Date('2026-12-21T10:00:00Z');
+		const [row] = await db
+			.update(projects)
+			.set({ ship: 2, creditedAt, bankedMinutes: 150, updateDescription: 'Added a cache' })
+			.where(eq(projects.id, 'p1'))
+			.returning();
+		const ship = ariShipFor(row!, maker, 'approved', '2026-12-20');
+		expect(ship.meta).toMatchObject({ _prior_credited_at: creditedAt.toISOString() });
+		// Reviewers see a first name only, never the full legal name.
+		expect(ship.maker.name).toBe(maker.firstName);
 	});
 });

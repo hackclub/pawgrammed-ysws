@@ -11,7 +11,10 @@ import {
 	type AriDelivery
 } from '../integrations/ari';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
-import { pushSubmission, submissionFor } from './submissions';
+import { approvalProblems, currentShipFacts, pushSubmission, submissionFor } from './submissions';
+import { notify } from './notifications';
+import { PUBLIC_URL } from '$app/env/private';
+import { sendDm, slackEscape } from '../integrations/slack';
 import { isAllowedScreenshotUrl } from './uploads';
 import { httpUrlOr } from '../validation';
 import {
@@ -45,6 +48,7 @@ export type DeliveryOutcome =
 	| 'bad_hours'
 	| 'tag_conflict'
 	| 'ignored'
+	| 'unchanged'
 	| 'logged';
 
 /**
@@ -87,12 +91,13 @@ async function apply(
 	event: string,
 	delivery: AriDelivery,
 	project: typeof projects.$inferSelect,
-	deliveryId: string
+	deliveryId: string,
+	retry = false
 ): Promise<DeliveryOutcome> {
 	const [maker] = await db.select().from(users).where(eq(users.id, project.userId));
 	if (!maker) return 'unknown_project';
 	try {
-		return await applyFor(event, delivery, project, deliveryId, maker);
+		return await applyFor(event, delivery, project, deliveryId, maker, retry);
 	} catch (err) {
 		if (!(err instanceof TagConflictError)) throw err;
 		// Retrying won't fix this, so record it for an admin instead of failing the delivery.
@@ -112,14 +117,27 @@ async function applyFor(
 	delivery: AriDelivery,
 	project: typeof projects.$inferSelect,
 	deliveryId: string,
-	maker: typeof users.$inferSelect
+	maker: typeof users.$inferSelect,
+	retry: boolean
 ): Promise<DeliveryOutcome> {
-	const decision = DECISIONS[event];
-	if (decision) {
+	const ariDecision = DECISIONS[event];
+	if (ariDecision) {
 		if (project.status === 'draft') return 'ignored';
 		if (await supersededByNewer(project.id, deliveryId)) return 'stale';
-		if (await isStale(project.id, decision)) return 'stale';
+		if (await isStale(project.id, ariDecision)) return 'stale';
+		// Ari's own automatic rejections (unreachable repo, failed screens) come from its system
+		// reviewer. They're fixable, so the maker gets to fix them instead of a final rejection.
+		const automatic = delivery.review?.reviewer?.email?.trim().toLowerCase() === 'system@ari';
+		const decision: Decision =
+			automatic && ariDecision === 'rejected' ? 'changes_requested' : ariDecision;
 		const minutes = decision === 'approved' ? approvedMinutesFrom(delivery) : 0;
+		// Ari can resend a delivery by hand under a new id: one that changes nothing is skipped,
+		// so the maker isn't told twice.
+		if (project.status === decision && !retry) {
+			const facts = currentShipFacts(project);
+			if (decision !== 'approved' || project.approvedMinutes === facts.earlierMinutes + minutes)
+				return 'unchanged';
+		}
 		if (decision === 'approved' && (minutes <= 0 || minutes > MAX_APPROVED_MINUTES)) {
 			await logEvent(db, {
 				projectId: project.id,
@@ -149,6 +167,22 @@ async function applyFor(
 				});
 				return 'held_ineligible';
 			}
+			// Nothing is approved that Unified would turn away. Ari still shows the ship approved
+			// (and counts later updates from it), so the approval is held, not undone: the maker
+			// is told what to fix, and an admin applies it here once it's done.
+			const existing = await submissionFor(project.id, project.ship);
+			const problems = existing ? [] : await approvalProblems(project, minutes);
+			if (problems.length) {
+				await logEvent(db, {
+					projectId: project.id,
+					actorId: reviewer,
+					type: 'ari_held',
+					message: `Ari approved this for ${Math.round((minutes / 60) * 100) / 100}h, but Unified would turn it away: ${problems.join(' ')} Apply the held approval on this page once that is fixed.`,
+					internal: true
+				});
+				if (!retry) await tellMakerWhatToFix(current, project, problems);
+				return 'held_ineligible';
+			}
 		}
 
 		await applyDecision({
@@ -157,7 +191,15 @@ async function applyFor(
 			decision,
 			minutes,
 			noteToMaker: note.slice(0, 5000),
-			internalNote: audit ? `Ari reviewer note: ${audit}`.slice(0, 5000) : '',
+			internalNote: [
+				automatic && ariDecision === 'rejected'
+					? 'Ari rejected this automatically; Tailon sends it back as changes requested so the maker can fix it.'
+					: '',
+				audit ? `Ari reviewer note: ${audit}` : ''
+			]
+				.filter(Boolean)
+				.join('\n\n')
+				.slice(0, 5000),
 			justification: decision === 'approved' ? justificationFrom(delivery) : null,
 			actorId: reviewer,
 			reviewerId: reviewer,
@@ -170,13 +212,17 @@ async function applyFor(
 		if (project.status === 'draft') return 'ignored';
 		if (await supersededByNewer(project.id, deliveryId)) return 'stale';
 		if (await isStale(project.id, null)) return 'stale';
-		await reopenForReview(
-			project,
-			maker,
-			event === 'review.reverted'
-				? 'Ari rolled the decision back.'
-				: 'Ari put the ship back on the queue for a fresh look.'
-		);
+		if (event === 'review.reverted') {
+			// A revert is final in Ari: the ship won't be decided again, so it goes back to the
+			// maker with the reviewer's note and they can ship again.
+			const note =
+				delivery.review?.note_to_maker?.trim() ||
+				'A reviewer took the decision back. Check your project and ship it again.';
+			await reopenForReview(project, maker, 'Ari reverted the decision.', {
+				note: note.slice(0, 5000)
+			});
+		} else
+			await reopenForReview(project, maker, 'Ari put the ship back on the queue for a fresh look.');
 		return 'reopened';
 	}
 
@@ -412,9 +458,11 @@ export async function applyHeldApproval(adminId: string, projectId: string) {
 	if (!project) throw new ProjectError('Project not found.', 404);
 	if (project.userId === adminId)
 		throw new ProjectError('You can not apply an approval to your own project.', 403);
-	const outcome = await apply(latest.event, latest.payload, project, latest.deliveryId);
+	const outcome = await apply(latest.event, latest.payload, project, latest.deliveryId, true);
 	if (outcome === 'held_ineligible')
-		throw new ProjectError('The maker is still not eligible, so the approval stays on hold.');
+		throw new ProjectError(
+			"It still can't be approved (see the newest held note in the timeline), so it stays on hold."
+		);
 	await db
 		.update(ariDeliveries)
 		.set({ outcome: `${outcome}_after_hold` })
@@ -457,4 +505,41 @@ async function latestDecisionDelivery(projectId: string) {
 
 export async function hasHeldApproval(projectId: string) {
 	return (await latestDecisionDelivery(projectId))?.outcome === 'held_ineligible';
+}
+
+// Problems only an organizer can sort out; the maker isn't asked to fix these.
+const ORGANIZER_ONLY = [/no duplicate justification$/, /^Approved hours must be/];
+const FROM_AUTH = /first name|last name|birthday|street address|city|state|ZIP|country/i;
+
+/** Tells the maker what to fix before a held approval can go through. */
+async function tellMakerWhatToFix(
+	maker: typeof users.$inferSelect,
+	project: typeof projects.$inferSelect,
+	problems: string[]
+) {
+	const theirs = problems.filter((p) => !ORGANIZER_ONLY.some((r) => r.test(p)));
+	if (!theirs.length) return;
+	const lines = theirs.map((p) =>
+		p
+			.replace(/ Check it's the maker's legal (last )?name\./, '')
+			.replace(
+				/ An organizer has to confirm it with a name note first\./,
+				' If that really is your full legal name, say so in #tailon-help.'
+			)
+	);
+	const auth = theirs.some((p) => FROM_AUTH.test(p))
+		? 'Name, birthday and address come from Hack Club Auth: change them at auth.hackclub.com, then log in here again.'
+		: '';
+	const message = [
+		`"${project.title}" was approved by a reviewer, but it can't be finished until you fix:`,
+		...lines.map((l) => `• ${l}`),
+		auth
+	]
+		.filter(Boolean)
+		.join('\n');
+	await notify(db, maker.id, { type: 'project_held', title: 'One more thing', message });
+	void sendDm(
+		maker.slackId,
+		`${slackEscape(message)}\nOnce it's fixed, an organizer will finish the approval. ${PUBLIC_URL}/dashboard/projects`
+	);
 }

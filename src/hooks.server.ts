@@ -5,6 +5,7 @@ import {
 	type ServerInit
 } from '@sveltejs/kit/hooks';
 import { DISABLE_JOBS } from '$app/env/private';
+import { ariConfig, ariWebhookSecret } from '#lib/server/integrations/ari.ts';
 import { migrateDatabase } from '#lib/server/migrate.ts';
 import { startJobs } from '#lib/server/jobs/index.ts';
 import { aliasRedirect } from '#lib/server/domains.ts';
@@ -22,6 +23,11 @@ import { getEventConfig } from '#lib/server/services/config.ts';
 
 export const init: ServerInit = async () => {
 	await migrateDatabase();
+	// Ships would go to Ari but its decisions could never come back (as 3am warns too).
+	if (ariConfig() && !ariWebhookSecret())
+		console.error(
+			'[ari] ARI_PROGRAM_ID and ARI_INGEST_SECRET are set but ARI_WEBHOOK_SECRET is not: Ari decisions will be refused.'
+		);
 	if (!DISABLE_JOBS) startJobs();
 };
 

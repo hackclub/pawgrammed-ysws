@@ -44,6 +44,17 @@ import {
 } from '../integrations/ari';
 
 export const MAX_PROJECTS_PER_USER = 50;
+
+// Work finished after a response is sent (Airtable pushes for Ari's webhook), so tests and
+// shutdown can wait for it.
+const background = new Set<Promise<unknown>>();
+function inBackground(work: Promise<unknown>) {
+	background.add(work);
+	void work.finally(() => background.delete(work));
+}
+export async function settleBackground() {
+	while (background.size) await Promise.allSettled([...background]);
+}
 export const MIN_SHIP_SECONDS = 30 * 60;
 /** An approved project can be shipped again once this much new time is logged on it. */
 export const RESHIP_MIN_SECONDS = 60 * 60;
@@ -369,8 +380,10 @@ export async function withdrawProject(user: User, projectId: string) {
 			throw new ProjectError("Couldn't reach the review queue. Try again in a minute.", 503);
 		if (result === 'not_queued') {
 			// Not waiting in Ari's queue any more: a reviewer may have just decided it.
+			// Only a ship Ari has let go of can be taken back here: one held for second pass has
+			// no decision yet but will still get one.
 			const status = await fetchShipStatus(ari, project.id);
-			if (!status || status.decision)
+			if (!status || (status.phase !== 'withdrawn' && status.phase !== 'reverted'))
 				throw new ProjectError(
 					'A reviewer has already picked this up, so it can no longer be withdrawn.',
 					409
@@ -599,7 +612,8 @@ export function ariShipFor(
 	previousStatus: Project['status'],
 	startDate: string
 ): AriShip {
-	const name = maker.name?.trim() || [maker.firstName, maker.lastName].filter(Boolean).join(' ');
+	// Reviewers see this, so it's the maker's first (preferred) name, never the legal full name.
+	const name = maker.firstName?.trim() || maker.name?.trim().split(/\s+/)[0] || '';
 	const ship: AriShip = {
 		external_id: project.id,
 		title: project.title,
@@ -615,7 +629,7 @@ export function ariShipFor(
 		thumbnail_url: absoluteUrl(project.screenshotUrl),
 		hackatime_projects: project.hackatimeProjects.slice(0, 50),
 		track: 'software',
-		evidence: ['commits', 'elapsed', 'devlog'],
+		evidence: ['commits', 'elapsed'],
 		meta: {
 			'Tailon admin page': `${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`,
 			'Hackatime hours logged since the event started': String(
@@ -638,7 +652,10 @@ export function ariShipFor(
 			),
 			'Hackatime hours since the last approval': String(
 				Math.round((newSecondsOf(project) / 3600) * 100) / 100
-			)
+			),
+			// Reserved key, hidden from reviewers: Ari only counts time after this, so hours
+			// approved before (here, or before Ari was connected) are never counted twice.
+			...(project.creditedAt ? { _prior_credited_at: project.creditedAt.toISOString() } : {})
 		};
 	} else if (project.isPriorProject && project.updateDescription) {
 		ship.is_update = true;
@@ -737,7 +754,9 @@ const REVIEWER_PROBLEMS = [/^Approved hours must be/, /no duplicate justificatio
  * the maker hears what to fix instead of the record silently stalling before Airtable.
  */
 async function guardApproval<T extends Parameters<typeof applyDecision>[0]>(d: T): Promise<T> {
-	if (d.decision !== 'approved') return d;
+	// Ari approvals are held instead (see services/ari.ts): Ari keeps showing a ship approved,
+	// so turning it into changes requested here would lose its hours on the next ship.
+	if (d.decision !== 'approved' || d.via === 'ari') return d;
 	const project = d.duplicateJustification
 		? { ...d.project, duplicateJustification: d.duplicateJustification }
 		: d.project;
@@ -746,8 +765,7 @@ async function guardApproval<T extends Parameters<typeof applyDecision>[0]>(d: T
 	const problems = await approvalProblems(project, d.minutes);
 	if (!problems.length) return d;
 	const reviewerOnly = problems.filter((p) => REVIEWER_PROBLEMS.some((r) => r.test(p)));
-	if (reviewerOnly.length && d.via !== 'ari')
-		throw new ProjectError(`Can't approve yet: ${reviewerOnly.join(' ')}`);
+	if (reviewerOnly.length) throw new ProjectError(`Can't approve yet: ${reviewerOnly.join(' ')}`);
 	return {
 		...d,
 		decision: 'changes_requested',
@@ -874,12 +892,14 @@ export async function applyDecision(input: {
 	});
 
 	// Airtable and Slack happen after the decision is saved; their failures are recorded, not thrown.
-	if (outcome.subId)
-		await pushSubmission(outcome.subId).catch((err) => console.error('Airtable push failed:', err));
-	else
-		await revokeSubmission(projectId, outcome.ship).catch((err) =>
-			console.error('Airtable revoke failed:', err)
-		);
+	// For Ari they run in the background, since Ari wants its webhook answered within 10 seconds.
+	const airtable = outcome.subId
+		? pushSubmission(outcome.subId).catch((err) => console.error('Airtable push failed:', err))
+		: revokeSubmission(projectId, outcome.ship).catch((err) =>
+				console.error('Airtable revoke failed:', err)
+			);
+	if (d.via === 'ari') inBackground(airtable);
+	else await airtable;
 	void sendDm(maker.slackId, decisionDm(maker, outcome.news));
 	return outcome.project;
 }
@@ -888,7 +908,12 @@ export async function applyDecision(input: {
  * Ari rolled a decision back and the ship is waiting for a fresh look: undo the paws and the
  * Airtable record, and put the project back under review.
  */
-export async function reopenForReview(project: Project, maker: User, reason: string) {
+export async function reopenForReview(
+	project: Project,
+	maker: User,
+	reason: string,
+	sendBack?: { note: string }
+) {
 	const config = await getEventConfig();
 	const { updated, ship } = await db.transaction(async (tx) => {
 		await lockUser(tx, maker.id);
@@ -904,7 +929,10 @@ export async function reopenForReview(project: Project, maker: User, reason: str
 		const [row] = await tx
 			.update(projects)
 			.set({
-				status: 'submitted',
+				// A reverted decision is final in Ari: the maker fixes things and ships again.
+				status: sendBack ? 'changes_requested' : 'submitted',
+				...(sendBack ? { noteToMaker: sendBack.note } : {}),
+				ariShipId: sendBack ? null : before.ariShipId,
 				approvedMinutes: earlierMinutes,
 				reviewerId: null,
 				reviewJustification: null,
@@ -927,7 +955,13 @@ export async function reopenForReview(project: Project, maker: User, reason: str
 			message: reason,
 			data: { delta, via: 'ari' }
 		});
-		if (project.status !== 'submitted') {
+		if (sendBack) {
+			await notify(tx, maker.id, {
+				type: 'project_changes',
+				title: 'Changes requested',
+				message: `A reviewer took back the decision on "${row.title}": ${sendBack.note}`
+			});
+		} else if (project.status !== 'submitted') {
 			await notify(tx, maker.id, {
 				type: 'project_reopened',
 				title: 'Back under review',
@@ -936,9 +970,14 @@ export async function reopenForReview(project: Project, maker: User, reason: str
 		}
 		return { updated: row, ship };
 	});
-	await revokeSubmission(project.id, ship).catch((err) =>
-		console.error('Airtable revoke failed:', err)
+	inBackground(
+		revokeSubmission(project.id, ship).catch((err) => console.error('Airtable revoke failed:', err))
 	);
+	if (sendBack)
+		void sendDm(
+			maker.slackId,
+			`A reviewer took back the decision on *${slackEscape(updated.title)}*.\n${slackQuote(sendBack.note)}\nFix it up and ship again: ${PUBLIC_URL}/dashboard/projects`
+		);
 	return updated;
 }
 

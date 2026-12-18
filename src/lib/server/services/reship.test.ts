@@ -7,7 +7,7 @@ import { mockFetch } from '../testing/fetch';
 import { handleAriDelivery } from './ari';
 import { getEventConfig, updateEventConfig } from './config';
 import { balanceOf, pawsForMinutes } from './paws';
-import { projectInput, submitProject, withdrawProject } from './projects';
+import { projectInput, settleBackground, submitProject, withdrawProject } from './projects';
 
 vi.mock('$app/env/private', async (importOriginal) => ({
 	...(await importOriginal<Record<string, unknown>>()),
@@ -47,7 +47,11 @@ const decision = (event: string, seconds: number, note = 'Nice!') => ({
 	external_id: 'p1',
 	review: { approved_seconds: seconds, note_to_maker: note }
 });
-const deliver = (id: string, body: Record<string, unknown>) => handleAriDelivery(id, body, body);
+const deliver = async (id: string, body: Record<string, unknown>) => {
+	const outcome = await handleAriDelivery(id, body, body);
+	await settleBackground();
+	return outcome;
+};
 const project = async () => (await db.select().from(projects).where(eq(projects.id, 'p1')))[0]!;
 const updateInput = (overrides: Record<string, unknown> = {}) =>
 	projectInput.parse({
@@ -180,8 +184,14 @@ describe('Re-shipping an approved project', () => {
 		await submitProject(maker, 'p1', updateInput());
 		await deliver('d2', decision('review.approved', 2 * 3600));
 		expect(await deliver('d3', { event: 'review.reverted', external_id: 'p1' })).toBe('reopened');
-		expect(await project()).toMatchObject({ status: 'submitted', approvedMinutes: 150, ship: 2 });
+		// A revert is final in Ari: the update goes back to the maker, earlier hours stay.
+		expect(await project()).toMatchObject({
+			status: 'changes_requested',
+			approvedMinutes: 150,
+			ship: 2
+		});
 		expect(await balanceOf(db, maker.id)).toBe(await pawsFor(150));
+		await settleBackground();
 		const state = async (ship: number) =>
 			(
 				await db
