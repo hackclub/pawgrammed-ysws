@@ -318,14 +318,9 @@
 		font-weight: 700;
 		padding: 1px 8px;
 		border-radius: 999px;
+		color: #6b5a4e;
 		border: 1.5px solid currentColor;
 		white-space: nowrap;
-	}
-	.kind.shipment {
-		color: #8a5a2b;
-	}
-	.kind.grant {
-		color: #2b6a8a;
 	}
 	.small {
 		font-size: 11px;
