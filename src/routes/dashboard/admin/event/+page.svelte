@@ -59,20 +59,19 @@
 	}}
 	style="display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 760px;"
 >
-	<div
-		style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;"
-	>
-		<div>
+	<!-- Sticky, so Save changes (and what happened when it was pressed) stays in view all the
+	     way down this long form. -->
+	<div class="save-bar">
+		<div class="save-row">
 			<h2 class="pane-heading">Event controls</h2>
+			<button class="btn btn-primary" type="submit" disabled={busy}>
+				{busy ? 'Saving…' : 'Save changes'}
+			</button>
 		</div>
-		<button class="btn btn-primary" type="submit" disabled={busy}>
-			{busy ? 'Saving…' : 'Save changes'}
-		</button>
+		{#if message}
+			<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
+		{/if}
 	</div>
-
-	{#if message}
-		<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
-	{/if}
 
 	<div style="padding: 4px 0; display: flex; flex-direction: column; gap: 14px;">
 		<div class="form-group">
@@ -373,6 +372,32 @@
 </section>
 
 <style>
+	.save-bar {
+		position: sticky;
+		top: 0;
+		z-index: 5;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: -10px 0 0;
+		padding: 10px 0;
+		background: #fbf5ec;
+		border-bottom: 1.5px solid #e4d4bf;
+	}
+	/* On desktop the card is the scroller and has 36px of top padding; sticking at -36px puts
+	   the bar flush with the top of the window instead of leaving a strip of content above it. */
+	@media (min-width: 821px) {
+		.save-bar {
+			top: -36px;
+		}
+	}
+	.save-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
 	.slack {
 		display: flex;
 		flex-direction: column;

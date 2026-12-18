@@ -912,6 +912,11 @@
 		.review-grid {
 			grid-template-columns: 1fr;
 		}
+		/* One column: the maker and the review form come first, right under the title, so the
+		   Approve / Request changes / Reject buttons aren't below every other card. */
+		.review-grid > .col:last-child {
+			order: -1;
+		}
 	}
 	.name-note {
 		display: grid;
