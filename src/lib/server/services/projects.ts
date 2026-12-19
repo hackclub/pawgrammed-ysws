@@ -69,7 +69,7 @@ function inBackground(work: Promise<unknown>) {
 export async function settleBackground() {
 	while (background.size) await Promise.allSettled([...background]);
 }
-export const MIN_SHIP_SECONDS = 30 * 60;
+export const MIN_SHIP_SECONDS = 60 * 60;
 /** An approved project can be shipped again once this much new time is logged on it. */
 export const RESHIP_MIN_SECONDS = 60 * 60;
 
@@ -609,7 +609,7 @@ export async function submitProject(user: User, projectId: string, update?: Proj
 			);
 	} else if (project.secondsLogged < MIN_SHIP_SECONDS) {
 		throw new ProjectError(
-			'Attach at least 30 minutes of Hackatime time (since the event started) to ship this project.'
+			`Attach at least an hour of Hackatime time (since the event started) to ship this project. It has ${Math.floor(project.secondsLogged / 60)} minutes so far.`
 		);
 	}
 	const ari = ariConfig();

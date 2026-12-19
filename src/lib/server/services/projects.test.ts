@@ -49,6 +49,37 @@ describe('maker project rules', () => {
 		expect(a!.status).toBe('rejected');
 	});
 
+	it('needs an hour of tracked time to ship', async () => {
+		mockFetch((url) =>
+			url.hostname === 'auth.hackclub.com'
+				? Response.json({ result: 'verified_eligible' })
+				: undefined
+		);
+		const address = {
+			name: 'Kid',
+			line1: '1 Paw St',
+			line2: '',
+			city: 'Pune',
+			state: 'MH',
+			postalCode: '411001',
+			country: 'IN'
+		};
+		const maker = await makeUser({ birthday: '2010-05-05', address });
+		await db.insert(projects).values({
+			id: 'short',
+			userId: maker.id,
+			title: 'Short',
+			hackatimeProjects: ['short'],
+			...shippable,
+			secondsLogged: 59 * 60
+		});
+		await expect(submitProject(maker, 'short')).rejects.toThrow(
+			/at least an hour .* 59 minutes so far/
+		);
+		const [p] = await db.select().from(projects).where(eq(projects.id, 'short'));
+		expect(p!.status).toBe('draft');
+	});
+
 	it('keeps projects that already reached Airtable, and deletes ones that never did', async () => {
 		const maker = await makeUser();
 		await db.insert(projects).values([
