@@ -524,7 +524,7 @@
 					<div class="stop-node"><span class="node-circle">04</span></div>
 					<div class="stop-side stop-text-side">
 						<div class="stop-card">
-							<h3>Drop the build</h3>
+							<h3>Ship the build</h3>
 							<p>Show us what you've been cooking!</p>
 							<p class="stop-aside">we don't like gatekeepers!</p>
 						</div>
