@@ -8,7 +8,7 @@
 	let { data }: PageProps = $props();
 
 	const STATE: Record<string, { label: string; cls: string; style?: string }> = {
-		queued: { label: 'Queued', cls: 'submitted' },
+		queued: { label: 'Queued', cls: 'tone-yellow' },
 		blocked: { label: 'Blocked', cls: 'rejected' },
 		sent: { label: 'In Airtable', cls: 'approved' },
 		unified_synced: {
@@ -161,7 +161,7 @@
 							{#if !s.validation}
 								<span class="status-pill draft" style="font-size: 11px;">Not checked yet</span>
 							{:else if s.validation.valid}
-								<span class="status-pill approved" style="font-size: 11px;">✓ Ready</span>
+								<span class="status-pill tone-green" style="font-size: 11px;">✓ Ready</span>
 							{:else}
 								<span class="status-pill rejected" style="font-size: 11px;">⚠ Incomplete</span>
 								{#if s.state === 'blocked'}
@@ -217,6 +217,14 @@
 </div>
 
 <style>
+	.status-pill.tone-green {
+		border-color: #1e7a3c;
+		color: #1e7a3c;
+	}
+	.status-pill.tone-yellow {
+		border-color: #b8860b;
+		color: #9a6f00;
+	}
 	.title-link {
 		font-weight: 700;
 		font-size: 13px;
