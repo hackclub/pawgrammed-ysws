@@ -7,6 +7,7 @@ import { deleteOrphanUploads } from '../services/uploads';
 import { encryptStoredDetails, trimAriPayloads } from '../services/privacy';
 import { syncSlackAvatars } from '../services/slack-bot';
 import { channelSyncJob } from '../services/slack-channels';
+import { syncBulletin } from '../services/bulletin';
 import { pushSubmission, syncSubmissionsFromAirtable } from '../services/submissions';
 
 type Job = { name: string; everyMs: number; lock: number; run: () => Promise<unknown> };
@@ -45,7 +46,9 @@ const JOBS: Job[] = [
 		run: () => syncSlackAvatars()
 	},
 	// Anyone who joins one linked channel is added to the others within a minute.
-	{ name: 'slack-channels', everyMs: 60_000, lock: 734_221_916, run: channelSyncJob }
+	{ name: 'slack-channels', everyMs: 60_000, lock: 734_221_916, run: channelSyncJob },
+	// New, edited and deleted messages in the announcements channel show up within a minute.
+	{ name: 'bulletin', everyMs: 60_000, lock: 734_221_918, run: syncBulletin }
 ];
 
 /** Runs a job only if no other instance is running it (Postgres advisory lock). */

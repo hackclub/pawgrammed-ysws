@@ -247,6 +247,20 @@
 					Nobody is removed.
 				</span>
 			</div>
+			<div class="form-group">
+				<label for="eventCtrlBulletinChannel">Announcements channel ID</label>
+				<input
+					id="eventCtrlBulletinChannel"
+					name="slackBulletinChannel"
+					class="form-control"
+					placeholder="C0123ABCDEF"
+					value={c.slackBulletinChannel}
+				/>
+				<span class="hint">
+					Every message here shows under Announcements on the dashboard, refreshed each minute. Lazy
+					Rex has to be in the channel. Leave it empty to show the welcome note instead.
+				</span>
+			</div>
 		</div>
 
 		<div class="form-group">

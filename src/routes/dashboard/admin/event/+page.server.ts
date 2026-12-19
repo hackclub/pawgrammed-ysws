@@ -30,7 +30,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			features: featureSet(c.features),
 			slackReviewChannel: c.slackReviewChannel,
 			slackMakersChannel: c.slackMakersChannel,
-			slackLinkedChannels: c.slackLinkedChannels
+			slackLinkedChannels: c.slackLinkedChannels,
+			slackBulletinChannel: c.slackBulletinChannel
 		},
 		slack: {
 			ready: slackReady(),
@@ -76,6 +77,7 @@ const eventInput = z
 		readOnly: checkbox,
 		slackReviewChannel: channel('The review channel'),
 		slackMakersChannel: channel('The makers channel'),
+		slackBulletinChannel: channel('The announcements channel'),
 		slackLinkedChannels: z
 			.string()
 			.optional()

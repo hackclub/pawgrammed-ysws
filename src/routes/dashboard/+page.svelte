@@ -95,6 +95,9 @@
 
 	let markingRead = $state(false);
 
+	// Slack's link to one message: the channel, then the message's timestamp without the dot.
+	const slackLink = (channel: string, ts: string) =>
+		`https://hackclub.enterprise.slack.com/archives/${channel}/p${ts.replace('.', '')}`;
 	const fmtDate = (iso: string) =>
 		new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 	const pad = (n: number) => String(n).padStart(2, '0');
@@ -265,15 +268,120 @@
 
 		<section class="info-card" aria-labelledby="news-title">
 			<div class="info-card-header"><h2 class="card-title" id="news-title">Announcements</h2></div>
-			<p class="info-card-body">
-				Welcome to Tailon! Make something with an animal in it, ship it, and trade your hours for
-				ears, tails and paws.
-			</p>
+			{#if data.bulletin.length}
+				<div class="info-card-body bulletin-list">
+					{#each data.bulletin as post (post.ts)}
+						<article class="bulletin-post">
+							<div class="bulletin-top">
+								{#if post.authorAvatar}
+									<img class="bulletin-avatar" src={post.authorAvatar} alt="" loading="lazy" />
+								{/if}
+								<strong>{post.author || 'Tailon'}</strong>
+								<!-- eslint-disable svelte/no-navigation-without-resolve -->
+								<a
+									class="bulletin-time"
+									href={slackLink(post.channel, post.ts)}
+									target="_blank"
+									rel="noopener"
+									title="Open in Slack"
+								>
+									<time datetime={post.postedAt}>{fmtDate(post.postedAt)}</time>
+								</a>
+								<!-- eslint-enable svelte/no-navigation-without-resolve -->
+							</div>
+							<!-- Built and escaped on the server from the Slack message (slack-mrkdwn.ts). -->
+							<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+							<div class="bulletin-text">{@html post.html}</div>
+							{#if post.edited}<span class="bulletin-edited">(edited)</span>{/if}
+						</article>
+					{/each}
+				</div>
+			{:else}
+				<p class="info-card-body">
+					Welcome to Tailon! Make something with an animal in it, ship it, and trade your hours for
+					ears, tails and paws.
+				</p>
+			{/if}
 		</section>
 	</div>
 </div>
 
 <style>
+	.bulletin-list {
+		max-height: 320px;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin-top: 0;
+	}
+	.bulletin-post {
+		padding: 8px 10px 8px 12px;
+		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border-radius: 10px;
+		font-size: 13px;
+		color: #3b322e;
+		line-height: 1.45;
+		overflow-wrap: anywhere;
+	}
+	.bulletin-top {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin-bottom: 3px;
+		color: #211d1b;
+	}
+	.bulletin-avatar {
+		width: 20px;
+		height: 20px;
+		border-radius: 6px;
+		object-fit: cover;
+	}
+	.info-card-body .bulletin-time {
+		margin-left: auto;
+		font-size: 11.5px;
+		font-weight: normal;
+		color: #6b5e55;
+		text-decoration: none;
+		flex-shrink: 0;
+	}
+	.info-card-body .bulletin-time:hover {
+		text-decoration: underline;
+	}
+	.bulletin-edited {
+		font-size: 11px;
+		color: #6b5e55;
+	}
+	.bulletin-text :global(blockquote) {
+		margin: 2px 0;
+		padding-left: 8px;
+		border-left: 3px solid rgba(33, 29, 27, 0.25);
+	}
+	.bulletin-text :global(pre) {
+		margin: 4px 0;
+		padding: 6px 8px;
+		background: rgba(33, 29, 27, 0.06);
+		border-radius: 6px;
+		white-space: pre-wrap;
+		font-size: 12px;
+	}
+	.bulletin-text :global(code) {
+		padding: 0 3px;
+		background: rgba(33, 29, 27, 0.07);
+		border-radius: 4px;
+		font-size: 12px;
+	}
+	.bulletin-text :global(.mention) {
+		font-weight: 600;
+		color: #c25e10;
+	}
+	.bulletin-text :global(img.emoji) {
+		width: 1.25em;
+		height: 1.25em;
+		vertical-align: -0.25em;
+		object-fit: contain;
+	}
+
 	.card-title {
 		font: inherit;
 		margin: 0;

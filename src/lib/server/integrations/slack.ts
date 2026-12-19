@@ -285,3 +285,55 @@ export async function fetchSlackProfile(slackId: string | null) {
 		return null;
 	}
 }
+
+export type SlackMessage = {
+	ts: string;
+	text?: string;
+	user?: string;
+	subtype?: string;
+	username?: string;
+	bot_profile?: { name?: string; icons?: Record<string, string> };
+	edited?: { ts?: string };
+	files?: { name?: string; title?: string; permalink?: string }[];
+};
+
+/**
+ * A channel's top-level messages, newest first (thread replies stay in their threads). Needs
+ * channels:history (public) or groups:history (private) on Lazy Rex, who has to be in the
+ * channel. Returns Slack's error instead of a partial list.
+ */
+export async function channelHistory(
+	channel: string,
+	max = 500
+): Promise<{ ok: true; messages: SlackMessage[] } | { ok: false; error: string }> {
+	if (!LAZY_REX_BOT_TOKEN || STAGING) return { ok: false, error: 'not_configured' };
+	if (!isChannelId(channel)) return { ok: false, error: 'invalid_channel' };
+	const messages: SlackMessage[] = [];
+	let cursor = '';
+	try {
+		while (messages.length < max) {
+			const res = await slackForm<{
+				messages?: SlackMessage[];
+				response_metadata?: { next_cursor?: string };
+			}>('conversations.history', { channel, limit: '200', ...(cursor ? { cursor } : {}) });
+			if (!res?.ok) return { ok: false, error: res?.error ?? 'request_failed' };
+			messages.push(...(res.messages ?? []));
+			cursor = res.response_metadata?.next_cursor ?? '';
+			if (!cursor) break;
+		}
+		return { ok: true, messages: messages.slice(0, max) };
+	} catch {
+		return { ok: false, error: 'request_failed' };
+	}
+}
+
+/** The workspace's custom emoji (name → image URL or "alias:name"). Needs emoji:read. */
+export async function customEmoji(): Promise<Record<string, string> | null> {
+	if (!LAZY_REX_BOT_TOKEN || STAGING) return null;
+	try {
+		const res = await slackForm<{ emoji?: Record<string, string> }>('emoji.list', {});
+		return res?.ok ? (res.emoji ?? {}) : null;
+	} catch {
+		return null;
+	}
+}

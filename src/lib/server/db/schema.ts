@@ -405,6 +405,8 @@ export const eventConfig = pgTable(
 		slackMakersChannel: text('slack_makers_channel').notNull().default(''),
 		// Channels kept in step: anyone in one of them is added to the rest (comma-separated IDs).
 		slackLinkedChannels: text('slack_linked_channels').notNull().default(''),
+		// Every message posted here is shown under Announcements on the dashboard.
+		slackBulletinChannel: text('slack_bulletin_channel').notNull().default(''),
 		updatedAt: updatedAt()
 	},
 	(t) => [
@@ -413,6 +415,25 @@ export const eventConfig = pgTable(
 		check('event_config_cap_check', sql`${t.maxPawsCap} > 0`)
 	]
 );
+
+// A copy of the announcements channel's messages, refreshed every minute by the bulletin job.
+export const bulletinPosts = pgTable(
+	'bulletin_posts',
+	{
+		// Slack's message timestamp, which is the message's id within its channel.
+		ts: text('ts').primaryKey(),
+		channel: text('channel').notNull(),
+		author: text('author').notNull().default(''),
+		authorAvatar: text('author_avatar'),
+		html: text('html').notNull(),
+		postedAt: timestamp('posted_at', { withTimezone: true }).notNull(),
+		edited: boolean('edited').notNull().default(false),
+		updatedAt: updatedAt()
+	},
+	(t) => [index('bulletin_posts_posted_idx').on(t.postedAt)]
+);
+
+export type BulletinPost = typeof bulletinPosts.$inferSelect;
 
 export const submissionStateEnum = pgEnum('submission_state', [
 	'queued',
