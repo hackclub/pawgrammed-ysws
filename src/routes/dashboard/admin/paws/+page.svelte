@@ -156,12 +156,30 @@
 		<div role="status" class="form-message" class:bad={!message.ok}>{message.text}</div>
 	{/if}
 
-	<p class="admin-summary">
-		{data.totals.circulating} paws in circulation. {data.totals.granted} granted{#if data.totals.removed},
-			{data.totals.removed} taken back{/if}, {data.totals.spent} spent on prizes, over {data.totals
-			.count}
-		{data.totals.count === 1 ? 'transaction' : 'transactions'}.
-	</p>
+	<div class="metrics">
+		<div class="metric">
+			<div class="metric-label">In circulation</div>
+			<div class="metric-value">{data.totals.circulating}</div>
+			<div class="metric-sub">paws makers hold now</div>
+		</div>
+		<div class="metric">
+			<div class="metric-label">Granted</div>
+			<div class="metric-value plus">{data.totals.granted}</div>
+			<div class="metric-sub">
+				{data.totals.removed ? `${data.totals.removed} taken back` : 'none taken back'}
+			</div>
+		</div>
+		<div class="metric">
+			<div class="metric-label">Spent on prizes</div>
+			<div class="metric-value">{data.totals.spent}</div>
+			<div class="metric-sub">after refunds</div>
+		</div>
+		<div class="metric">
+			<div class="metric-label">Transactions</div>
+			<div class="metric-value">{data.totals.count}</div>
+			<div class="metric-sub">in the whole ledger</div>
+		</div>
+	</div>
 
 	<div class="filters">
 		<div class="filter-pills" role="group" aria-label="Filter by direction">
@@ -420,6 +438,41 @@
 		border: 1.5px solid #211d1b;
 		object-fit: contain;
 		background: #fff8f0;
+	}
+	.metrics {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 200px));
+		gap: 10px;
+	}
+	@media (max-width: 720px) {
+		.metrics {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	.metric {
+		background: #fff8f0;
+		border: 2px solid #211d1b;
+		border-radius: 14px;
+		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.12);
+		padding: 10px 14px;
+	}
+	.metric-label {
+		font-size: 12.5px;
+		font-weight: 700;
+		color: #6b5a4e;
+	}
+	.metric-value {
+		font-size: 30px;
+		font-weight: 700;
+		line-height: 1.15;
+		color: #211d1b;
+	}
+	.metric-value.plus {
+		color: #1e7a3c;
+	}
+	.metric-sub {
+		font-size: 12px;
+		color: #6b5a4e;
 	}
 	.filters {
 		display: flex;

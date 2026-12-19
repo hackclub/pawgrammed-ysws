@@ -41,7 +41,6 @@ export function toAdminMaker(u: User): AdminMakerView {
 
 const LEDGER_LIMIT = 500;
 
-/** Newest ledger entries with the maker's and the acting admin's names, plus totals. */
 /** The newest ledger entries (or every entry of one maker), plus totals over the whole ledger. */
 export async function ledgerOverview(makerId?: string) {
 	const actor = alias(users, 'actor');
