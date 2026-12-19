@@ -9,13 +9,14 @@
 
 	type State = (typeof data.submissions)[number]['state'];
 
-	// Green: done so far. Yellow: waiting its turn. Orange: needs details first.
+	// Blue: in Airtable, waiting on Unified. Green: ready or in Unified. Yellow: waiting its turn.
+	// Orange: needs details first.
 	// Red: failed. Filled red: someone has to fix it in Airtable or Unified.
 	const STATE: Record<State, { label: string; cls: string }> = {
 		queued: { label: 'Queued', cls: 'tone-yellow' },
 		blocked: { label: 'Blocked', cls: 'tone-orange' },
-		sent: { label: 'In Airtable', cls: 'tone-green' },
-		unified_synced: { label: 'Unified synced', cls: 'tone-green-fill' },
+		sent: { label: 'In Airtable', cls: 'tone-blue' },
+		unified_synced: { label: 'Unified synced', cls: 'tone-green' },
 		error: { label: 'Error', cls: 'tone-red' },
 		needs_manual_fix: { label: 'Fix by hand', cls: 'tone-red-fill' },
 		revoked: { label: 'Removed', cls: 'tone-grey' }
@@ -373,10 +374,9 @@
 </div>
 
 <style>
-	.status-pill.tone-green-fill {
-		background: #1e7a3c;
-		border-color: #1e7a3c;
-		color: #fff8f0;
+	.status-pill.tone-blue {
+		border-color: #0b69a3;
+		color: #0b69a3;
 	}
 	.status-pill.tone-orange {
 		border-color: #c25e00;
