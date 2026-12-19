@@ -327,7 +327,7 @@ export async function importLegacyStore() {
 				eventName: str(cfg.event_name, 100) || 'Tailon',
 				submissionsOpen: cfg.submissions_open !== false,
 				resubmissionsOpen: cfg.resubmissions_open !== false,
-				startDate: dateOnly(cfg.start_date) ?? '2026-12-15',
+				startDate: dateOnly(cfg.start_date) ?? '2026-12-20',
 				endDate: dateOnly(cfg.end_date) ?? '2027-01-31',
 				multiplier: num(cfg.multiplier) > 0 ? num(cfg.multiplier) : 1,
 				maxPawsCap: Math.round(num(cfg.max_paws_cap)) > 0 ? Math.round(num(cfg.max_paws_cap)) : 25,

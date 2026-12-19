@@ -44,7 +44,7 @@ describe('Hackatime', () => {
 		expect(decrypt(after!.hackatimeToken)).toBe('ht-token');
 		expect(after!.hackatimeSeconds).toBe(7200);
 		const projectsCall = calls.find((c) => c.url.pathname === '/api/v1/authenticated/projects')!;
-		expect(projectsCall.url.searchParams.get('start_date')).toBe('2026-12-15');
+		expect(projectsCall.url.searchParams.get('start_date')).toBe('2026-12-20');
 	});
 
 	it('refuses and marks red (convicted) accounts', async () => {

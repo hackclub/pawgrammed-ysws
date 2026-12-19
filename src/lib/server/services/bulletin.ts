@@ -1,4 +1,4 @@
-import { desc, eq, notInArray } from 'drizzle-orm';
+import { desc, eq, gte, notInArray } from 'drizzle-orm';
 import { db } from '../db';
 import { bulletinPosts } from '../db/schema';
 import {
@@ -145,11 +145,13 @@ export async function syncBulletin() {
 	return changed || removed.length ? { changed, removed: removed.length } : undefined;
 }
 
-/** The newest announcements for the dashboard. */
+/** The newest announcements for the dashboard, from the event's start date (00:00 UTC) on. */
 export async function listBulletin(limit = 50) {
+	const { startDate } = await getEventConfig();
 	const rows = await db
 		.select()
 		.from(bulletinPosts)
+		.where(gte(bulletinPosts.postedAt, new Date(`${startDate}T00:00:00Z`)))
 		.orderBy(desc(bulletinPosts.postedAt))
 		.limit(limit);
 	return rows.map((r) => ({

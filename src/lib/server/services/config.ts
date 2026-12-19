@@ -8,7 +8,7 @@ export const DEFAULT_EVENT_CONFIG = {
 	eventName: 'Tailon',
 	submissionsOpen: true,
 	resubmissionsOpen: true,
-	startDate: '2026-12-15',
+	startDate: '2026-12-20',
 	endDate: '2027-01-31',
 	multiplier: 1,
 	maxPawsCap: 25,
