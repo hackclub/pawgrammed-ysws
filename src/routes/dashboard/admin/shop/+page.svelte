@@ -46,6 +46,59 @@
 		};
 	}
 
+	// --- filters ---
+	const isAvailable = (item: Item) => item.inStock && (item.stock === null || item.stock > 0);
+
+	let statusFilter = $state<'all' | 'in' | 'out'>('all');
+	let kindFilter = $state<'all' | 'shipment' | 'grant'>('all');
+	let sort = $state<'number' | 'price-asc' | 'price-desc' | 'name' | 'stock'>('number');
+	let search = $state('');
+
+	const filtered = $derived.by(() => {
+		const q = search.trim().toLowerCase();
+		const rows = data.items.filter((item) => {
+			if (statusFilter === 'in' && !isAvailable(item)) return false;
+			if (statusFilter === 'out' && isAvailable(item)) return false;
+			if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+			if (!q) return true;
+			return [`#${item.number}`, item.name, item.description, ...item.variants]
+				.join(' ')
+				.toLowerCase()
+				.includes(q);
+		});
+		switch (sort) {
+			case 'price-asc':
+				return rows.toSorted((a, b) => a.price - b.price);
+			case 'price-desc':
+				return rows.toSorted((a, b) => b.price - a.price);
+			case 'name':
+				return rows.toSorted((a, b) => a.name.localeCompare(b.name));
+			case 'stock': {
+				// Sold out first, then fewest left; unlimited stock goes last.
+				const left = (item: Item) => (isAvailable(item) ? (item.stock ?? Infinity) : 0);
+				return rows.toSorted((a, b) => left(a) - left(b) || a.number.localeCompare(b.number));
+			}
+			default:
+				return rows;
+		}
+	});
+
+	const counts = $derived({
+		all: data.items.length,
+		in: data.items.filter(isAvailable).length,
+		out: data.items.filter((i) => !isAvailable(i)).length
+	});
+
+	const filtering = $derived(
+		statusFilter !== 'all' || kindFilter !== 'all' || search.trim() !== ''
+	);
+
+	function clearFilters() {
+		statusFilter = 'all';
+		kindFilter = 'all';
+		search = '';
+	}
+
 	function confirmRemove({ cancel }: { cancel: () => void }) {
 		if (!confirm('Are you sure you want to remove this reward from the catalog?')) {
 			cancel();
@@ -71,6 +124,61 @@
 		<div class="form-message" class:bad={!pageMessage.ok} role="status">{pageMessage.text}</div>
 	{/if}
 
+	{#if data.items.length}
+		<div class="filters">
+			<div class="filter-pills" role="group" aria-label="Filter by status">
+				{#each [['all', 'All'], ['in', 'In stock'], ['out', 'Sold out']] as const as [value, text] (value)}
+					<button
+						type="button"
+						class="btn btn-secondary pill"
+						class:on={statusFilter === value}
+						aria-pressed={statusFilter === value}
+						onclick={() => (statusFilter = value)}
+					>
+						{text} ({counts[value]})
+					</button>
+				{/each}
+			</div>
+			<div class="selects">
+				<label>
+					<span class="sr-only">Filter by type</span>
+					<select class="form-control" bind:value={kindFilter}>
+						<option value="all">All types</option>
+						<option value="shipment">Shipments</option>
+						<option value="grant">Grants</option>
+					</select>
+				</label>
+				<label>
+					<span class="sr-only">Sort</span>
+					<select class="form-control" bind:value={sort}>
+						<option value="number">Item number</option>
+						<option value="price-asc">Cheapest first</option>
+						<option value="price-desc">Priciest first</option>
+						<option value="name">Name A–Z</option>
+						<option value="stock">Fewest left first</option>
+					</select>
+				</label>
+			</div>
+			<label class="search">
+				<span class="sr-only">Search items</span>
+				<input
+					type="search"
+					class="form-control"
+					placeholder="Search name, description, variant, #…"
+					bind:value={search}
+				/>
+			</label>
+		</div>
+
+		{#if filtering}
+			<p class="filter-summary">
+				Showing {filtered.length} of {data.items.length}
+				{data.items.length === 1 ? 'item' : 'items'}.
+				<button type="button" class="link-btn" onclick={clearFilters}>Clear filters</button>
+			</p>
+		{/if}
+	{/if}
+
 	<div class="people-table-wrap">
 		<table class="people-table">
 			<thead>
@@ -85,8 +193,8 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.items as item (item.id)}
-					{@const available = item.inStock && (item.stock === null || item.stock > 0)}
+				{#each filtered as item (item.id)}
+					{@const available = isAvailable(item)}
 					<tr>
 						<td>
 							<div style="display: flex; align-items: center; gap: 10px;">
@@ -164,7 +272,7 @@
 				{:else}
 					<tr>
 						<td colspan="7" style="text-align: center; color: #888; padding: 24px;">
-							No shop items in catalog.
+							{data.items.length ? 'No items match these filters.' : 'No shop items in catalog.'}
 						</td>
 					</tr>
 				{/each}
@@ -321,6 +429,63 @@
 		color: #6b5a4e;
 		border: 1.5px solid currentColor;
 		white-space: nowrap;
+	}
+	.filters {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.filter-pills,
+	.selects {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.pill {
+		font-size: 12px;
+		padding: 4px 12px;
+	}
+	.pill.on {
+		background: #211d1b;
+		color: #fff8f0;
+	}
+	.selects select {
+		font-size: 12.5px;
+		padding: 5px 10px;
+		width: auto;
+	}
+	.search {
+		flex: 1 1 220px;
+		max-width: 340px;
+	}
+	.search input {
+		width: 100%;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.filter-summary {
+		margin: 0;
+		font-size: 12.5px;
+		color: #4a3f38;
+	}
+	.link-btn {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: #211d1b;
+		cursor: pointer;
+		margin-left: 6px;
+		text-decoration: underline;
+		font-weight: 600;
 	}
 	.small {
 		font-size: 11px;
