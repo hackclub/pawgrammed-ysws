@@ -31,7 +31,8 @@
 }
 
 html {
-	background-image: url('/bg.jpg');
+	background-color: #faf3e7;
+	background-image: url('/images/tailon-doodles.svg');
 	background-size: cover;
 	background-position: center;
 	background-repeat: no-repeat;
