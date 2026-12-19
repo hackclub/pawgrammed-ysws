@@ -75,7 +75,7 @@ export const variables = defineEnvVars({
 	},
 	UNIFIED_AIRTABLE_TOKEN: {
 		description:
-			'Read-only PAT (data.records:read) on the Unified YSWS base, for duplicate checks.',
+			'Optional read-only PAT (data.records:read) on the Unified YSWS base, for duplicate checks. Without it they go through the public Airbridge API, which only matches whole links.',
 		schema: optional
 	},
 	UNIFIED_AIRTABLE_BASE_ID: {

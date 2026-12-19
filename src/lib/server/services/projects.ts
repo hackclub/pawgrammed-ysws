@@ -1081,6 +1081,34 @@ export async function listApprovedForExplore() {
 }
 
 /**
+ * Why a project that another program (or another Tailon project) already covers isn't the same
+ * work paid twice. Set on its own for an Ari approval that is on hold for it.
+ */
+export async function setDuplicateJustification(projectId: string, actorId: string, note: string) {
+	const text = note.trim().slice(0, 5000);
+	await db.transaction(async (tx) => {
+		const [project] = await tx
+			.select({ duplicateJustification: projects.duplicateJustification })
+			.from(projects)
+			.where(eq(projects.id, projectId))
+			.for('update');
+		if (!project) throw new ProjectError('Project not found.', 404);
+		if (project.duplicateJustification === text) return;
+		await tx
+			.update(projects)
+			.set({ duplicateJustification: text })
+			.where(eq(projects.id, projectId));
+		await logEvent(tx, {
+			projectId,
+			actorId,
+			type: 'note',
+			internal: true,
+			message: text ? `Duplicate justification: ${text}` : 'Duplicate justification removed.'
+		});
+	});
+}
+
+/**
  * An organizer confirms an unusual name (no last name, or initials) is the maker's real one.
  * The note is kept on the maker and goes into the Unified justification.
  */

@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import { z } from 'zod';
 import { programAirtable } from '#lib/server/integrations/airtable.ts';
-import { unifiedConfigured } from '#lib/server/integrations/unified.ts';
+import { unifiedSource } from '#lib/server/integrations/unified.ts';
 import {
 	listSubmissions,
 	pushSubmission,
@@ -57,7 +57,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		submissions,
 		counts,
 		airtableConfigured: Boolean(programAirtable()),
-		unifiedConfigured: unifiedConfigured()
+		unifiedSource: unifiedSource()
 	};
 };
 

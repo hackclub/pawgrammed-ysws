@@ -104,15 +104,24 @@
 	{#if !data.airtableConfigured}
 		<p class="warn-box">Airtable isn't configured, so nothing can be sent.</p>
 	{/if}
-	{#if !data.unifiedConfigured}
-		<p class="warn-box">The Unified duplicate check isn't configured, so check links by hand.</p>
-	{/if}
 	<p class="admin-summary">
 		{data.counts.sent} sent to the Tailon Airtable, {data.counts.unified_synced} seen by Unified, {data
 			.counts.queued} queued, {data.counts.blocked} blocked, {data.counts.error +
 			data.counts.needs_manual_fix} with errors{#if data.counts.needs_manual_fix}&nbsp;({data.counts
-				.needs_manual_fix} to fix by hand){/if}, {data.counts.revoked} removed. Hack Club's own automation
-		forwards Airtable records to Unified YSWS; nothing here writes to Unified directly.
+				.needs_manual_fix} to fix by hand){/if}, {data.counts.revoked} removed.
+	</p>
+	<p class="admin-summary">
+		An approved project gets a record in the Tailon Airtable. It reaches Unified YSWS once someone
+		ticks <b>Automation - Submit to Unified YSWS</b> on that record: Hack Club's script then checks
+		it and writes the YSWS ID, or an error, back onto the record, and it shows up here. Nothing here
+		writes to Unified.
+		{#if data.unifiedSource === 'airbridge'}
+			Before approval, each project's links are looked up in Unified through Hack Club's public
+			Airbridge, which only matches whole links.
+		{:else}
+			Before approval, each project's links are searched for in Unified.
+		{/if}
+		A match needs a duplicate justification before it can be approved.
 	</p>
 
 	<div class="people-table-wrap">

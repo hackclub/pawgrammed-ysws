@@ -44,8 +44,13 @@ async function seed(makerOverrides: Partial<typeof users.$inferInsert> = {}) {
 	return { admin, maker };
 }
 
-function externalServices(opts: { eligibility?: string } = {}) {
+function externalServices(
+	opts: { eligibility?: string; unified?: { id: string; fields: Record<string, unknown> }[] } = {}
+) {
 	return mockFetch((url, init) => {
+		// The Unified YSWS duplicate search (a read; every other Airtable call here writes).
+		if (opts.unified && url.hostname === 'api.airtable.com' && !init?.method)
+			return Response.json({ records: opts.unified });
 		if (url.hostname === 'auth.hackclub.com' && url.pathname === '/api/external/check') {
 			return Response.json({ result: opts.eligibility ?? 'verified_eligible' });
 		}
@@ -77,7 +82,8 @@ describe('reviewing projects', () => {
 			.from(yswsSubmissions)
 			.where(eq(yswsSubmissions.projectId, 'p1'));
 		expect(sub).toMatchObject({ state: 'sent', recordId: 'recAAAAAAAAAAAAAA', pushedMinutes: 180 });
-		const sent = calls.find((c) => c.url.hostname === 'api.airtable.com')!.body as {
+		const sent = calls.find((c) => c.url.hostname === 'api.airtable.com' && c.method === 'POST')!
+			.body as {
 			fields: Record<string, unknown>;
 		};
 		expect(sent.fields['Optional - Override Hours Spent']).toBe(3);
@@ -170,7 +176,9 @@ describe('reviewing projects', () => {
 		expect(await balanceOf(db, maker.id)).toBe(0);
 		const subs = await db.select().from(yswsSubmissions).where(eq(yswsSubmissions.projectId, 'p1'));
 		expect(subs).toHaveLength(0);
-		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
+		expect(calls.some((c) => c.url.hostname === 'api.airtable.com' && c.method !== 'GET')).toBe(
+			false
+		);
 	});
 
 	it('refuses an approval only the reviewer can fix', async () => {
@@ -198,6 +206,37 @@ describe('reviewing projects', () => {
 				duplicateJustification: ''
 			})
 		).rejects.toThrow(/Can't approve yet: .*no duplicate justification/);
+	});
+
+	it('needs a duplicate justification when another program already paid for the links', async () => {
+		const { admin } = await seed();
+		const repoUrl = 'https://github.com/kid/paid-elsewhere';
+		await db.update(projects).set({ repoUrl }).where(eq(projects.id, 'p1'));
+		externalServices({
+			unified: [
+				{ id: 'recU', fields: { 'Code URL': repoUrl, 'YSWS–Name': 'Arcade', 'Hours Spent': '4' } }
+			]
+		});
+		const review = {
+			decision: 'approved' as const,
+			approvedHours: 3,
+			noteToMaker: '',
+			internalNote: ''
+		};
+		await expect(
+			reviewProject(admin, 'p1', { ...review, duplicateJustification: '' })
+		).rejects.toThrow(
+			/Can't approve yet: Its links are already in Unified YSWS from Arcade and there is no duplicate justification/
+		);
+		const [held] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(held!.status).toBe('submitted');
+
+		await reviewProject(admin, 'p1', {
+			...review,
+			duplicateJustification: 'Arcade paid for v1; these 3h are the new multiplayer mode.'
+		});
+		const [approved] = await db.select().from(projects).where(eq(projects.id, 'p1'));
+		expect(approved!.status).toBe('approved');
 	});
 });
 

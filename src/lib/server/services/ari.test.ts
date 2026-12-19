@@ -209,7 +209,7 @@ describe('Ari reviews', () => {
 		});
 		expect(await balanceOf(db, maker.id)).toBeGreaterThan(0);
 		const fields = (
-			calls.find((c) => c.url.hostname === 'api.airtable.com')!.body as {
+			calls.find((c) => c.url.hostname === 'api.airtable.com' && c.method === 'POST')!.body as {
 				fields: Record<string, unknown>;
 			}
 		).fields;
@@ -599,7 +599,9 @@ describe('Ari decisions Tailon handles with care', () => {
 		const [note] = await db.select().from(notifications).where(eq(notifications.userId, maker.id));
 		expect(note!.message).toMatch(/looks like initials[\s\S]*#tailon-help/);
 		expect(note!.message).not.toMatch(/maker's legal/);
-		expect(calls.some((c) => c.url.hostname === 'api.airtable.com')).toBe(false);
+		expect(calls.some((c) => c.url.hostname === 'api.airtable.com' && c.method !== 'GET')).toBe(
+			false
+		);
 	});
 
 	it('turns an automatic Ari rejection into changes the maker can fix', async () => {

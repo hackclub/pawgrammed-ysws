@@ -18,7 +18,7 @@ import {
 	programAirtable,
 	updateRecord
 } from '../integrations/airtable';
-import { normalizeLink } from '../integrations/unified';
+import { findUnifiedDuplicates, normalizeLink } from '../integrations/unified';
 import { getEventConfig } from './config';
 import { ageOn } from './eligibility';
 import { isMovingImage, isVideoLink, nameProblems } from './ship-checks';
@@ -253,10 +253,30 @@ async function payloadFor(exec: Executor, project: Project, facts?: ShipFacts) {
 	return buildPayload(project, maker ?? null, { startDate, otherProjects: others, facts });
 }
 
+/**
+ * Another program already paid for these links, and nobody has said why this isn't the same
+ * work twice. Hack Club's submission script turns such a record away, so it is caught at
+ * approval, while the reviewer can still write the justification and cut the hours. A check
+ * that couldn't run doesn't hold anything up: Hack Club's script checks again.
+ */
+async function unifiedDuplicateProblem(project: Project) {
+	if (project.duplicateJustification.trim()) return null;
+	const check = await findUnifiedDuplicates({
+		codeUrl: project.repoUrl,
+		playableUrl: project.demoUrl
+	});
+	if (check.status !== 'found') return null;
+	const programs = [...new Set(check.matches.map((m) => m.program))].join(', ');
+	return `Its links are already in Unified YSWS from ${programs} and there is no duplicate justification`;
+}
+
 /** What would keep this ship out of Airtable if it were approved now for `minutes`. */
 export async function approvalProblems(project: Project, minutes: number) {
-	const payload = await payloadFor(db, project, { ...currentShipFacts(project), minutes });
-	return payload.validation.errors;
+	const [payload, duplicate] = await Promise.all([
+		payloadFor(db, project, { ...currentShipFacts(project), minutes }),
+		unifiedDuplicateProblem(project)
+	]);
+	return duplicate ? [...payload.validation.errors, duplicate] : payload.validation.errors;
 }
 
 /** Makes sure an approved ship has a submission row, queued for sending. */

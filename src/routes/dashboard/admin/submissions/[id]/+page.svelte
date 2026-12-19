@@ -296,20 +296,21 @@
 						links (see the banner above).
 					</div>
 				{:else if dup.status === 'clear' && dup.hasLinks}
-					<div class="check good">No matches for the code or playable link in Unified YSWS.</div>
+					<div class="check good">
+						No matches for the code or playable link in Unified YSWS.
+						{#if dup.exactOnly}
+							Only whole links were compared, so a link that sits inside a longer one would be
+							missed.
+						{/if}
+					</div>
 				{:else if dup.status === 'clear'}
 					<div class="check wait">
 						Not checked: the project has no code or playable link to search for.
 					</div>
-				{:else if dup.status === 'unconfigured'}
-					<div class="check wait">
-						Not configured: no Unified YSWS token is set, so this project was <strong>not</strong>
-						checked. Search Unified YSWS for the links by hand before approving.
-					</div>
 				{:else}
 					<div class="check wait">
-						Could not check: Unified YSWS did not answer. This project was <strong>not</strong> checked;
-						reload to try again or search by hand.
+						Could not check: Unified YSWS did not answer, or the links are too long to look up. This
+						project was <strong>not</strong> checked; reload to try again or search by hand.
 					</div>
 				{/if}
 			</section>
@@ -483,8 +484,23 @@
 					{#if data.ari.held}
 						<form method="POST" action="?/applyHeld" use:enhance={onAction}>
 							<p class="hint">
-								Ari approved this, but the maker wasn't eligible then. Once that's fixed, apply it.
+								Ari approved this, but it couldn't go through then (the timeline says why). Once
+								that's fixed, apply it.
 							</p>
+							<div class="form-group dup-field">
+								<label for="heldDupJustification">
+									{dup.status === 'found'
+										? 'Duplicate justification (required before it goes to Airtable)'
+										: 'Duplicate justification (only if the hold asks for one)'}
+								</label>
+								<textarea
+									id="heldDupJustification"
+									name="duplicateJustification"
+									class="form-control"
+									rows="3"
+									placeholder="What was built after the earlier grant, and why these hours are new"
+									value={data.duplicateJustification}></textarea>
+							</div>
 							<button class="btn btn-primary" type="submit" disabled={busy}>
 								Apply Ari's approval
 							</button>

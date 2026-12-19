@@ -15,6 +15,7 @@ import {
 	reviewInput,
 	reviewProject,
 	sendToAri,
+	setDuplicateJustification,
 	setNameNote,
 	toProjectView
 } from '#lib/server/services/projects.ts';
@@ -53,7 +54,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		findUnifiedDuplicates({ codeUrl: project.repoUrl, playableUrl: project.demoUrl }).catch(
 			(err): DuplicateCheck => {
 				console.error('Duplicate check failed:', err);
-				return { status: 'inconclusive', matches: [] };
+				return { status: 'inconclusive', matches: [], exactOnly: false };
 			}
 		),
 		previewPayload(project.id),
@@ -133,9 +134,11 @@ export const actions: Actions = {
 			throw err;
 		}
 	},
-	applyHeld: async ({ locals, params }) => {
+	applyHeld: async ({ request, locals, params }) => {
 		if (!locals.isAdmin || !locals.user) error(404, 'Not found');
+		const raw = (await request.formData()).get('duplicateJustification');
 		try {
+			if (typeof raw === 'string') await setDuplicateJustification(params.id, locals.user.id, raw);
 			await applyHeldApproval(locals.user.id, params.id);
 			return { done: "Applied Ari's approval." };
 		} catch (err) {
