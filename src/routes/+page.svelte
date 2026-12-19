@@ -41,17 +41,27 @@
 	const openFaqs = new SvelteSet<number>();
 	const toggleFaq = (i: number) => (openFaqs.has(i) ? openFaqs.delete(i) : openFaqs.add(i));
 
-	const shopItems = [
-		{ img: '/images/cat-ears.webp', alt: 'Cat ears', name: 'cat ears', hours: 6 },
-		{ img: '/images/furtail.webp', alt: 'Animal tails', name: 'furtail', hours: 6 },
-		{ img: '/images/paws.webp', alt: 'Animal paws', name: 'paws', hours: 6 },
-		{
-			img: '/images/protobean-plush.webp',
-			alt: 'Protobean plush',
-			name: 'protobean plush',
-			hours: 10
-		}
-	];
+	// Two rows of rewards drift in opposite directions. Each row gets every other item, so the
+	// same reward never shows in both rows at once; a short row is repeated so it can loop.
+	const imgSrc = (src: string) =>
+		!src
+			? '/images/catears.jpg'
+			: /^(https?:)?\/\//.test(src) || src.startsWith('/')
+				? src
+				: `/${src}`;
+	const rows = $derived.by(() => {
+		const items = data.rewards;
+		const split =
+			items.length > 1
+				? [items.filter((_, i) => i % 2 === 0), items.filter((_, i) => i % 2 === 1)]
+				: [items];
+		return split.map((list) => {
+			const reps = Math.max(1, Math.ceil(7 / list.length));
+			return Array.from({ length: reps }, () => list).flat();
+		});
+	});
+	// Small fixed tilts, so the cards look laid down by hand rather than lined up.
+	const TILTS = [-2.5, 1.5, -1, 2.5, -1.8, 0.8, 2, -0.6];
 
 	// ---------- intro: the paw appears, then zooms in on its own ----------
 	// Scrolling, tapping or a key press skips ahead. Skipped entirely when coming back from a
@@ -551,16 +561,40 @@
 	<section class="shop" id="shop">
 		<h2>Rewards</h2>
 		<p class="shop-subtitle">you made stuff, now get the goods.</p>
-		<div class="shop-items">
-			{#each shopItems as item, i (item.name)}
-				<div class="shop-item">
-					<span class="item-number">{String(i + 1).padStart(2, '0')}</span>
-					<div class="item-image"><img src={item.img} alt={item.alt} /></div>
-					<h3>{item.name}</h3>
-					<p>{item.hours} hours</p>
-				</div>
-			{/each}
-		</div>
+		{#if data.rewards.length}
+			<!-- The moving rows repeat items, so screen readers get this plain list instead. -->
+			<ul class="sr-only">
+				{#each data.rewards as item (item.id)}
+					<li>{item.name}: about {item.hours} {item.hours === 1 ? 'hour' : 'hours'} of coding</li>
+				{/each}
+			</ul>
+			<div class="reward-rows" aria-hidden="true">
+				{#each rows as row, r (r)}
+					<div class="reward-row" class:reverse={r % 2 === 1} style:--duration="{row.length * 7}s">
+						<!-- The list is drawn twice and slid by half its width, so the loop has no seam. -->
+						<div class="reward-track">
+							{#each [0, 1] as copy (copy)}
+								{#each row as item, i (`${copy}-${i}`)}
+									<div class="reward-card" style:--tilt="{TILTS[(i + r * 3) % TILTS.length]}deg">
+										<img src="/images/shop-item-card.png" class="reward-frame" alt="" />
+										<span class="reward-window">
+											<img src={imgSrc(item.image)} alt="" loading="lazy" />
+										</span>
+										<span class="reward-body">
+											<span class="reward-name">{item.name}</span>
+											<span class="reward-hours">
+												~{item.hours}
+												{item.hours === 1 ? 'hour' : 'hours'} of coding
+											</span>
+										</span>
+									</div>
+								{/each}
+							{/each}
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
 	</section>
 
 	<section class="faq-section">

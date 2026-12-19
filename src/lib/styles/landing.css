@@ -735,50 +735,143 @@ button {
 	margin-bottom: 28px;
 }
 
-.shop-item {
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ---------- rewards: two rows drifting in opposite directions ---------- */
+.reward-rows {
+	/* Full-bleed: the rows run off both edges of the screen, not the 1000px column. */
+	width: 100vw;
+	margin-left: calc(50% - 50vw);
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding: 34px 0 10px;
+	mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+
+.reward-row {
+	overflow: hidden;
+	/* Room for the ears and the tilt, which would otherwise be clipped. */
+	padding: 14px 0 18px;
+}
+
+.reward-track {
+	display: flex;
+	gap: clamp(18px, 2.4vw, 34px);
+	width: max-content;
+	animation: reward-drift var(--duration, 50s) linear infinite;
+}
+
+.reward-row.reverse .reward-track {
+	animation-direction: reverse;
+}
+
+/* Second row starts part-way through, so its cards don't line up under the first row's. */
+.reward-row.reverse {
+	margin-left: calc(-1 * clamp(80px, 9vw, 130px));
+}
+
+.reward-row:hover .reward-track {
+	animation-play-state: paused;
+}
+
+@keyframes reward-drift {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		/* Half the track (one copy of the list) plus half a gap, so copy two lands where copy one began. */
+		transform: translateX(calc(-50% - clamp(18px, 2.4vw, 34px) / 2));
+	}
+}
+
+.reward-card {
 	position: relative;
-	padding: 22px;
-	background-color: #fff8f0;
-	border: 2px solid #211d1b;
-	border-radius: 16px;
-	text-align: center;
+	flex: none;
+	width: clamp(150px, 15vw, 210px);
+	aspect-ratio: 860 / 1393;
+	container-type: inline-size;
+	transform: rotate(var(--tilt, 0deg));
+	transition: transform 0.25s ease;
+	filter: drop-shadow(0 5px 0 rgba(33, 29, 27, 0.12));
 }
 
-.shop-items {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-	gap: 20px;
+.reward-card:hover {
+	transform: rotate(0deg) translateY(-8px) scale(1.04);
 }
 
-.item-image img {
+.reward-frame {
+	position: absolute;
+	inset: 0;
 	width: 100%;
-	max-width: 180px;
-	height: 150px;
+	height: 100%;
+	pointer-events: none;
+}
+
+.reward-window {
+	position: absolute;
+	top: 19%;
+	left: 3%;
+	width: 94%;
+	height: 34%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.reward-window img {
+	max-width: 84%;
+	max-height: 88%;
 	object-fit: contain;
 }
 
-.item-number {
+.reward-body {
 	position: absolute;
-	top: 12px;
-	left: 14px;
-	font-size: 15px;
-	opacity: 0.6;
+	top: 57%;
+	left: 7%;
+	width: 86%;
+	height: 36%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5em;
+	text-align: center;
 }
 
-.item-image {
-	font-size: 48px;
-	margin: 12px 0;
+.reward-name {
+	font-family: 'main', cursive, sans-serif;
+	font-size: clamp(14px, 10cqi, 24px);
+	line-height: 1.1;
+	color: #211d1b;
+	text-transform: capitalize;
 }
 
-.shop-item h3 {
-	font-size: 20px;
-	margin: 10px 0;
+.reward-hours {
+	font-family: 'Fredoka', sans-serif;
+	font-weight: 600;
+	font-size: clamp(11px, 6.6cqi, 16px);
+	color: #6b5a4e;
 }
 
-.shop-item p {
-	font-size: 20px;
-	line-height: 1.5;
-	min-height: 42px;
+@media (prefers-reduced-motion: reduce) {
+	/* No drifting: each row becomes a strip people can scroll sideways themselves. */
+	.reward-row {
+		overflow-x: auto;
+	}
+	.reward-track {
+		animation: none;
+	}
+	.reward-row.reverse {
+		margin-left: 0;
+	}
 }
 
 .shop-button {
