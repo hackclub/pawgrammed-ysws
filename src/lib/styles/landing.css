@@ -146,14 +146,16 @@ button {
 }
 
 .pawgrammed {
-	font-family: var(--font-display);
-	font-size: clamp(48px, 10.5vw, 140px);
-	line-height: 1;
-	letter-spacing: 3px;
-	color: #211d1b;
-	text-align: center;
 	display: inline-block;
+	width: clamp(260px, 44vw, 600px);
 	margin: 0;
+	line-height: 0;
+}
+
+.pawgrammed img {
+	display: block;
+	width: 100%;
+	height: auto;
 }
 
 .hero-subtext {

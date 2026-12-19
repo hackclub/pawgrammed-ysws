@@ -363,7 +363,9 @@
 
 	<header class="topbar" id="top">
 		<div class="hero-brand">
-			<a href="#top" class="pawgrammed">TAILON</a>
+			<a href="#top" class="pawgrammed">
+				<img src="/images/tailon-wordmark.svg" alt="Tailon" width="1081" height="414" />
+			</a>
 			<p class="hero-subtext">
 				Ship animal themed projects.<br />
 				Get animal themed prizes.
