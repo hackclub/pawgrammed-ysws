@@ -57,6 +57,7 @@ export type ConnectResult =
 				| 'token_exchange_failed'
 				| 'profile_unavailable'
 				| 'account_already_linked'
+				| 'different_account'
 				| 'hackatime_banned';
 	  };
 
@@ -94,6 +95,18 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 		.from(users)
 		.where(and(eq(users.hackatimeId, me.id), ne(users.id, user.id)));
 	if (other) return { ok: false, error: 'account_already_linked' };
+
+	// Once something has been shipped, the hours behind it belong to the account that was linked
+	// then. Swapping in another account would count that account's time on the same projects, so
+	// only an admin can clear the link first.
+	if (user.hackatimeId && user.hackatimeId !== me.id) {
+		const [shipped] = await db
+			.select({ id: projects.id })
+			.from(projects)
+			.where(and(eq(projects.userId, user.id), ne(projects.status, 'draft')))
+			.limit(1);
+		if (shipped) return { ok: false, error: 'different_account' };
+	}
 
 	const projectsList = list ?? [];
 	await db
@@ -302,4 +315,35 @@ async function sweepUnconnected(summary: {
 		}
 	};
 	await Promise.all(Array.from({ length: 4 }, worker));
+}
+
+/**
+ * Admin only: forgets which Hackatime account a maker linked, so they can connect a different
+ * one after shipping. A flagged account stays on record, or the flag could be dodged this way.
+ */
+export async function resetHackatimeLink(userId: string, adminId: string) {
+	const [user] = await db.select().from(users).where(eq(users.id, userId));
+	if (!user) return { ok: false as const, message: 'That maker no longer exists.' };
+	if (user.hackatimeBannedAt)
+		return {
+			ok: false as const,
+			message: 'This maker is flagged on Hackatime, so the link stays on record.'
+		};
+	if (!user.hackatimeId)
+		return { ok: false as const, message: 'This maker has no Hackatime account linked.' };
+	await db
+		.update(users)
+		.set({
+			hackatimeId: null,
+			hackatimeToken: null,
+			hackatimeSlackId: null,
+			hackatimeGithub: null,
+			hackatimeTrustLevel: null,
+			hackatimeConnectedAt: null,
+			hackatimeProjects: [],
+			hackatimeSeconds: 0
+		})
+		.where(eq(users.id, userId));
+	console.log(`Hackatime link reset for ${userId} by admin ${adminId}`);
+	return { ok: true as const, name: user.name };
 }

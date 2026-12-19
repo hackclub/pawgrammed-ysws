@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	let query = $state('');
 	let refreshing = $state(false);
@@ -66,6 +67,9 @@
 			</button>
 		</div>
 	</div>
+	{#if form?.message}
+		<div class="people-notice" role="status">{form.message}</div>
+	{/if}
 	<div class="people-table-wrap">
 		<table class="people-table">
 			<thead>
@@ -112,6 +116,23 @@
 								>
 									not connected
 								</span>{/if}
+							{#if p.hackatimeLinked && !p.hackatimeFlagged}
+								<form
+									method="POST"
+									action="?/resetHackatime"
+									use:enhance={({ cancel }) => {
+										if (
+											!confirm(
+												`Reset the Hackatime link for ${p.name}? They will have to connect Hackatime again, and can then use a different account.`
+											)
+										)
+											cancel();
+									}}
+								>
+									<input type="hidden" name="userId" value={p.id} />
+									<button class="link-reset" type="submit">Reset link</button>
+								</form>
+							{/if}
 						</td>
 						<td><span class="tone {st.tone}">{st.label}</span></td>
 						<td style="font-size: 11.5px; color: #6a5e56;">
@@ -132,6 +153,24 @@
 </div>
 
 <style>
+	.people-notice {
+		border: 2px solid #211d1b;
+		border-radius: 8px;
+		background: #fff8e8;
+		padding: 8px 12px;
+		font-size: 12.5px;
+	}
+	.link-reset {
+		display: block;
+		margin-top: 2px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: #8a5a2b;
+		font-size: 10.5px;
+		text-decoration: underline;
+		cursor: pointer;
+	}
 	.avatar {
 		width: 26px;
 		height: 26px;

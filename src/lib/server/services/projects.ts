@@ -1,18 +1,21 @@
-import { and, asc, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, type Executor } from '../db';
 import {
 	pawsLedger,
 	projectEvents,
+	projectVersions,
 	projects,
 	users,
 	yswsSubmissions,
 	type Project,
-	type User
+	type ProjectVersion,
+	type User,
+	type VersionFields
 } from '../db/schema';
 import { makeId } from '../crypto';
 import { checkbox, httpUrlOr, optionalHttpUrl, text, uniqueList } from '../validation';
-import type { ProjectView } from '#lib/types.ts';
+import type { ProjectView, VersionView } from '#lib/types.ts';
 import { featureSet } from '#lib/features.ts';
 import { getEventConfig } from './config';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
@@ -45,6 +48,17 @@ import {
 
 export const MAX_PROJECTS_PER_USER = 50;
 
+/** Whether two reads of a project would ship the same thing. */
+function sameShipContent(a: Project, b: Project) {
+	return (
+		UPDATE_FIELDS.every((k) => a[k] === b[k]) &&
+		a.status === b.status &&
+		a.ship === b.ship &&
+		a.isPriorProject === b.isPriorProject &&
+		a.hackatimeProjects.join('\n') === b.hackatimeProjects.join('\n')
+	);
+}
+
 // Work finished after a response is sent (Airtable pushes for Ari's webhook), so tests and
 // shutdown can wait for it.
 const background = new Set<Promise<unknown>>();
@@ -70,9 +84,99 @@ const UPDATE_FIELDS = [
 	'updateDescription',
 	'reviewerNote'
 ] as const;
-type UpdateFields = Pick<Project, (typeof UPDATE_FIELDS)[number]>;
-const updateFieldsOf = (p: UpdateFields): UpdateFields =>
-	Object.fromEntries(UPDATE_FIELDS.map((k) => [k, p[k]])) as UpdateFields;
+type UpdateFields = VersionFields;
+const updateFieldsOf = (p: Partial<UpdateFields>): UpdateFields =>
+	Object.fromEntries(
+		UPDATE_FIELDS.map((k) => [k, typeof p[k] === 'string' ? p[k] : ''])
+	) as UpdateFields;
+
+/**
+ * Versions: v1 is a project's first ship and every update is the next one. The project row holds
+ * what is live. Each decided ship is also kept as a version, so an update that isn't approved
+ * never replaces the approved project, and the maker never loses what they wrote for it.
+ */
+async function saveVersion(
+	exec: Executor,
+	project: Project,
+	outcome: ProjectVersion['outcome'],
+	note: string,
+	minutes: number
+) {
+	const values = {
+		outcome,
+		fields: updateFieldsOf(project),
+		note,
+		minutes,
+		decidedAt: new Date()
+	};
+	await exec
+		.insert(projectVersions)
+		.values({ projectId: project.id, ship: project.ship, ...values })
+		.onConflictDoUpdate({
+			target: [projectVersions.projectId, projectVersions.ship],
+			set: values
+		});
+}
+
+const dropVersion = (exec: Executor, projectId: string, ship: number) =>
+	exec
+		.delete(projectVersions)
+		.where(and(eq(projectVersions.projectId, projectId), eq(projectVersions.ship, ship)));
+
+/** The project as it was last approved before its current ship, or null if that isn't known. */
+async function approvedBefore(exec: Executor, project: Project): Promise<UpdateFields | null> {
+	const [version] = await exec
+		.select({ fields: projectVersions.fields })
+		.from(projectVersions)
+		.where(
+			and(
+				eq(projectVersions.projectId, project.id),
+				eq(projectVersions.outcome, 'approved'),
+				lt(projectVersions.ship, project.ship)
+			)
+		)
+		.orderBy(desc(projectVersions.ship))
+		.limit(1);
+	if (version) return updateFieldsOf(version.fields);
+	// Ships from before versions were kept: the copy saved when the update was shipped. A
+	// resubmission after changes were requested has no copy, so look back for the one that does.
+	const shipped = await exec
+		.select({ data: projectEvents.data })
+		.from(projectEvents)
+		.where(and(eq(projectEvents.projectId, project.id), eq(projectEvents.type, 'submitted')))
+		.orderBy(desc(projectEvents.createdAt), desc(projectEvents.id))
+		.limit(50);
+	const before = shipped
+		.map((e) => (e.data as { before?: Partial<UpdateFields> } | null)?.before)
+		.find((b) => b && typeof b === 'object');
+	return before ? updateFieldsOf(before) : null;
+}
+
+/**
+ * A rejected update is kept as a version while the project shows the approved one. When that ship
+ * is decided again (or reopened), its content goes back on the project first, so the decision
+ * lands on what was actually reviewed.
+ */
+async function reviveRejected(exec: Executor, project: Project): Promise<Project> {
+	if (project.status !== 'approved' || project.ship <= 1) return project;
+	const [version] = await exec
+		.select()
+		.from(projectVersions)
+		.where(
+			and(
+				eq(projectVersions.projectId, project.id),
+				eq(projectVersions.ship, project.ship),
+				eq(projectVersions.outcome, 'rejected')
+			)
+		);
+	if (!version) return project;
+	const [row] = await exec
+		.update(projects)
+		.set(updateFieldsOf(version.fields))
+		.where(eq(projects.id, project.id))
+		.returning();
+	return row ?? project;
+}
 
 /** New Hackatime time on an approved project since it was last approved. */
 export const newSecondsOf = (p: Pick<Project, 'secondsLogged' | 'creditedSeconds'>) =>
@@ -128,7 +232,7 @@ export const projectInput = z.object({
 });
 export type ProjectInput = z.infer<typeof projectInput>;
 
-export function toProjectView(p: Project, paws = 0): ProjectView {
+export function toProjectView(p: Project, paws = 0, versions: ProjectVersion[] = []): ProjectView {
 	return {
 		id: p.id,
 		title: p.title,
@@ -152,7 +256,33 @@ export function toProjectView(p: Project, paws = 0): ProjectView {
 		noteToMaker: p.noteToMaker,
 		createdAt: p.createdAt.toISOString(),
 		submittedAt: p.submittedAt?.toISOString() ?? null,
-		decidedAt: p.decidedAt?.toISOString() ?? null
+		decidedAt: p.decidedAt?.toISOString() ?? null,
+		versions: versions.filter((v) => v.projectId === p.id).map((v) => toVersionView(p, v, versions))
+	};
+}
+
+function toVersionView(p: Project, v: ProjectVersion, all: ProjectVersion[]): VersionView {
+	const f = updateFieldsOf(v.fields);
+	const newestApproved = Math.max(
+		0,
+		...all.filter((x) => x.projectId === p.id && x.outcome === 'approved').map((x) => x.ship)
+	);
+	return {
+		ship: v.ship,
+		outcome: v.outcome,
+		// What people see on Explore right now.
+		live: p.status === 'approved' && v.outcome === 'approved' && v.ship === newestApproved,
+		title: f.title,
+		description: f.description,
+		repoUrl: httpUrlOr(f.repoUrl),
+		demoUrl: httpUrlOr(f.demoUrl),
+		screenshotUrl: isAllowedScreenshotUrl(f.screenshotUrl) ? f.screenshotUrl : '',
+		aiDeclaration: f.aiDeclaration,
+		updateDescription: f.updateDescription,
+		reviewerNote: f.reviewerNote,
+		note: v.note,
+		hours: Math.round((v.minutes / 60) * 100) / 100,
+		decidedAt: v.decidedAt.toISOString()
 	};
 }
 
@@ -181,11 +311,19 @@ export async function listUserProjects(userId: string) {
 		.from(projects)
 		.where(eq(projects.userId, userId))
 		.orderBy(desc(projects.createdAt));
-	const paws = await pawsByProject(
-		db,
-		rows.map((p) => p.id)
-	);
-	return rows.map((p) => toProjectView(p, paws.get(p.id) ?? 0));
+	const ids = rows.map((p) => p.id);
+	const [paws, versions] = await Promise.all([
+		pawsByProject(db, ids),
+		// Newest first, the way the project popup lists them.
+		ids.length
+			? db
+					.select()
+					.from(projectVersions)
+					.where(inArray(projectVersions.projectId, ids))
+					.orderBy(desc(projectVersions.ship))
+			: []
+	]);
+	return rows.map((p) => toProjectView(p, paws.get(p.id) ?? 0, versions));
 }
 
 export async function logEvent(
@@ -348,17 +486,10 @@ export async function deleteProject(user: User, projectId: string) {
  */
 async function stateBeforeShip(exec: Executor, project: Project) {
 	if (project.ship <= 1) return { status: 'draft' as const, submittedAt: null };
-	const [shipped] = await exec
-		.select({ data: projectEvents.data })
-		.from(projectEvents)
-		.where(and(eq(projectEvents.projectId, project.id), eq(projectEvents.type, 'submitted')))
-		.orderBy(desc(projectEvents.createdAt))
-		.limit(1);
-	const before = (shipped?.data as { before?: UpdateFields } | undefined)?.before;
 	return {
 		status: 'approved' as const,
 		ship: project.ship - 1,
-		...(before ? updateFieldsOf(before) : {})
+		...((await approvedBefore(exec, project)) ?? {})
 	};
 }
 
@@ -503,6 +634,28 @@ export async function submitProject(user: User, projectId: string, update?: Proj
 			throw new ProjectError(
 				`"${taken}" is now attached to another of your projects, so it can't count here too.`
 			);
+		// What ships is exactly what was checked above: an edit saved in between (edits take the
+		// same lock) would otherwise go to review unchecked.
+		const [now] = await tx.select().from(projects).where(eq(projects.id, projectId)).for('update');
+		if (!now || !sameShipContent(now, stored))
+			throw new ProjectError(
+				'This project changed while you were shipping it. Refresh and try again.',
+				409
+			);
+		// The approved project as it stands is a version of its own before the update replaces it.
+		if (reship)
+			await tx
+				.insert(projectVersions)
+				.values({
+					projectId,
+					ship: stored.ship,
+					outcome: 'approved',
+					fields: updateFieldsOf(stored),
+					note: stored.noteToMaker,
+					minutes: Math.max(0, stored.approvedMinutes - stored.bankedMinutes),
+					decidedAt: stored.decidedAt ?? new Date()
+				})
+				.onConflictDoNothing();
 		const [updated] = await tx
 			.update(projects)
 			.set({
@@ -807,12 +960,13 @@ export async function applyDecision(input: {
 		// Same lock order as the maker's own writes (user, then project), so they can't deadlock.
 		await lockUser(tx, maker.id);
 		if (decision !== 'rejected') await assertCanRevive(tx, projectId, maker.id);
-		const [before] = await tx
+		const [locked] = await tx
 			.select()
 			.from(projects)
 			.where(eq(projects.id, projectId))
 			.for('update');
-		if (!before) throw new ProjectError('Project not found.', 404);
+		if (!locked) throw new ProjectError('Project not found.', 404);
+		const before = await reviveRejected(tx, locked);
 		// An update only decides its own new work: earlier ships stay approved whatever happens.
 		const facts = currentShipFacts(before);
 		const update = facts.ship > 1;
@@ -841,6 +995,20 @@ export async function applyDecision(input: {
 			.where(eq(projects.id, projectId))
 			.returning();
 		if (!updated) throw new ProjectError('Project not found.', 404);
+		// Keep this ship as a version. An update that isn't approved is saved there and the
+		// project goes back to how it was last approved, which is what everyone else sees.
+		let live = updated;
+		if (decision === 'approved') await saveVersion(tx, updated, 'approved', noteToMaker, minutes);
+		else if (decision === 'rejected' && update) {
+			await saveVersion(tx, updated, 'rejected', noteToMaker, 0);
+			const approved = await approvedBefore(tx, updated);
+			if (approved)
+				[live = updated] = await tx
+					.update(projects)
+					.set(approved)
+					.where(eq(projects.id, projectId))
+					.returning();
+		} else await dropVersion(tx, projectId, facts.ship);
 		const delta = await reconcileProjectPaws(tx, {
 			userId: maker.id,
 			projectId,
@@ -888,7 +1056,7 @@ export async function applyDecision(input: {
 			earlierHours: update ? Math.round((earlier / 60) * 100) / 100 : null
 		};
 		await notify(tx, maker.id, decisionNotification(news));
-		return { project: updated, ship: facts.ship, subId: sub?.id ?? null, news };
+		return { project: live, ship: facts.ship, subId: sub?.id ?? null, news };
 	});
 
 	// Airtable and Slack happen after the decision is saved; their failures are recorded, not thrown.
@@ -918,12 +1086,15 @@ export async function reopenForReview(
 	const { updated, ship } = await db.transaction(async (tx) => {
 		await lockUser(tx, maker.id);
 		await assertCanRevive(tx, project.id, maker.id);
-		const [before] = await tx
+		const [locked] = await tx
 			.select()
 			.from(projects)
 			.where(eq(projects.id, project.id))
 			.for('update');
-		if (!before) throw new ProjectError('Project not found.', 404);
+		if (!locked) throw new ProjectError('Project not found.', 404);
+		// The ship being looked at again is no longer decided, so it has no version for now.
+		const before = await reviveRejected(tx, locked);
+		await dropVersion(tx, project.id, before.ship);
 		// Only the ship being looked at again goes back: earlier ships' time stays approved.
 		const { ship, earlierMinutes } = currentShipFacts(before);
 		const [row] = await tx

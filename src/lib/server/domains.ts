@@ -4,7 +4,9 @@ export const CANONICAL_ORIGIN = 'https://tailon.hackclub.com';
 // Hostnames the site used to live on (or short links), and where they now go.
 const ALIASES: Record<string, string> = {
 	'pawgrammed.hackclub.com': CANONICAL_ORIGIN,
-	'paw.hackclub.com': CANONICAL_ORIGIN
+	'paw.hackclub.com': CANONICAL_ORIGIN,
+	// Orchard's built-in hostname, which skips Cloudflare. Nothing should be served from it.
+	'4c1b17d32a-f3a7bd.k.hackclub.dev': CANONICAL_ORIGIN
 };
 
 /** Our own former origins: links saved while the site lived there still count as ours. */

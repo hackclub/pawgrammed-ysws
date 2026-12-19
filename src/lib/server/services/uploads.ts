@@ -2,10 +2,9 @@ import { eq, sql } from 'drizzle-orm';
 import { CDN_TOKEN, PUBLIC_URL } from '$app/env/private';
 import { LEGACY_ORIGINS } from '#lib/server/domains.ts';
 import { db } from '../db';
-import { uploads } from '../db/schema';
+import { rateCounters, uploads } from '../db/schema';
 import { makeId } from '../crypto';
 import { fetchWithTimeout, readJson } from '../http';
-import { rateLimit } from '../security';
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 /** Per person per day, so one account can't fill the database or use the CDN as free hosting. */
@@ -48,6 +47,26 @@ export function isAnimatedWebp(bytes: Uint8Array): boolean {
 	);
 }
 
+/**
+ * Counts one more use of `key` and returns the total in the current window. Kept in Postgres, so
+ * the count survives restarts and is shared by every instance (the in-memory limiter is neither).
+ */
+export async function countInWindow(key: string, windowMs: number) {
+	const resetAt = new Date(Date.now() + windowMs);
+	const [row] = await db
+		.insert(rateCounters)
+		.values({ key, count: 1, resetAt })
+		.onConflictDoUpdate({
+			target: rateCounters.key,
+			set: {
+				count: sql`case when ${rateCounters.resetAt} < now() then 1 else ${rateCounters.count} + 1 end`,
+				resetAt: sql`case when ${rateCounters.resetAt} < now() then ${resetAt.toISOString()}::timestamptz else ${rateCounters.resetAt} end`
+			}
+		})
+		.returning({ count: rateCounters.count });
+	return row?.count ?? 1;
+}
+
 export type UploadResult = { ok: true; url: string } | { ok: false; error: string };
 
 /**
@@ -55,7 +74,7 @@ export type UploadResult = { ok: true; url: string } | { ok: false; error: strin
  * URL); otherwise it's kept in Postgres and served from /uploads/screenshots/<name>.
  */
 export async function storeScreenshot(file: File, userId: string): Promise<UploadResult> {
-	if (rateLimit(`uploads-day:${userId}`, DAILY_UPLOADS, 24 * 60 * 60_000))
+	if ((await countInWindow(`uploads-day:${userId}`, 24 * 60 * 60_000)) > DAILY_UPLOADS)
 		return { ok: false, error: `That's ${DAILY_UPLOADS} screenshots today. Try again tomorrow.` };
 	if (file.size === 0) return { ok: false, error: 'That file is empty.' };
 	if (file.size > MAX_UPLOAD_BYTES) return { ok: false, error: 'Screenshots can be at most 5 MB.' };
@@ -96,6 +115,7 @@ export async function deleteOrphanUploads() {
 			select 1 from projects p
 			where p.screenshot_url like '%/uploads/screenshots/' || u.name
 		)`);
+	await db.execute(sql`delete from ${rateCounters} where reset_at < now()`);
 	return { removed: removed.count };
 }
 

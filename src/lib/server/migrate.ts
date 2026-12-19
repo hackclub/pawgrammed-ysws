@@ -6,6 +6,7 @@ import { DATABASE_URL } from '$app/env/private';
 import { db } from './db';
 import * as schema from './db/schema';
 import { sha256 } from './crypto';
+import { encryptStoredDetails } from './services/privacy';
 import { avatarOrNull } from './services/users';
 import { httpUrlOr } from './validation';
 
@@ -23,6 +24,7 @@ export async function migrateDatabase(migrationsFolder = 'drizzle') {
 		await conn`select pg_advisory_lock(${MIGRATION_LOCK})`;
 		await migrate(drizzle(conn, { schema }), { migrationsFolder });
 		await importLegacyStore();
+		await encryptStoredDetails();
 	} finally {
 		await conn`select pg_advisory_unlock(${MIGRATION_LOCK})`.catch(() => {});
 		await conn.end();

@@ -102,6 +102,7 @@ export async function listPeople() {
 		isAdmin: u.role === 'admin' && isAdminIdentity(u),
 		paws: balances.get(u.id) ?? 0,
 		hackatimeHours: Math.round((u.hackatimeSeconds / 3600) * 10) / 10,
+		hackatimeLinked: Boolean(u.hackatimeId),
 		createdAt: u.createdAt.toISOString(),
 		lastLoginAt: u.lastLoginAt?.toISOString() ?? null
 	}));

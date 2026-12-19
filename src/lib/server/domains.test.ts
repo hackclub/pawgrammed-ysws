@@ -10,6 +10,10 @@ describe('aliasRedirect', () => {
 			'https://tailon.hackclub.com/uploads/screenshots/a.png'
 		);
 		expect(aliasRedirect('PAW.hackclub.com:443', '/')).toBe('https://tailon.hackclub.com/');
+		// Orchard's own address for the deployment is not a second way in.
+		expect(aliasRedirect('4c1b17d32a-f3a7bd.k.hackclub.dev', '/dashboard')).toBe(
+			'https://tailon.hackclub.com/dashboard'
+		);
 	});
 
 	it('serves the main site and anything else normally', () => {

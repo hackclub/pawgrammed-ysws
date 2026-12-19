@@ -68,6 +68,28 @@ export type ProjectView = {
 	createdAt: string;
 	submittedAt: string | null;
 	decidedAt: string | null;
+	/** Decided ships, newest first: v1 is the first ship, every update is the next one. */
+	versions: VersionView[];
+};
+
+/** One decided ship of a project, as its maker sees it. */
+export type VersionView = {
+	ship: number;
+	outcome: 'approved' | 'rejected';
+	/** The version everyone else sees right now. */
+	live: boolean;
+	title: string;
+	description: string;
+	repoUrl: string;
+	demoUrl: string;
+	screenshotUrl: string;
+	aiDeclaration: string;
+	updateDescription: string;
+	reviewerNote: string;
+	/** What the reviewers said about this version. */
+	note: string;
+	hours: number;
+	decidedAt: string;
 };
 
 export type EventConfigView = {

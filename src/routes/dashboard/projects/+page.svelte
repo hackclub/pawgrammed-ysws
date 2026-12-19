@@ -2,7 +2,7 @@
 	import { applyAction, deserialize, enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Modal from '#lib/components/Modal.svelte';
-	import type { ProjectView } from '#lib/types.ts';
+	import type { ProjectView, VersionView } from '#lib/types.ts';
 	import { resolve } from '$app/paths';
 	import { fmtHours, textOr } from '#lib/forms.ts';
 	import type { PageProps } from './$types';
@@ -135,7 +135,10 @@
 		p.status === 'approved' && p.newSeconds >= RESHIP_SECONDS && data.event.features.updateShips;
 	const newHours = (p: ProjectView) => fmtHours(Math.floor(p.newSeconds / 360) / 10);
 	function approvedNote(p: ProjectView) {
-		const kept = 'This project was approved, so it stays as it was shipped.';
+		const missed = notApproved(p);
+		const kept = missed
+			? `Update v${missed.ship} wasn't approved, so the project stays as it was last approved.`
+			: 'This project was approved, so it stays as it was shipped.';
 		if (paused || !data.event.features.updateShips) return kept;
 		if (canShipUpdate(p))
 			return `${kept} You've logged ${newHours(p)} of new work since then, so you can ship an update.`;
@@ -145,11 +148,51 @@
 	}
 	const canDelete = (p: ProjectView) => p.status !== 'approved' && p.status !== 'submitted';
 
+	// --- versions: v1 is the first ship, each update is the next one ---
+	type Shown = Omit<VersionView, 'outcome'> & { outcome: VersionView['outcome'] | 'review' };
+	/** The newest decided version, when it is an update that wasn't approved. */
+	const notApproved = (p: ProjectView | null) =>
+		p?.status === 'approved' && p.versions[0]?.outcome === 'rejected' ? p.versions[0] : null;
+	/** The number the next update would get. */
+	const nextVersion = (p: ProjectView) => p.ship + 1;
+	/**
+	 * What the popup lists, newest first: an update still in review (taken from the project
+	 * itself), then every decided version.
+	 */
+	function versionsOf(p: ProjectView): Shown[] {
+		const waiting: Shown[] =
+			p.status === 'submitted' && p.ship > 1
+				? [
+						{
+							...p,
+							outcome: 'review',
+							live: false,
+							note: '',
+							hours: 0,
+							decidedAt: p.submittedAt ?? ''
+						}
+					]
+				: [];
+		return [...waiting, ...p.versions];
+	}
+	const VERSION_LABEL: Record<Shown['outcome'], { label: string; cls: string }> = {
+		approved: { label: 'Approved', cls: 'approved' },
+		rejected: { label: 'Not approved', cls: 'rejected' },
+		review: { label: 'In review', cls: 'submitted' }
+	};
+	const shortDate = (iso: string) =>
+		iso ? new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+	// Shipping an update after one wasn't approved starts from that update, so nothing is retyped.
+	const retry = $derived(updating ? notApproved(editing) : null);
+	const source = $derived(retry ?? editing);
+	const history = $derived(editing ? versionsOf(editing) : []);
+	const liveVersion = $derived(history.find((v) => v.live)?.ship ?? null);
+
 	function openProject(project: ProjectView | null, update = false) {
 		if (paused && (!project || update)) return;
 		editing = project;
 		updating = update;
-		screenshotUrl = project?.screenshotUrl ?? '';
+		screenshotUrl = ((update && notApproved(project)) || project)?.screenshotUrl ?? '';
 		selectedTags = [...(project?.hackatimeProjects ?? [])];
 		isPrior = project?.isPriorProject ?? false;
 		message = null;
@@ -264,6 +307,7 @@
 					? { ...STATUS.submitted, label: 'Update in review' }
 					: STATUS[p.status]}
 			{@const editable = !paused && (p.status === 'draft' || p.status === 'changes_requested')}
+			{@const missed = notApproved(p)}
 			<article class="project-card">
 				<button
 					type="button"
@@ -297,7 +341,15 @@
 						{#each p.hackatimeProjects as tag (tag)}<span>{tag}</span>{/each}
 					</div>
 				</div>
-				{#if p.noteToMaker && p.status !== 'draft'}
+				{#if missed}
+					<div class="feedback">
+						<strong>Update v{missed.ship} wasn't approved:</strong>
+						{missed.note || 'open the project to see it.'}
+						<span class="feedback-more">
+							v{p.versions.find((v) => v.live)?.ship ?? 1} is still live.
+						</span>
+					</div>
+				{:else if p.noteToMaker && p.status !== 'draft'}
 					<div class="feedback"><strong>From the reviewers:</strong> {p.noteToMaker}</div>
 				{/if}
 				<div class="card-foot">
@@ -381,7 +433,7 @@
 	onclose={() => (open = false)}
 	title={editing
 		? updating
-			? `Ship an update to ${editing.title}`
+			? `Ship v${nextVersion(editing)} of ${editing.title}`
 			: readOnly
 				? editing.title
 				: 'Edit project'
@@ -399,50 +451,138 @@
 							? approvedNote(editing)
 							: "This project was rejected, so it can't be changed."}
 			</p>
-			{#if editing.screenshotUrl}
-				<img
-					class="readonly-shot"
-					src={editing.screenshotUrl}
-					alt="Screenshot of {editing.title}"
-				/>
+			{#if history.length > 1 || history[0]?.outcome === 'rejected'}
+				<ol class="versions" aria-label="Versions of {editing.title}, newest first">
+					{#each history as v (v.ship)}
+						{@const label = VERSION_LABEL[v.outcome]}
+						<li class="version {v.outcome}" class:live={v.live}>
+							<div class="v-rail" aria-hidden="true"><span class="v-badge">v{v.ship}</span></div>
+							<section class="v-card" aria-label="Version {v.ship}, {label.label}">
+								<header class="v-head">
+									<span class="status-pill {label.cls}">{label.label}</span>
+									{#if v.live}<span class="v-live">Live now</span>{/if}
+									<time class="v-date" datetime={v.decidedAt}>{shortDate(v.decidedAt)}</time>
+								</header>
+								{#if v.outcome === 'rejected'}
+									<div class="feedback">
+										<strong>From the reviewers:</strong>
+										{v.note || 'This update was not approved.'}
+									</div>
+									<p class="v-saved">
+										Your work on this update is saved here. Everyone else still sees
+										{liveVersion ? `v${liveVersion}` : 'the approved version'}.
+									</p>
+								{:else if v.note && v.outcome === 'approved'}
+									<p class="v-note">“{v.note}”</p>
+								{/if}
+								<h4 class="v-title">{v.title}</h4>
+								{#if v.screenshotUrl}
+									<img
+										class="readonly-shot"
+										src={v.screenshotUrl}
+										alt="Screenshot of version {v.ship}"
+										loading="lazy"
+									/>
+								{/if}
+								{#if v.description}<p class="view-text">{v.description}</p>{/if}
+								{#if v.repoUrl || v.demoUrl}
+									<div class="view-links">
+										<!-- eslint-disable svelte/no-navigation-without-resolve -- external links -->
+										{#if v.repoUrl}<a href={v.repoUrl} target="_blank" rel="noopener noreferrer">
+												Code ↗
+											</a>{/if}
+										{#if v.demoUrl}<a href={v.demoUrl} target="_blank" rel="noopener noreferrer">
+												Try it ↗
+											</a>{/if}
+										<!-- eslint-enable svelte/no-navigation-without-resolve -->
+									</div>
+								{/if}
+								<dl class="view-facts">
+									{#if v.updateDescription && (v.ship > 1 || editing.isPriorProject)}
+										<dt>{v.ship > 1 ? "What's new" : 'What was added'}</dt>
+										<dd class="long">{v.updateDescription}</dd>
+									{/if}
+									{#if v.outcome === 'approved' && v.hours > 0}
+										<dt>Approved</dt>
+										<dd>{fmtHours(v.hours)}</dd>
+									{/if}
+									{#if v.aiDeclaration}
+										<dt>AI use</dt>
+										<dd class="long">{v.aiDeclaration}</dd>
+									{/if}
+									{#if v.reviewerNote}
+										<dt>Notes for reviewers</dt>
+										<dd class="long">{v.reviewerNote}</dd>
+									{/if}
+								</dl>
+							</section>
+						</li>
+					{/each}
+				</ol>
+				<dl class="view-facts totals">
+					<dt>Hackatime</dt>
+					<dd>{trackedLine(editing)}</dd>
+					{#if editing.hoursApproved}
+						<dt>Approved in total</dt>
+						<dd>
+							{fmtHours(editing.hoursApproved)}{editing.paws > 0 ? `, ${editing.paws} paws` : ''}
+						</dd>
+					{/if}
+				</dl>
+			{:else}
+				{#if editing.screenshotUrl}
+					<img
+						class="readonly-shot"
+						src={editing.screenshotUrl}
+						alt="Screenshot of {editing.title}"
+					/>
+				{/if}
+				{#if editing.description}<p class="view-text">{editing.description}</p>{/if}
+				{#if editing.repoUrl || editing.demoUrl}
+					<div class="view-links">
+						<!-- eslint-disable svelte/no-navigation-without-resolve -- external links -->
+						{#if editing.repoUrl}<a
+								href={editing.repoUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Code ↗
+							</a>{/if}
+						{#if editing.demoUrl}<a
+								href={editing.demoUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								Try it ↗
+							</a>{/if}
+						<!-- eslint-enable svelte/no-navigation-without-resolve -->
+					</div>
+				{/if}
+				<dl class="view-facts">
+					<dt>Hackatime</dt>
+					<dd>{trackedLine(editing)}</dd>
+					{#if editing.status === 'approved' && editing.hoursApproved}
+						<dt>Approved</dt>
+						<dd>
+							{fmtHours(editing.hoursApproved)}{editing.paws > 0
+								? `, ${editing.paws} paws`
+								: ' (no paws were added for it)'}
+						</dd>
+					{/if}
+					{#if editing.aiDeclaration}
+						<dt>AI use</dt>
+						<dd class="long">{editing.aiDeclaration}</dd>
+					{/if}
+					{#if editing.updateDescription && (editing.isPriorProject || editing.ship > 1)}
+						<dt>{editing.ship > 1 ? "What's new" : 'What was added'}</dt>
+						<dd class="long">{editing.updateDescription}</dd>
+					{/if}
+					{#if editing.reviewerNote}
+						<dt>Notes for reviewers</dt>
+						<dd class="long">{editing.reviewerNote}</dd>
+					{/if}
+				</dl>
 			{/if}
-			{#if editing.description}<p class="view-text">{editing.description}</p>{/if}
-			{#if editing.repoUrl || editing.demoUrl}
-				<div class="view-links">
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- external links -->
-					{#if editing.repoUrl}<a href={editing.repoUrl} target="_blank" rel="noopener noreferrer">
-							Code ↗
-						</a>{/if}
-					{#if editing.demoUrl}<a href={editing.demoUrl} target="_blank" rel="noopener noreferrer">
-							Try it ↗
-						</a>{/if}
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</div>
-			{/if}
-			<dl class="view-facts">
-				<dt>Hackatime</dt>
-				<dd>{trackedLine(editing)}</dd>
-				{#if editing.status === 'approved' && editing.hoursApproved}
-					<dt>Approved</dt>
-					<dd>
-						{fmtHours(editing.hoursApproved)}{editing.paws > 0
-							? `, ${editing.paws} paws`
-							: ' (no paws were added for it)'}
-					</dd>
-				{/if}
-				{#if editing.aiDeclaration}
-					<dt>AI use</dt>
-					<dd class="long">{editing.aiDeclaration}</dd>
-				{/if}
-				{#if editing.updateDescription && (editing.isPriorProject || editing.ship > 1)}
-					<dt>{editing.ship > 1 ? "What's new" : 'What was added'}</dt>
-					<dd class="long">{editing.updateDescription}</dd>
-				{/if}
-				{#if editing.reviewerNote}
-					<dt>Notes for reviewers</dt>
-					<dd class="long">{editing.reviewerNote}</dd>
-				{/if}
-			</dl>
 		</div>
 	{:else}
 		<form
@@ -481,6 +621,16 @@
 				style="border: none; padding: 0; margin: 0; display: contents;"
 			>
 				{#if updating && editing}
+					{#if retry}
+						<div class="retry-note">
+							<span class="v-badge small">v{nextVersion(editing)}</span>
+							<p>
+								<strong>Picking up from v{retry.ship}, which wasn't approved.</strong>
+								Everything you wrote for it is filled in below. Change what's needed and ship it again.
+								{#if retry.note}<span class="retry-quote">“{retry.note}”</span>{/if}
+							</p>
+						</div>
+					{/if}
 					<p class="readonly-note">
 						You've logged {fmtHours(Math.floor(editing.newSeconds / 360) / 10)} since this was approved.
 						Reviewers look at the new work only, and the hours approved before still count.
@@ -574,7 +724,7 @@
 						placeholder="e.g. Protogen Visor Firmware"
 						required
 						maxlength="200"
-						value={editing?.title ?? ''}
+						value={source?.title ?? ''}
 					/>
 					{#if errField === 'title'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
@@ -588,7 +738,7 @@
 						rows="3"
 						maxlength="5000"
 						placeholder="What does your project do? How does it connect to the animal theme?"
-						>{editing?.description ?? ''}</textarea
+						>{source?.description ?? ''}</textarea
 					>
 					{#if errField === 'desc'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
@@ -602,7 +752,7 @@
 							type="url"
 							class="form-control"
 							placeholder="https://github.com/..."
-							value={editing?.repoUrl ?? ''}
+							value={source?.repoUrl ?? ''}
 						/>
 						{#if errField === 'repo'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
@@ -615,7 +765,7 @@
 							type="url"
 							class="form-control"
 							placeholder="A site or download people can try"
-							value={editing?.demoUrl ?? ''}
+							value={source?.demoUrl ?? ''}
 						/>
 						{#if errField === 'demo'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
@@ -678,7 +828,7 @@
 						rows="2"
 						maxlength="5000"
 						placeholder="Write &quot;none&quot; if you didn't."
-						>{editing?.aiDeclaration ?? ''}</textarea
+						>{source?.aiDeclaration ?? ''}</textarea
 					>
 					{#if !isUpdate}
 						<label class="check-row">
@@ -721,7 +871,9 @@
 							maxlength="5000"
 							required
 							placeholder="What did you add or change?"
-							>{updating ? '' : (editing?.updateDescription ?? '')}</textarea
+							>{updating
+								? (retry?.updateDescription ?? '')
+								: (editing?.updateDescription ?? '')}</textarea
 						>
 						{#if errField === 'update'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
@@ -738,7 +890,7 @@
 						rows="2"
 						maxlength="2000"
 						placeholder="Test logins, how to run it, what to try first"
-						>{editing?.reviewerNote ?? ''}</textarea
+						>{source?.reviewerNote ?? ''}</textarea
 					>
 				</div>
 			</fieldset>
@@ -798,6 +950,11 @@
 					title={viewer.eligibilityProblem ?? undefined}
 				>
 					Ship update
+				</button>
+			{:else if readOnly && editing && canShipUpdate(editing)}
+				{@const project = editing}
+				<button class="btn btn-primary" type="button" onclick={() => openProject(project, true)}>
+					{notApproved(project) ? `Rework it as v${nextVersion(project)}` : 'Ship an update'}
 				</button>
 			{:else if !readOnly}
 				<button
@@ -872,6 +1029,179 @@
 	}
 	.view-facts dd.long {
 		white-space: pre-wrap;
+	}
+	/* Versions: a rail of numbered badges down the left, one card per version, newest first. */
+	.versions {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.version {
+		position: relative;
+		display: grid;
+		grid-template-columns: 40px minmax(0, 1fr);
+		gap: 10px;
+	}
+	/* The line that joins one badge to the next. */
+	.version:not(:last-child) .v-rail::after {
+		content: '';
+		position: absolute;
+		left: 19px;
+		top: 34px;
+		bottom: -14px;
+		border-left: 2px dashed #cdbba9;
+	}
+	.v-badge {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 40px;
+		height: 30px;
+		border: 2px solid #211d1b;
+		border-radius: 999px;
+		background: #fff8f0;
+		font-family: 'Fredoka', sans-serif;
+		font-weight: 700;
+		font-size: 13px;
+		line-height: 1;
+		color: #211d1b;
+	}
+	.version.live .v-badge {
+		background: #211d1b;
+		color: #fff8f0;
+	}
+	.version.rejected .v-badge {
+		border-color: #a33;
+		color: #a33;
+	}
+	.v-badge.small {
+		flex: none;
+		width: 36px;
+		height: 26px;
+		font-size: 12px;
+	}
+	.v-card {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		border: 2px solid #211d1b;
+		border-radius: 12px;
+		background: #fffdf9;
+		padding: 12px;
+	}
+	.version.rejected .v-card {
+		border-color: #a33;
+		background: #fffaf7;
+	}
+	/* Older versions step back, so the live one and the newest one stand out. */
+	.version.approved:not(.live) .v-card {
+		border-color: #cdbba9;
+		background: #fbf6ef;
+	}
+	.v-head {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.v-live {
+		font-size: 12px;
+		font-weight: 700;
+		color: #2f6b3a;
+	}
+	.v-live::before {
+		content: '';
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		margin-right: 5px;
+		border-radius: 50%;
+		background: #3d8a4b;
+	}
+	.v-date {
+		margin-left: auto;
+		font-size: 12px;
+		font-weight: 600;
+		color: #8a7d72;
+	}
+	.v-title {
+		margin: 0;
+		font-family: 'main', cursive, sans-serif;
+		font-weight: normal;
+		letter-spacing: 0.5px;
+		font-size: 18px;
+		line-height: 1.2;
+		color: #211d1b;
+		overflow-wrap: anywhere;
+	}
+	.v-saved,
+	.v-note {
+		margin: 0;
+		font-size: 12.5px;
+		line-height: 1.4;
+		color: #6b5e55;
+	}
+	.v-note {
+		font-style: italic;
+	}
+	.view-facts.totals {
+		border-top: 2px solid rgba(33, 29, 27, 0.08);
+		padding-top: 10px;
+	}
+	.view-facts:empty {
+		display: none;
+	}
+	.feedback-more {
+		display: block;
+		margin-top: 2px;
+		font-size: 12px;
+		font-weight: 600;
+		color: #6b5e55;
+	}
+	.retry-note {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		border: 2px solid #a33;
+		border-radius: 10px;
+		background: #fffaf7;
+		padding: 10px 12px;
+		font-size: 13px;
+		line-height: 1.4;
+		color: #211d1b;
+	}
+	.retry-note p {
+		margin: 0;
+	}
+	.retry-quote {
+		display: block;
+		margin-top: 4px;
+		font-style: italic;
+		color: #6b5e55;
+	}
+	@media (max-width: 480px) {
+		.version {
+			grid-template-columns: 34px minmax(0, 1fr);
+			gap: 8px;
+		}
+		.v-badge {
+			width: 34px;
+			height: 26px;
+			font-size: 12px;
+		}
+		.version:not(:last-child) .v-rail::after {
+			left: 16px;
+			top: 30px;
+		}
+		.v-card {
+			padding: 10px;
+		}
 	}
 	.footer-actions {
 		display: flex;

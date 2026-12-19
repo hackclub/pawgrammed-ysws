@@ -88,6 +88,7 @@ export function formulaString(value: string) {
 }
 
 const cache = new Map<string, { at: number; result: DuplicateCheck }>();
+const CACHE_MAX = 500;
 const CACHE_MS = 5 * 60 * 1000;
 
 const asString = (v: unknown): string =>
@@ -211,6 +212,9 @@ export async function findUnifiedDuplicates(links: {
 			matches,
 			exactOnly
 		};
+		// Bounded: drop what has expired, and the oldest entries past the cap.
+		for (const [k, v] of cache) if (Date.now() - v.at >= CACHE_MS) cache.delete(k);
+		while (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
 		cache.set(key, { at: Date.now(), result });
 		return result;
 	} catch (err) {

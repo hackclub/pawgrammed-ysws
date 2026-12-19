@@ -1,3 +1,4 @@
+import { GITHUB_TOKEN } from '$app/env/private';
 import { fetchWithTimeout } from '../http';
 
 /**
@@ -171,7 +172,13 @@ export async function githubRepoCheck(
 	const get = (path: string) =>
 		fetchWithTimeout(
 			`https://api.github.com/repos/${slug}${path}`,
-			{ headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Tailon' } },
+			{
+				headers: {
+					Accept: 'application/vnd.github+json',
+					'User-Agent': 'Tailon',
+					...(GITHUB_TOKEN ? { Authorization: `Bearer ${GITHUB_TOKEN}` } : {})
+				}
+			},
 			6_000
 		);
 	try {

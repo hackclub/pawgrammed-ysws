@@ -85,6 +85,13 @@
       "when": 1797605049685,
       "tag": "0011_item_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797698432162,
+      "tag": "0012_audit_hardening",
+      "breakpoints": true
     }
   ]
 }

@@ -73,6 +73,11 @@ export const variables = defineEnvVars({
 		description: 'Airtable API root. Only overridden by tests.',
 		schema: (value) => (optional(value) ?? 'https://api.airtable.com/v0').replace(/\/+$/, '')
 	},
+	GITHUB_TOKEN: {
+		description:
+			'Optional GitHub token with no scopes (public read only). Raises the limit on the repo and README check at ship time from 60 to 5,000 requests an hour.',
+		schema: optional
+	},
 	UNIFIED_AIRTABLE_TOKEN: {
 		description:
 			'Optional read-only PAT (data.records:read) on the Unified YSWS base, for duplicate checks. Without it they go through the public Airbridge API, which only matches whole links.',

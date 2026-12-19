@@ -4,6 +4,7 @@ import { yswsSubmissions } from '../db/schema';
 import { sweepHackatimeBans } from '../services/hackatime';
 import { deleteExpiredSessions } from '../services/sessions';
 import { deleteOrphanUploads } from '../services/uploads';
+import { encryptStoredDetails, trimAriPayloads } from '../services/privacy';
 import { syncSlackAvatars } from '../services/slack-bot';
 import { channelSyncJob } from '../services/slack-channels';
 import { pushSubmission, syncSubmissionsFromAirtable } from '../services/submissions';
@@ -29,6 +30,13 @@ const JOBS: Job[] = [
 	},
 	{ name: 'sessions', everyMs: 60 * 60_000, lock: 734_221_913, run: deleteExpiredSessions },
 	{ name: 'uploads', everyMs: 60 * 60_000, lock: 734_221_914, run: deleteOrphanUploads },
+	// Seals anything an older release wrote in plain text mid-deploy, and empties old webhooks.
+	{
+		name: 'privacy',
+		everyMs: 60 * 60_000,
+		lock: 734_221_917,
+		run: async () => ({ ...(await encryptStoredDetails()), ...(await trimAriPayloads()) })
+	},
 	// Hourly, and 30s after each deploy, so Slack photo changes show up within the hour.
 	{
 		name: 'slack-avatars',

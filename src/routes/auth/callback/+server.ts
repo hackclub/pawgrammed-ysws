@@ -45,7 +45,7 @@ export const GET: RequestHandler = async ({ url, cookies, locals }) => {
 	if (!profile || !profile.email) redirect(303, '/?error=identity_unavailable');
 
 	const slack = await fetchSlackProfile(profile.slackId);
-	const user = await upsertFromHca(profile, tokens, {
+	const user = await upsertFromHca(profile, {
 		slackHandle: slack?.handle,
 		slackAvatar: slack?.avatar ?? undefined
 	});

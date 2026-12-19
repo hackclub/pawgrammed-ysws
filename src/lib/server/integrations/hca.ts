@@ -18,7 +18,7 @@ export function hcaAuthorizeUrl(state: string, loginHint?: string) {
 	return `${HCA}/oauth/authorize?${params}`;
 }
 
-type TokenResponse = { access_token?: string; refresh_token?: string };
+type TokenResponse = { access_token?: string };
 
 export async function exchangeHcaCode(code: string) {
 	const res = await fetchWithTimeout(`${HCA}/oauth/token`, {
@@ -34,27 +34,8 @@ export async function exchangeHcaCode(code: string) {
 	});
 	if (!res.ok) return null;
 	const data = await readJson<TokenResponse>(res);
-	return data?.access_token
-		? { accessToken: data.access_token, refreshToken: data.refresh_token ?? null }
-		: null;
-}
-
-export async function refreshHcaToken(refreshToken: string) {
-	const res = await fetchWithTimeout(`${HCA}/oauth/token`, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-		body: new URLSearchParams({
-			grant_type: 'refresh_token',
-			refresh_token: refreshToken,
-			client_id: HCA_CLIENT_ID,
-			client_secret: HCA_CLIENT_SECRET
-		})
-	});
-	if (!res.ok) return null;
-	const data = await readJson<TokenResponse>(res);
-	return data?.access_token
-		? { accessToken: data.access_token, refreshToken: data.refresh_token ?? refreshToken }
-		: null;
+	// Only used to read the profile right after login; it is never saved.
+	return data?.access_token ? { accessToken: data.access_token } : null;
 }
 
 type RawAddress = Record<string, unknown>;

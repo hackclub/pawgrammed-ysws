@@ -3,7 +3,6 @@ import { ADMIN_EMAILS, ADMIN_SLACK_IDS } from '$app/env/private';
 import { db, type Executor } from '../db';
 import { notifications, users, type Address, type User } from '../db/schema';
 import type { HcaProfile } from '../integrations/hca';
-import { encrypt } from '../crypto';
 import type { Viewer } from '#lib/types.ts';
 import { balanceOf } from './paws';
 import { eligibilityProblem } from './eligibility';
@@ -61,7 +60,6 @@ export function publicName(u: {
 /** Creates or updates the user who just signed in with Hack Club Auth. */
 export async function upsertFromHca(
 	profile: HcaProfile,
-	tokens: { accessToken: string; refreshToken: string | null },
 	extra: { slackHandle?: string; slackAvatar?: string } = {}
 ) {
 	const now = new Date();
@@ -76,7 +74,6 @@ export async function upsertFromHca(
 		verificationStatus: profile.verificationStatus,
 		yswsEligible: profile.yswsEligible,
 		eligibilityCheckedAt: now,
-		hcaAccessToken: encrypt(tokens.accessToken),
 		lastLoginAt: now,
 		role: isAdminIdentity(profile) ? ('admin' as const) : ('maker' as const)
 	};
@@ -89,15 +86,13 @@ export async function upsertFromHca(
 			avatarUrl: avatar,
 			birthday: profile.birthday,
 			phone: profile.phone,
-			address: profile.address,
-			hcaRefreshToken: encrypt(tokens.refreshToken)
+			address: profile.address
 		})
 		.onConflictDoUpdate({
 			target: users.hcaId,
 			set: {
 				...values,
 				// Only overwrite optional details when HCA actually sent them.
-				...(tokens.refreshToken ? { hcaRefreshToken: encrypt(tokens.refreshToken) } : {}),
 				...(profile.birthday ? { birthday: profile.birthday } : {}),
 				...(profile.phone ? { phone: profile.phone } : {}),
 				...(profile.address ? { address: profile.address } : {}),

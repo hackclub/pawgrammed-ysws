@@ -23,6 +23,44 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 	dataType: () => 'bytea'
 });
 
+/**
+ * Personal details are sealed with the app's encryption key before they reach the database.
+ * The codec is installed by db/index.ts, so this file stays loadable by drizzle-kit.
+ */
+const codec: { seal: (plain: string) => string; open: (sealed: string) => string | null } = {
+	seal: () => {
+		throw new Error('The column codec is not installed (import lib/server/db first)');
+	},
+	open: (sealed) => sealed
+};
+export function installColumnCodec(seal: (plain: string) => string, open: typeof codec.open) {
+	codec.seal = seal;
+	codec.open = open;
+}
+const SEALED = /^v\d+\./;
+
+/** Text that is encrypted at rest. Values saved before encryption was added read as they are. */
+const encryptedText = customType<{ data: string; driverData: string }>({
+	dataType: () => 'text',
+	toDriver: (value) => (value === '' ? '' : codec.seal(value)),
+	fromDriver: (value) => (SEALED.test(value) ? (codec.open(value) ?? '') : value)
+});
+
+/** JSON that is encrypted at rest (stored as text). Unreadable values come back as null. */
+const encryptedJson = <T>(name: string) =>
+	customType<{ data: T; driverData: string }>({
+		dataType: () => 'text',
+		toDriver: (value) => codec.seal(JSON.stringify(value)),
+		fromDriver: (value) => {
+			try {
+				const plain = SEALED.test(value) ? codec.open(value) : value;
+				return (plain === null ? null : JSON.parse(plain)) as T;
+			} catch {
+				return null as T;
+			}
+		}
+	})(name);
+
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () =>
 	timestamp('updated_at', { withTimezone: true })
@@ -68,12 +106,10 @@ export const users = pgTable(
 		verificationStatus: text('verification_status'),
 		yswsEligible: boolean('ysws_eligible').notNull().default(false),
 		eligibilityCheckedAt: timestamp('eligibility_checked_at', { withTimezone: true }),
-		birthday: date('birthday'),
-		phone: text('phone'),
-		address: jsonb('address').$type<Address>(),
-		// OAuth tokens are encrypted (see lib/server/crypto.ts) before they reach this table.
-		hcaAccessToken: text('hca_access_token'),
-		hcaRefreshToken: text('hca_refresh_token'),
+		// Encrypted at rest, like the Hackatime token below (see lib/server/crypto.ts).
+		birthday: encryptedText('birthday'),
+		phone: encryptedText('phone'),
+		address: encryptedJson<Address>('address'),
 		hackatimeId: text('hackatime_id').unique(),
 		hackatimeToken: text('hackatime_token'),
 		hackatimeSlackId: text('hackatime_slack_id'),
@@ -186,6 +222,40 @@ export const projectEvents = pgTable(
 	(t) => [index('project_events_project_idx').on(t.projectId, t.createdAt)]
 );
 
+/** What a maker can change between ships, kept per ship so nothing they wrote is lost. */
+export type VersionFields = {
+	title: string;
+	description: string;
+	repoUrl: string;
+	demoUrl: string;
+	screenshotUrl: string;
+	aiDeclaration: string;
+	updateDescription: string;
+	reviewerNote: string;
+};
+
+// One row per decided ship of a project: v1 is the first ship, v2 the first update, and so on.
+// The project row always holds what is live (the last approved ship, or the one being worked on);
+// a rejected update's content lives here only.
+export const projectVersions = pgTable(
+	'project_versions',
+	{
+		id: bigserial('id', { mode: 'number' }).primaryKey(),
+		projectId: text('project_id')
+			.notNull()
+			.references(() => projects.id, { onDelete: 'cascade' }),
+		ship: integer('ship').notNull(),
+		outcome: text('outcome').$type<'approved' | 'rejected'>().notNull(),
+		fields: jsonb('fields').$type<VersionFields>().notNull(),
+		// What the reviewers told the maker about this ship.
+		note: text('note').notNull().default(''),
+		// Minutes approved for this ship alone (0 when it wasn't approved).
+		minutes: integer('minutes').notNull().default(0),
+		decidedAt: timestamp('decided_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [uniqueIndex('project_versions_project_ship_idx').on(t.projectId, t.ship)]
+);
+
 export const pawsReasonEnum = pgEnum('paws_reason', [
 	'project_approval',
 	'project_adjustment',
@@ -272,7 +342,8 @@ export const orders = pgTable(
 		quantity: smallint('quantity').notNull(),
 		unitPrice: integer('unit_price').notNull(),
 		totalPaws: integer('total_paws').notNull(),
-		address: text('address').notNull(),
+		// The shipping address as it was when ordered. Encrypted at rest.
+		address: encryptedText('address').notNull(),
 		notes: text('notes').notNull().default(''),
 		status: orderStatusEnum('status').notNull().default('pending'),
 		// Postal tracking for shipments, the grant link for grants.
@@ -375,7 +446,8 @@ export const yswsSubmissions = pgTable(
 		unifiedSubmitting: boolean('unified_submitting'),
 		error: text('error'),
 		attempts: integer('attempts').notNull().default(0),
-		payload: jsonb('payload').$type<Record<string, unknown>>(),
+		// The Airtable record as sent (names, birthday, address). Encrypted at rest.
+		payload: encryptedJson<Record<string, unknown>>('payload'),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 		lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
@@ -398,7 +470,8 @@ export const ariDeliveries = pgTable(
 		projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
 		event: text('event').notNull(),
 		outcome: text('outcome').notNull().default(''),
-		payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+		// Encrypted at rest; emptied after a month unless an approval is still held on it.
+		payload: encryptedJson<Record<string, unknown>>('payload').notNull(),
 		receivedAt: createdAt()
 	},
 	(t) => [index('ari_deliveries_project_idx').on(t.projectId)]
@@ -425,6 +498,13 @@ export const uploads = pgTable('uploads', {
 	createdAt: createdAt()
 });
 
+// Counters that have to survive a restart (the per-person daily upload allowance).
+export const rateCounters = pgTable('rate_counters', {
+	key: text('key').primaryKey(),
+	count: integer('count').notNull().default(0),
+	resetAt: timestamp('reset_at', { withTimezone: true }).notNull()
+});
+
 export const legacyImports = pgTable('legacy_imports', {
 	id: text('id').primaryKey(),
 	importedAt: createdAt(),
@@ -437,4 +517,5 @@ export type ShopItem = typeof shopItems.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type EventConfig = typeof eventConfig.$inferSelect;
 export type YswsSubmission = typeof yswsSubmissions.$inferSelect;
+export type ProjectVersion = typeof projectVersions.$inferSelect;
 export type ProjectEvent = typeof projectEvents.$inferSelect;

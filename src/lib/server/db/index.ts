@@ -1,7 +1,10 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import { DATABASE_URL } from '$app/env/private';
+import { decrypt, encrypt } from '../crypto';
 import * as schema from './schema';
+
+schema.installColumnCodec((plain) => encrypt(plain), decrypt);
 
 export const client = postgres(DATABASE_URL, {
 	max: 10,

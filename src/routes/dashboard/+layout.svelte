@@ -100,6 +100,8 @@
 		connected: 'Hackatime is connected.',
 		account_already_linked:
 			'That Hackatime account is already connected to another Tailon account. Each Hackatime account can only be used by one person.',
+		different_account:
+			"That's a different Hackatime account from the one your shipped projects were tracked on. Connect the original one, or ask an organiser in #tailon-help to reset your Hackatime link.",
 		hackatime_banned: 'Hackatime has flagged this account, so it can not be connected.',
 		profile_unavailable: 'Could not read your Hackatime profile. Please try connecting again.',
 		token_exchange_failed: 'Hackatime did not accept the connection. Please try again.',
