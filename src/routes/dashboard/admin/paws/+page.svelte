@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { applyAction, enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
 	import Modal from '#lib/components/Modal.svelte';
 	import type { PageProps } from './$types';
 
@@ -46,6 +47,87 @@
 		refreshing = false;
 	}
 
+	// --- filters ---
+	let direction = $state<'all' | 'plus' | 'minus'>('all');
+	let reasonFilter = $state('all');
+	let sort = $state<'newest' | 'oldest' | 'largest'>('newest');
+	let search = $state('');
+	const makerFilter = $derived(data.makerId ?? 'all');
+	const makerName = $derived(data.makers.find((mk) => mk.id === data.makerId)?.name);
+
+	// Only the reasons that appear in the loaded entries.
+	const reasonOptions = $derived(
+		[...new Set(data.entries.map((tx): string => tx.reason))].sort((a, b) =>
+			(REASON[a] ?? a).localeCompare(REASON[b] ?? b)
+		)
+	);
+	$effect(() => {
+		if (reasonFilter !== 'all' && !reasonOptions.includes(reasonFilter)) reasonFilter = 'all';
+	});
+
+	const filtered = $derived.by(() => {
+		const q = search.trim().toLowerCase();
+		const rows = data.entries.filter(
+			(tx) =>
+				(direction === 'all' || (direction === 'plus' ? tx.delta > 0 : tx.delta < 0)) &&
+				(reasonFilter === 'all' || tx.reason === reasonFilter) &&
+				(!q ||
+					[
+						tx.id,
+						tx.userName,
+						tx.userEmail,
+						tx.note,
+						tx.projectTitle,
+						tx.orderId,
+						tx.actorName,
+						REASON[tx.reason] ?? tx.reason
+					]
+						.join(' ')
+						.toLowerCase()
+						.includes(q))
+		);
+		if (sort === 'oldest') return rows.toReversed();
+		if (sort === 'largest') return rows.toSorted((a, b) => Math.abs(b.delta) - Math.abs(a.delta));
+		return rows;
+	});
+	const shown = $derived({
+		added: filtered.reduce((n, tx) => n + Math.max(tx.delta, 0), 0),
+		removed: filtered.reduce((n, tx) => n - Math.min(tx.delta, 0), 0)
+	});
+	// e.g. "2 entries for Mira Fox: 20 added, 8 taken away, net +12." Zero parts are left out.
+	const summaryText = $derived.by(() => {
+		const n = filtered.length;
+		const head = `${n} ${n === 1 ? 'entry' : 'entries'}${makerName ? ` for ${makerName}` : ''}`;
+		if (!n) return `${head}.`;
+		const parts = [];
+		if (shown.added) parts.push(`${shown.added} added`);
+		if (shown.removed) parts.push(`${shown.removed} taken away`);
+		const net = shown.added - shown.removed;
+		if (shown.added && shown.removed)
+			parts.push(`net ${net > 0 ? '+' : net < 0 ? '−' : ''}${Math.abs(net)}`);
+		return `${head}: ${parts.join(', ')}.`;
+	});
+	const filtering = $derived(
+		direction !== 'all' || reasonFilter !== 'all' || search.trim() !== '' || data.makerId !== null
+	);
+
+	function setMaker(id: string) {
+		const url = new URL(page.url.href);
+		if (id === 'all') url.searchParams.delete('maker');
+		else url.searchParams.set('maker', id);
+		// Same page, only the query string changes, so there is nothing to resolve.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void goto(url, { replace: true, reset: false });
+	}
+
+	function clearFilters() {
+		direction = 'all';
+		reasonFilter = 'all';
+		search = '';
+		sort = 'newest';
+		if (data.makerId) setMaker('all');
+	}
+
 	const fmt = (iso: string) =>
 		new Date(iso).toLocaleString(undefined, {
 			month: 'short',
@@ -81,6 +163,70 @@
 		{data.totals.count === 1 ? 'transaction' : 'transactions'}.
 	</p>
 
+	<div class="filters">
+		<div class="filter-pills" role="group" aria-label="Filter by direction">
+			{#each [['all', 'All'], ['plus', 'Added'], ['minus', 'Taken away']] as const as [value, text] (value)}
+				<button
+					type="button"
+					class="btn btn-secondary pill"
+					class:on={direction === value}
+					aria-pressed={direction === value}
+					onclick={() => (direction = value)}
+				>
+					{text}
+				</button>
+			{/each}
+		</div>
+		<div class="selects">
+			<label>
+				<span class="sr-only">Filter by maker</span>
+				<select
+					class="form-control"
+					value={makerFilter}
+					onchange={(e) => setMaker(e.currentTarget.value)}
+				>
+					<option value="all">All makers</option>
+					{#each data.makers.toSorted((a, b) => a.name.localeCompare(b.name)) as mk (mk.id)}
+						<option value={mk.id}>{mk.name}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				<span class="sr-only">Filter by reason</span>
+				<select class="form-control" bind:value={reasonFilter}>
+					<option value="all">All reasons</option>
+					{#each reasonOptions as r (r)}
+						<option value={r}>{REASON[r] ?? r}</option>
+					{/each}
+				</select>
+			</label>
+			<label>
+				<span class="sr-only">Sort</span>
+				<select class="form-control" bind:value={sort}>
+					<option value="newest">Newest first</option>
+					<option value="oldest">Oldest first</option>
+					<option value="largest">Largest first</option>
+				</select>
+			</label>
+		</div>
+		<label class="search">
+			<span class="sr-only">Search the ledger</span>
+			<input
+				type="search"
+				class="form-control"
+				placeholder="Search maker, note, project, ID…"
+				bind:value={search}
+			/>
+		</label>
+	</div>
+
+	{#if filtering}
+		<p class="filter-summary">
+			{summaryText}
+			<button type="button" class="link-btn" onclick={clearFilters}>Clear filters</button>
+		</p>
+	{/if}
+
 	<div class="people-table-wrap">
 		<table class="people-table">
 			<thead>
@@ -93,7 +239,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.entries as tx (tx.id)}
+				{#each filtered as tx (tx.id)}
 					<tr>
 						<td>
 							<div style="font-weight: 700; font-size: 12px;">#{tx.id.slice(-8)}</div>
@@ -102,7 +248,14 @@
 						<td>
 							<div style="display: flex; align-items: center; gap: 8px;">
 								<img src={tx.userAvatar || '/images/rex_main_front.png'} class="avatar" alt="" />
-								<span style="font-weight: 600; font-size: 12px;">{tx.userName}</span>
+								<button
+									type="button"
+									class="maker-link"
+									title="Show only {tx.userName}"
+									onclick={() => setMaker(tx.userId)}
+								>
+									{tx.userName}
+								</button>
 							</div>
 						</td>
 						<td>
@@ -140,7 +293,9 @@
 				{:else}
 					<tr>
 						<td colspan="5" style="text-align: center; color: #888; padding: 24px;">
-							No transactions recorded in the ledger yet.
+							{data.entries.length
+								? 'No transactions match these filters.'
+								: 'No transactions recorded in the ledger yet.'}
 						</td>
 					</tr>
 				{/each}
@@ -149,7 +304,8 @@
 	</div>
 	{#if data.limited}
 		<p style="font-size: 11.5px; color: #7a6e66; margin: 0;">
-			Showing the newest {data.entries.length} entries. Totals cover the whole ledger.
+			Showing the newest {data.entries.length} entries{#if !data.makerId}, and filters only search
+				these. Pick a maker to see all of theirs{/if}. Totals cover the whole ledger.
 		</p>
 	{/if}
 </div>
@@ -264,6 +420,74 @@
 		border: 1.5px solid #211d1b;
 		object-fit: contain;
 		background: #fff8f0;
+	}
+	.filters {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.filter-pills,
+	.selects {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.pill {
+		font-size: 12px;
+		padding: 4px 12px;
+	}
+	.pill.on {
+		background: #211d1b;
+		color: #fff8f0;
+	}
+	.selects select {
+		font-size: 12.5px;
+		padding: 5px 10px;
+		width: auto;
+	}
+	.search {
+		flex: 1 1 220px;
+		max-width: 340px;
+	}
+	.search input {
+		width: 100%;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.filter-summary {
+		margin: 0;
+		font-size: 12.5px;
+		color: #4a3f38;
+	}
+	.link-btn,
+	.maker-link {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: #211d1b;
+		cursor: pointer;
+	}
+	.link-btn {
+		margin-left: 6px;
+		text-decoration: underline;
+		font-weight: 600;
+	}
+	.maker-link {
+		font-weight: 600;
+		font-size: 12px;
+		text-align: left;
+	}
+	.maker-link:hover {
+		text-decoration: underline;
 	}
 	.ref {
 		color: #211d1b;

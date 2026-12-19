@@ -5,11 +5,15 @@ import { adjustPaws } from '#lib/server/services/paws.ts';
 import { firstIssue, formToObject, text } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.isAdmin) error(404, 'Not found');
-	const [ledger, people] = await Promise.all([ledgerOverview(), listPeople()]);
+	// Filtering by maker happens here, so their whole history shows even past the entry limit.
+	const maker = z.uuid().safeParse(url.searchParams.get('maker'));
+	const makerId = maker.success ? maker.data : undefined;
+	const [ledger, people] = await Promise.all([ledgerOverview(makerId), listPeople()]);
 	return {
 		...ledger,
+		makerId: makerId ?? null,
 		makers: people.map((p) => ({ id: p.id, name: p.name, email: p.email, paws: p.paws }))
 	};
 };

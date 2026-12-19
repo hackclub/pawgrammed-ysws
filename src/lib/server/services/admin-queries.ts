@@ -42,7 +42,8 @@ export function toAdminMaker(u: User): AdminMakerView {
 const LEDGER_LIMIT = 500;
 
 /** Newest ledger entries with the maker's and the acting admin's names, plus totals. */
-export async function ledgerOverview() {
+/** The newest ledger entries (or every entry of one maker), plus totals over the whole ledger. */
+export async function ledgerOverview(makerId?: string) {
 	const actor = alias(users, 'actor');
 	const rows = await db
 		.select({
@@ -64,6 +65,7 @@ export async function ledgerOverview() {
 		.innerJoin(users, eq(users.id, pawsLedger.userId))
 		.leftJoin(actor, eq(actor.id, pawsLedger.actorId))
 		.leftJoin(projects, eq(projects.id, pawsLedger.projectId))
+		.where(makerId ? eq(pawsLedger.userId, makerId) : undefined)
 		.orderBy(desc(pawsLedger.createdAt))
 		.limit(LEDGER_LIMIT);
 
