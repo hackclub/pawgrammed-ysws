@@ -336,7 +336,7 @@
 	<title>TAILON</title>
 	<meta
 		name="description"
-		content="Ship animal related projects. Get animal related prizes. A Hack Club You Ship, We Ship program."
+		content="Ship animal themed projects. Get animal themed prizes. A Hack Club You Ship, We Ship program."
 	/>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
@@ -365,8 +365,8 @@
 		<div class="hero-brand">
 			<a href="#top" class="pawgrammed">TAILON</a>
 			<p class="hero-subtext">
-				Ship animal related projects.<br />
-				Get animal related prizes.
+				Ship animal themed projects.<br />
+				Get animal themed prizes.
 			</p>
 			{#if loginError}
 				<p class="login-error" role="alert">{loginError}</p>
