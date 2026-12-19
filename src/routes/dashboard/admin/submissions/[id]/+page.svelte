@@ -681,6 +681,25 @@
 </div>
 
 <style>
+	/* Review colours: green approved, yellow in review, orange changes requested, red rejected. */
+	.status-pill.approved {
+		background: #fff8f0;
+		border-color: #1e7a3c;
+		color: #1e7a3c;
+	}
+	.status-pill.submitted {
+		background: #fff8f0;
+		border-color: #b8860b;
+		color: #9a6f00;
+	}
+	.status-pill.changes_requested {
+		border-color: #c25e00;
+		color: #c25e00;
+	}
+	.status-pill.rejected {
+		border-color: #a33;
+		color: #a33;
+	}
 	.back {
 		font-size: 12.5px;
 		font-weight: 700;
