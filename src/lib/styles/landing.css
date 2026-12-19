@@ -730,13 +730,20 @@ button {
 	color: #211d1b;
 }
 
-.shop h2 {
-	font-size: 30px;
-	margin-bottom: 8px;
+/* The ribbon runs edge to edge. On narrow screens it keeps a usable height and crops its
+   sides, so the heading in the middle stays readable. */
+.rewards-banner {
+	width: 100vw;
+	margin: 0 0 28px calc(50% - 50vw);
+	line-height: 0;
 }
 
-.shop-subtitle {
-	margin-bottom: 28px;
+.rewards-banner img {
+	display: block;
+	width: 100%;
+	height: max(calc(100vw * 292 / 1669), 150px);
+	object-fit: cover;
+	object-position: center;
 }
 
 .sr-only {

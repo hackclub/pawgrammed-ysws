@@ -561,8 +561,14 @@
 	</section>
 
 	<section class="shop" id="shop">
-		<h2>Rewards</h2>
-		<p class="shop-subtitle">you made stuff, now get the goods.</p>
+		<h2 class="rewards-banner">
+			<img
+				src="/images/tailon-rewards.svg"
+				alt="Rewards: you made stuff, now get the goods."
+				width="1669"
+				height="292"
+			/>
+		</h2>
 		{#if data.rewards.length}
 			<!-- The moving rows repeat items, so screen readers get this plain list instead. -->
 			<ul class="sr-only">
