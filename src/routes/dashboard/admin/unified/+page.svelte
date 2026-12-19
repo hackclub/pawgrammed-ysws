@@ -7,19 +7,28 @@
 
 	let { data }: PageProps = $props();
 
-	const STATE: Record<string, { label: string; cls: string; style?: string }> = {
+	type State = (typeof data.submissions)[number]['state'];
+
+	// Green: done so far. Yellow: waiting its turn. Orange: needs details first.
+	// Red: failed. Filled red: someone has to fix it in Airtable or Unified.
+	const STATE: Record<State, { label: string; cls: string }> = {
 		queued: { label: 'Queued', cls: 'tone-yellow' },
-		blocked: { label: 'Blocked', cls: 'rejected' },
-		sent: { label: 'In Airtable', cls: 'approved' },
-		unified_synced: {
-			label: 'Unified synced',
-			cls: 'approved',
-			style: 'background: #e6f6ff; color: #0b69a3; border-color: #bee3f8;'
-		},
-		error: { label: 'Error', cls: 'rejected' },
-		needs_manual_fix: { label: 'Fix by hand', cls: 'rejected' },
-		revoked: { label: 'Removed', cls: 'draft' }
+		blocked: { label: 'Blocked', cls: 'tone-orange' },
+		sent: { label: 'In Airtable', cls: 'tone-green' },
+		unified_synced: { label: 'Unified synced', cls: 'tone-green-fill' },
+		error: { label: 'Error', cls: 'tone-red' },
+		needs_manual_fix: { label: 'Fix by hand', cls: 'tone-red-fill' },
+		revoked: { label: 'Removed', cls: 'tone-grey' }
 	};
+	const STATE_ORDER: State[] = [
+		'queued',
+		'blocked',
+		'error',
+		'needs_manual_fix',
+		'sent',
+		'unified_synced',
+		'revoked'
+	];
 
 	const pending = $derived(data.counts.queued + data.counts.error + data.counts.blocked);
 
@@ -66,6 +75,70 @@
 		await invalidateAll();
 		refreshing = false;
 	}
+
+	// --- filters ---
+	type Row = (typeof data.submissions)[number];
+	let stateFilter = $state<'all' | State>('all');
+	let gateFilter = $state<'all' | 'ready' | 'incomplete' | 'unchecked'>('all');
+	let shipFilter = $state<'all' | 'first' | 'update'>('all');
+	let sort = $state<'updated' | 'attempt' | 'hours' | 'project'>('updated');
+	let search = $state('');
+
+	const gateOf = (r: Row) =>
+		!r.validation ? 'unchecked' : r.validation.valid ? 'ready' : 'incomplete';
+
+	// Gate, ship and search narrow the counts on the state buttons too.
+	const scoped = $derived.by(() => {
+		const q = search.trim().toLowerCase();
+		return data.submissions.filter((r) => {
+			if (gateFilter !== 'all' && gateOf(r) !== gateFilter) return false;
+			if (shipFilter === 'first' && r.ship > 1) return false;
+			if (shipFilter === 'update' && r.ship <= 1) return false;
+			if (!q) return true;
+			return [
+				r.projectTitle,
+				r.makerName,
+				r.makerEmail,
+				r.recordId ?? '',
+				r.yswsRecordId ?? '',
+				r.error ?? '',
+				...(r.validation?.errors ?? [])
+			]
+				.join(' ')
+				.toLowerCase()
+				.includes(q);
+		});
+	});
+
+	const stateCounts = $derived.by(() => {
+		const c = Object.fromEntries(STATE_ORDER.map((st) => [st, 0])) as Record<State, number>;
+		for (const r of scoped) c[r.state]++;
+		return c;
+	});
+
+	const time = (iso: string | null) => (iso ? Date.parse(iso) : 0);
+
+	const filtered = $derived.by(() => {
+		const rows = scoped.filter((r) => stateFilter === 'all' || r.state === stateFilter);
+		switch (sort) {
+			case 'attempt':
+				return rows.toSorted((a, b) => time(b.lastAttemptAt) - time(a.lastAttemptAt));
+			case 'hours':
+				return rows.toSorted((a, b) => b.approvedHours - a.approvedHours);
+			case 'project':
+				return rows.toSorted((a, b) => a.projectTitle.localeCompare(b.projectTitle));
+			default:
+				return rows;
+		}
+	});
+
+	const filtering = $derived(gateFilter !== 'all' || shipFilter !== 'all' || search.trim() !== '');
+
+	function clearFilters() {
+		gateFilter = 'all';
+		shipFilter = 'all';
+		search = '';
+	}
 </script>
 
 <div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
@@ -104,28 +177,95 @@
 	{#if !data.airtableConfigured}
 		<p class="warn-box">Airtable isn't configured, so nothing can be sent.</p>
 	{/if}
-	<p class="admin-summary">
-		{data.counts.sent} sent to the Tailon Airtable, {data.counts.unified_synced} seen by Unified, {data
-			.counts.queued} queued, {data.counts.blocked} blocked, {data.counts.error +
-			data.counts.needs_manual_fix} with errors{#if data.counts.needs_manual_fix}&nbsp;({data.counts
-				.needs_manual_fix} to fix by hand){/if}, {data.counts.revoked} removed.
-	</p>
-	<p class="admin-summary">
-		An approved project gets a record in the Tailon Airtable. It reaches Unified YSWS once someone
-		ticks <b>Automation - Submit to Unified YSWS</b> on that record: Hack Club's script then checks
-		it and writes the YSWS ID, or an error, back onto the record, and it shows up here. Nothing here
-		writes to Unified.
-		{#if data.unifiedSource === 'airbridge'}
-			Before approval, each project's links are looked up in Unified through Hack Club's public
-			Airbridge, which only matches whole links.
-		{:else}
-			Before approval, each project's links are searched for in Unified.
-		{/if}
-		A match needs a duplicate justification before it can be approved.
-	</p>
+	<details class="how">
+		<summary>How sending to Unified works</summary>
+		<p>
+			An approved project gets a record in the Tailon Airtable. It reaches Unified YSWS once someone
+			ticks <b>Automation - Submit to Unified YSWS</b> on that record: Hack Club's script then
+			checks it and writes the YSWS ID, or an error, back onto the record, and it shows up here.
+			Nothing here writes to Unified.
+			{#if data.unifiedSource === 'airbridge'}
+				Before approval, each project's links are looked up in Unified through Hack Club's public
+				Airbridge, which only matches whole links.
+			{:else}
+				Before approval, each project's links are searched for in Unified.
+			{/if}
+			A match needs a duplicate justification before it can be approved.
+		</p>
+	</details>
+
+	<div class="filter-pills" role="group" aria-label="Filter by state">
+		<button
+			type="button"
+			class="btn btn-secondary pill"
+			class:on={stateFilter === 'all'}
+			aria-pressed={stateFilter === 'all'}
+			onclick={() => (stateFilter = 'all')}
+		>
+			All ({scoped.length})
+		</button>
+		{#each STATE_ORDER as st (st)}
+			<button
+				type="button"
+				class="btn btn-secondary pill"
+				class:on={stateFilter === st}
+				aria-pressed={stateFilter === st}
+				onclick={() => (stateFilter = st)}
+			>
+				{STATE[st].label} ({stateCounts[st]})
+			</button>
+		{/each}
+	</div>
+
+	<div class="filters">
+		<div class="selects">
+			<label>
+				<span class="sr-only">Filter by gate check</span>
+				<select class="form-control" bind:value={gateFilter}>
+					<option value="all">Any gate check</option>
+					<option value="ready">Ready</option>
+					<option value="incomplete">Incomplete</option>
+					<option value="unchecked">Not checked yet</option>
+				</select>
+			</label>
+			<label>
+				<span class="sr-only">Filter by ship</span>
+				<select class="form-control" bind:value={shipFilter}>
+					<option value="all">All ships</option>
+					<option value="first">First ships</option>
+					<option value="update">Updates</option>
+				</select>
+			</label>
+			<label>
+				<span class="sr-only">Sort</span>
+				<select class="form-control" bind:value={sort}>
+					<option value="updated">Recently changed first</option>
+					<option value="attempt">Latest attempt first</option>
+					<option value="hours">Most hours first</option>
+					<option value="project">Project A–Z</option>
+				</select>
+			</label>
+		</div>
+		<label class="search">
+			<span class="sr-only">Search the outbox</span>
+			<input
+				type="search"
+				class="form-control"
+				placeholder="Search project, maker, record ID, error…"
+				bind:value={search}
+			/>
+		</label>
+	</div>
+
+	{#if filtering}
+		<p class="filter-summary">
+			Showing {filtered.length} of {data.submissions.length}.
+			<button type="button" class="link-btn" onclick={clearFilters}>Clear filters</button>
+		</p>
+	{/if}
 
 	<div class="people-table-wrap">
-		<table class="people-table">
+		<table class="people-table outbox">
 			<thead>
 				<tr>
 					<th>Project &amp; Maker</th>
@@ -138,8 +278,8 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.submissions as s (s.id)}
-					{@const st = STATE[s.state] ?? STATE.queued!}
+				{#each filtered as s (s.id)}
+					{@const st = STATE[s.state] ?? STATE.queued}
 					<tr>
 						<td>
 							<a
@@ -151,43 +291,58 @@
 							{#if s.ship > 1}<span class="ship-tag">Update {s.ship}</span>{/if}
 							<div style="font-size: 11px; color: #7a6e66;">{s.makerName}</div>
 						</td>
-						<td style="font-weight: 600;">
-							{s.approvedHours}h
-							{#if s.pushedHours !== null && s.pushedHours !== s.approvedHours}
-								<div style="font-size: 10.5px; color: #c53030;">sent as {s.pushedHours}h</div>
-							{/if}
-						</td>
-						<td>
-							{#if !s.validation}
-								<span class="status-pill draft" style="font-size: 11px;">Not checked yet</span>
-							{:else if s.validation.valid}
-								<span class="status-pill tone-green" style="font-size: 11px;">✓ Ready</span>
-							{:else}
-								<span class="status-pill rejected" style="font-size: 11px;">⚠ Incomplete</span>
-								{#if s.state === 'blocked'}
-									<ul class="errors">
-										{#each s.validation.errors as err (err)}<li>{err}</li>{/each}
-									</ul>
+						<td data-label="Hours" style="font-weight: 600;">
+							<div class="cell">
+								{s.approvedHours}h
+								{#if s.pushedHours !== null && s.pushedHours !== s.approvedHours}
+									<div style="font-size: 10.5px; color: #c53030;">sent as {s.pushedHours}h</div>
 								{/if}
-							{/if}
+							</div>
 						</td>
-						<td><span class="status-pill {st.cls}" style={st.style}>{st.label}</span></td>
-						<td>
-							<div style="font-family: monospace; font-size: 11px;">{s.recordId || '—'}</div>
-							{#if s.yswsRecordId}
-								<div
-									style="font-family: monospace; font-size: 10px; color: #1e7e34; font-weight: 700;"
-								>
-									YSWS: {s.yswsRecordId}
-								</div>
-							{/if}
-							{#if s.error && s.state !== 'blocked'}
-								<div class="err">{s.error}</div>
-							{/if}
+						<td data-label="Gate check">
+							<div class="cell">
+								{#if !s.validation}
+									<span class="status-pill tone-grey" style="font-size: 11px;">
+										Not checked yet
+									</span>
+								{:else if s.validation.valid}
+									<span class="status-pill tone-green" style="font-size: 11px;">✓ Ready</span>
+								{:else}
+									<span class="status-pill tone-orange" style="font-size: 11px;">⚠ Incomplete</span>
+									{#if s.state === 'blocked'}
+										<ul class="errors">
+											{#each s.validation.errors as err (err)}<li>{err}</li>{/each}
+										</ul>
+									{/if}
+								{/if}
+							</div>
 						</td>
-						<td style="font-size: 11.5px; color: #666;">
-							{fmt(s.lastAttemptAt)}
-							{#if s.attempts}<div style="font-size: 10.5px;">{s.attempts} tries</div>{/if}
+						<td data-label="State">
+							<div class="cell"><span class="status-pill {st.cls}">{st.label}</span></div>
+						</td>
+						<td data-label="Airtable / YSWS ID">
+							<div class="cell">
+								<div style="font-family: monospace; font-size: 11px;">{s.recordId || '—'}</div>
+								{#if s.yswsRecordId}
+									<div
+										style="font-family: monospace; font-size: 10px; color: #1e7e34; font-weight: 700;"
+									>
+										YSWS: {s.yswsRecordId}
+									</div>
+								{/if}
+								{#if s.error && s.state !== 'blocked'}
+									<div class="err">{s.error}</div>
+								{/if}
+							</div>
+						</td>
+						<td data-label="Last attempt" style="font-size: 11.5px; color: #666;">
+							<div class="cell">
+								{fmt(s.lastAttemptAt)}
+								{#if s.attempts}<div style="font-size: 10.5px;">
+										{s.attempts}
+										{s.attempts === 1 ? 'try' : 'tries'}
+									</div>{/if}
+							</div>
 						</td>
 						<td>
 							<form method="POST" action="?/push" use:enhance={run(s.id)}>
@@ -206,8 +361,9 @@
 				{:else}
 					<tr>
 						<td colspan="7" style="text-align: center; color: #888; padding: 24px;">
-							No approved projects in the outbox yet. Approved projects appear here and are sent to
-							Airtable automatically.
+							{data.submissions.length
+								? 'Nothing matches these filters.'
+								: 'No approved projects in the outbox yet. Approved projects appear here and are sent to Airtable automatically.'}
 						</td>
 					</tr>
 				{/each}
@@ -217,6 +373,145 @@
 </div>
 
 <style>
+	.status-pill.tone-green-fill {
+		background: #1e7a3c;
+		border-color: #1e7a3c;
+		color: #fff8f0;
+	}
+	.status-pill.tone-orange {
+		border-color: #c25e00;
+		color: #c25e00;
+	}
+	.status-pill.tone-red {
+		border-color: #a33;
+		color: #a33;
+	}
+	.status-pill.tone-red-fill {
+		background: #a33;
+		border-color: #a33;
+		color: #fff8f0;
+	}
+	.status-pill.tone-grey {
+		border-color: #9a8d84;
+		color: #6b5a4e;
+	}
+	.how {
+		font-size: 12.5px;
+		color: #4a3f38;
+		line-height: 1.5;
+	}
+	.how summary {
+		cursor: pointer;
+		font-weight: 600;
+		color: #211d1b;
+		width: fit-content;
+	}
+	.how p {
+		margin: 6px 0 0;
+		max-width: 760px;
+	}
+	.filters {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.filter-pills,
+	.selects {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.pill {
+		font-size: 12px;
+		padding: 4px 12px;
+	}
+	.pill.on {
+		background: #211d1b;
+		color: #fff8f0;
+	}
+	.selects select {
+		font-size: 12.5px;
+		padding: 5px 10px;
+		width: auto;
+	}
+	.search {
+		flex: 1 1 220px;
+		max-width: 340px;
+	}
+	.search input {
+		width: 100%;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	.filter-summary {
+		margin: 0;
+		font-size: 12.5px;
+		color: #4a3f38;
+	}
+	.link-btn {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: #211d1b;
+		cursor: pointer;
+		margin-left: 6px;
+		text-decoration: underline;
+		font-weight: 600;
+	}
+	/* Phones: each record becomes a card with labelled lines instead of a table that runs off
+	   the screen. */
+	@media (max-width: 820px) {
+		.outbox thead {
+			display: none;
+		}
+		.outbox,
+		.outbox tbody {
+			display: block;
+			min-width: 0 !important;
+		}
+		.outbox tr {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: 12px 2px;
+			border-bottom: 1.5px solid #e4d4bf;
+		}
+		.outbox td {
+			display: block;
+			padding: 0 !important;
+			border: none !important;
+			min-width: 0;
+		}
+		.outbox td[data-label] {
+			display: flex;
+			gap: 10px;
+			align-items: flex-start;
+		}
+		.outbox td[data-label]::before {
+			padding-top: 2px;
+			content: attr(data-label);
+			flex: 0 0 96px;
+			font-size: 11px;
+			font-weight: 700;
+			color: #7a6e66;
+		}
+		.outbox td[data-label] .cell {
+			flex: 1;
+			min-width: 0;
+		}
+		.errors {
+			min-width: 0;
+		}
+	}
 	.status-pill.tone-green {
 		border-color: #1e7a3c;
 		color: #1e7a3c;
@@ -234,6 +529,7 @@
 	}
 	.ship-tag {
 		margin-left: 6px;
+		white-space: nowrap;
 		font-size: 10.5px;
 		font-weight: 700;
 		color: #6b4f3a;
