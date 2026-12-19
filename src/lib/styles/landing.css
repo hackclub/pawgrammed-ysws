@@ -31,6 +31,8 @@
 }
 
 html {
+	/* The rewards rows are 100vw wide, which is wider than the page when it has a scrollbar. */
+	overflow-x: clip;
 	background-color: #faf3e7;
 	background-image: url('/images/tailon-doodles.svg');
 	background-size: cover;
@@ -753,7 +755,8 @@ button {
 	flex-direction: column;
 	gap: 18px;
 	padding: 34px 0 10px;
-	mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+	/* No mask or filter around the moving cards: Chromium sometimes stopped drawing their text
+	   while a masked, filtered row was animating. */
 }
 
 .reward-row {
@@ -767,6 +770,7 @@ button {
 	gap: clamp(18px, 2.4vw, 34px);
 	width: max-content;
 	animation: reward-drift var(--duration, 50s) linear infinite;
+	will-change: transform;
 }
 
 .reward-row.reverse .reward-track {
@@ -800,7 +804,6 @@ button {
 	container-type: inline-size;
 	transform: rotate(var(--tilt, 0deg));
 	transition: transform 0.25s ease;
-	filter: drop-shadow(0 5px 0 rgba(33, 29, 27, 0.12));
 }
 
 .reward-card:hover {
@@ -813,10 +816,12 @@ button {
 	width: 100%;
 	height: 100%;
 	pointer-events: none;
+	z-index: 1;
 }
 
 .reward-window {
 	position: absolute;
+	z-index: 2;
 	top: 19%;
 	left: 3%;
 	width: 94%;
@@ -834,6 +839,7 @@ button {
 
 .reward-body {
 	position: absolute;
+	z-index: 2;
 	top: 57%;
 	left: 7%;
 	width: 86%;
