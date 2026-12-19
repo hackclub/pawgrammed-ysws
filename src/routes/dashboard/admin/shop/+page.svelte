@@ -208,7 +208,7 @@
 						<td>
 							<span class="kind {item.kind}">{item.kind === 'grant' ? 'Grant' : 'Shipment'}</span>
 						</td>
-						<td style="font-weight: 700; color: #ff8c37; white-space: nowrap;">
+						<td style="font-weight: 700; color: #211d1b; white-space: nowrap;">
 							<img
 								src="/images/paw-print-icon.png"
 								class="paw-icon"
@@ -222,7 +222,7 @@
 							{item.variants.length ? item.variants.join(', ') : 'Default'}
 						</td>
 						<td>
-							<span class="status-pill {available ? 'approved' : 'rejected'}">
+							<span class="status-pill {available ? 'in-stock' : 'rejected'}">
 								{available ? 'In stock' : 'Sold out'}
 							</span>
 							{#if item.stock !== null}
@@ -419,6 +419,10 @@
 		object-fit: contain;
 		background: #fff;
 		flex-shrink: 0;
+	}
+	.status-pill.in-stock {
+		border-color: #1e7a3c;
+		color: #1e7a3c;
 	}
 	.kind {
 		display: inline-block;
