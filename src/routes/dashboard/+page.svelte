@@ -298,8 +298,8 @@
 				</div>
 			{:else}
 				<p class="info-card-body">
-					Welcome to Tailon! Make something with an animal in it, ship it, and trade your hours for
-					ears, tails and paws.
+					Welcome to Tailon!! Make something related to animals, ship it, and earn cool prizes like
+					cat ears, and coffee grants!
 				</p>
 			{/if}
 		</section>
