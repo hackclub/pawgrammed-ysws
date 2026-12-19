@@ -425,10 +425,14 @@
 		color: #1e7a3c;
 	}
 	.kind {
-		display: inline-block;
+		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
+		min-height: 19px;
+		text-box: trim-both cap alphabetic;
 		font-size: 11px;
 		font-weight: 700;
-		padding: 1px 8px;
+		padding: 0 8px;
 		border-radius: 999px;
 		color: #6b5a4e;
 		border: 1.5px solid currentColor;

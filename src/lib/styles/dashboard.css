@@ -400,7 +400,7 @@ svg.nav-icon {
 
 .settings-btn img {
 	width: 20px;
-	height: 20px;
+	min-height: 20px;
 	object-fit: contain;
 }
 
@@ -823,7 +823,11 @@ svg.nav-icon {
 .tag-chip {
 	display: inline-flex;
 	align-items: center;
-	padding: 1px 9px;
+	/* Fredoka sits low in its line box, so trim it to the capitals and centre those in a fixed height. */
+	box-sizing: border-box;
+	min-height: 20px;
+	padding: 0 9px;
+	text-box: trim-both cap alphabetic;
 	border-radius: 999px;
 	border: 1.5px solid #211d1b;
 	background: #fff8f0;
@@ -1499,8 +1503,13 @@ input[type='radio'] {
 }
 
 .fulfil-status-badge {
-	display: inline-block;
-	padding: 1px 9px;
+	display: inline-flex;
+	align-items: center;
+	/* Fredoka sits low in its line box, so trim it to the capitals and centre those in a fixed height. */
+	box-sizing: border-box;
+	min-height: 20px;
+	padding: 0 9px;
+	text-box: trim-both cap alphabetic;
 	border-radius: 999px;
 	border: 1.5px solid #211d1b;
 	background: #fff8f0;
@@ -1558,7 +1567,11 @@ input[type='radio'] {
 .status-pill {
 	display: inline-flex;
 	align-items: center;
-	padding: 1px 9px;
+	/* Fredoka sits low in its line box, so trim it to the capitals and centre those in a fixed height. */
+	box-sizing: border-box;
+	min-height: 20px;
+	padding: 0 9px;
+	text-box: trim-both cap alphabetic;
 	border-radius: 999px;
 	border: 1.5px solid #211d1b;
 	background: #fff8f0;
