@@ -260,7 +260,7 @@
 						</td>
 						<td>
 							<span
-								class="status-pill {tx.delta >= 0 ? 'approved' : 'rejected'}"
+								class="status-pill delta {tx.delta >= 0 ? 'plus' : 'minus'}"
 								style="font-size: 12px; font-weight: 700;"
 							>
 								<img
@@ -488,6 +488,14 @@
 	}
 	.maker-link:hover {
 		text-decoration: underline;
+	}
+	.delta.plus {
+		border-color: #1e7a3c;
+		color: #1e7a3c;
+	}
+	.delta.minus {
+		border-color: #a33;
+		color: #a33;
 	}
 	.ref {
 		color: #211d1b;
