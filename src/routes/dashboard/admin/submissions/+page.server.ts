@@ -11,15 +11,16 @@ const STATUSES = [
 	'rejected',
 	'draft'
 ] as const;
-type Filter = (typeof STATUSES)[number];
+type StatusFilter = (typeof STATUSES)[number];
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.isAdmin) error(404, 'Not found');
+	// Only the starting status comes from the URL; the page filters the full list itself.
 	const raw = url.searchParams.get('status') ?? 'submitted';
-	const status: Filter = (STATUSES as readonly string[]).includes(raw)
-		? (raw as Filter)
+	const status: StatusFilter = (STATUSES as readonly string[]).includes(raw)
+		? (raw as StatusFilter)
 		: 'submitted';
-	const rows = await listForReview(status);
+	const rows = await listForReview();
 	return {
 		status,
 		submissions: rows.map(({ project, maker }) => ({

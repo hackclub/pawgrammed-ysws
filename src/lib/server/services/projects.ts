@@ -1037,16 +1037,12 @@ function decisionDm(
 	return `📋 *Update on your Tailon project*\nHey ${name}, ${project} wasn't approved this time.${feedback ? `\n\nWhy:${feedback}` : ''}\n\n${link}`;
 }
 
-export async function listForReview(status: string | null) {
-	const where =
-		status && status !== 'all'
-			? eq(projects.status, status as Project['status'])
-			: ne(projects.status, 'draft');
+/** Every project with its maker, oldest submission first; the review page filters them itself. */
+export async function listForReview() {
 	return db
 		.select({ project: projects, maker: users })
 		.from(projects)
 		.innerJoin(users, eq(users.id, projects.userId))
-		.where(where)
 		.orderBy(asc(projects.submittedAt));
 }
 

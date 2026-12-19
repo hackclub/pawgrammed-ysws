@@ -1,19 +1,22 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidateAll, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import type { ProjectView } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const FILTERS = [
-		['all', 'All statuses'],
+	type Status = typeof data.status;
+
+	const FILTERS: [Status, string][] = [
+		['all', 'All'],
 		['submitted', 'In review'],
-		['approved', 'Approved'],
 		['changes_requested', 'Changes requested'],
+		['approved', 'Approved'],
 		['rejected', 'Rejected'],
 		['draft', 'Drafts']
-	] as const;
+	];
 
 	const STATUS_LABEL: Record<ProjectView['status'], string> = {
 		draft: 'Draft',
@@ -25,15 +28,97 @@
 
 	let refreshing = $state(false);
 
-	/** The filter is a GET form; SvelteKit turns its submission into a client-side navigation. */
-	function filter(event: Event) {
-		(event.currentTarget as HTMLSelectElement).form?.requestSubmit();
-	}
-
 	async function refresh() {
 		refreshing = true;
 		await invalidateAll();
 		refreshing = false;
+	}
+
+	// --- filters ---
+	// svelte-ignore state_referenced_locally
+	let statusFilter = $state<Status>(data.status);
+	let shipFilter = $state<'all' | 'first' | 'update'>('all');
+	let flagFilter = $state<'all' | 'flagged' | 'ineligible' | 'clean'>('all');
+	let sort = $state<'oldest' | 'newest' | 'most-hours' | 'fewest-hours' | 'maker'>('oldest');
+	let search = $state('');
+
+	type Row = (typeof data.submissions)[number];
+
+	const matchesStatus = (r: Row, s: Status) =>
+		s === 'all' ? r.project.status !== 'draft' : r.project.status === s;
+
+	// Ship, flag and search narrow the counts on the status buttons too.
+	const scoped = $derived.by(() => {
+		const q = search.trim().toLowerCase();
+		return data.submissions.filter(({ project: p, maker: m }) => {
+			if (shipFilter === 'first' && p.ship > 1) return false;
+			if (shipFilter === 'update' && p.ship <= 1) return false;
+			if (flagFilter === 'flagged' && !m.hackatimeFlagged) return false;
+			if (flagFilter === 'ineligible' && m.yswsEligible) return false;
+			if (flagFilter === 'clean' && (m.hackatimeFlagged || !m.yswsEligible)) return false;
+			if (!q) return true;
+			return [
+				p.id,
+				p.title,
+				p.description,
+				p.repoUrl,
+				p.demoUrl,
+				...p.hackatimeProjects,
+				m.name,
+				m.email,
+				m.slackHandle ?? ''
+			]
+				.join(' ')
+				.toLowerCase()
+				.includes(q);
+		});
+	});
+
+	const counts = $derived(
+		Object.fromEntries(
+			FILTERS.map(([s]) => [s, scoped.filter((r) => matchesStatus(r, s)).length])
+		) as Record<Status, number>
+	);
+
+	const time = (iso: string | null) => (iso ? Date.parse(iso) : 0);
+
+	const filtered = $derived.by(() => {
+		const rows = scoped.filter((r) => matchesStatus(r, statusFilter));
+		switch (sort) {
+			case 'newest':
+				return rows.toReversed();
+			case 'most-hours':
+				return rows.toSorted((a, b) => b.project.hoursLogged - a.project.hoursLogged);
+			case 'fewest-hours':
+				return rows.toSorted((a, b) => a.project.hoursLogged - b.project.hoursLogged);
+			case 'maker':
+				return rows.toSorted((a, b) => a.maker.name.localeCompare(b.maker.name));
+			default:
+				// Oldest submission first, so the queue is worked in order; drafts have no date.
+				return rows.toSorted(
+					(a, b) =>
+						(time(a.project.submittedAt) || Infinity) - (time(b.project.submittedAt) || Infinity)
+				);
+		}
+	});
+
+	const filtering = $derived(shipFilter !== 'all' || flagFilter !== 'all' || search.trim() !== '');
+
+	function setStatus(s: Status) {
+		statusFilter = s;
+		// Keep the status in the address so a reload or a shared link opens the same list.
+		const url = new URL(page.url.href);
+		if (s === 'submitted') url.searchParams.delete('status');
+		else url.searchParams.set('status', s);
+		// Same page, only the query string changes, so there is nothing to resolve.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void replaceState(url, {});
+	}
+
+	function clearFilters() {
+		shipFilter = 'all';
+		flagFilter = 'all';
+		search = '';
 	}
 </script>
 
@@ -44,26 +129,73 @@
 		<div>
 			<h2 class="pane-heading">Submissions</h2>
 		</div>
-		<form method="GET" style="display: flex; gap: 8px; align-items: center;">
-			<label for="submissionStatusFilter" class="visually-hidden">Filter by status</label>
-			<select
-				id="submissionStatusFilter"
-				name="status"
-				class="form-control"
-				style="font-size: 12px; padding: 5px 10px;"
-				value={data.status}
-				onchange={filter}
-			>
-				{#each FILTERS as [value, label] (value)}
-					<option {value}>{label}</option>
-				{/each}
-			</select>
-			<noscript><button class="btn btn-secondary" type="submit">Filter</button></noscript>
-			<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
-				Refresh
-			</button>
-		</form>
+		<button class="btn btn-secondary" type="button" onclick={refresh} disabled={refreshing}>
+			{refreshing ? 'Refreshing…' : 'Refresh'}
+		</button>
 	</div>
+
+	<div class="filter-pills" role="group" aria-label="Filter by status">
+		{#each FILTERS as [value, text] (value)}
+			<button
+				type="button"
+				class="btn btn-secondary pill"
+				class:on={statusFilter === value}
+				aria-pressed={statusFilter === value}
+				onclick={() => setStatus(value)}
+			>
+				{text} ({counts[value]})
+			</button>
+		{/each}
+	</div>
+
+	<div class="filters">
+		<div class="selects">
+			<label>
+				<span class="visually-hidden">Filter by ship</span>
+				<select class="form-control" bind:value={shipFilter}>
+					<option value="all">All ships</option>
+					<option value="first">First ships</option>
+					<option value="update">Updates</option>
+				</select>
+			</label>
+			<label>
+				<span class="visually-hidden">Filter by maker flags</span>
+				<select class="form-control" bind:value={flagFilter}>
+					<option value="all">All makers</option>
+					<option value="flagged">Flagged on Hackatime</option>
+					<option value="ineligible">Not eligible</option>
+					<option value="clean">No flags</option>
+				</select>
+			</label>
+			<label>
+				<span class="visually-hidden">Sort</span>
+				<select class="form-control" bind:value={sort}>
+					<option value="oldest">Oldest submitted first</option>
+					<option value="newest">Newest submitted first</option>
+					<option value="most-hours">Most hours first</option>
+					<option value="fewest-hours">Fewest hours first</option>
+					<option value="maker">Maker A–Z</option>
+				</select>
+			</label>
+		</div>
+		<label class="search">
+			<span class="visually-hidden">Search submissions</span>
+			<input
+				type="search"
+				class="form-control"
+				placeholder="Search project, maker, email, repo, Hackatime…"
+				bind:value={search}
+			/>
+		</label>
+	</div>
+
+	{#if filtering}
+		<p class="filter-summary">
+			Showing {filtered.length}
+			{filtered.length === 1 ? 'submission' : 'submissions'}.
+			<button type="button" class="link-btn" onclick={clearFilters}>Clear filters</button>
+		</p>
+	{/if}
 
 	<div class="people-table-wrap">
 		<table class="people-table queue">
@@ -78,7 +210,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				{#each data.submissions as { project: p, maker: m } (p.id)}
+				{#each filtered as { project: p, maker: m } (p.id)}
 					<tr>
 						<td>
 							<div style="font-weight: 700; font-size: 13px;">{p.title || 'Untitled'}</div>
@@ -175,7 +307,11 @@
 				{:else}
 					<tr>
 						<td colspan="6" style="text-align: center; color: #888; padding: 24px;">
-							No submissions found for this filter.
+							{filtering
+								? 'No submissions match these filters.'
+								: statusFilter === 'submitted'
+									? 'Nothing waiting for review.'
+									: 'No submissions here yet.'}
 						</td>
 					</tr>
 				{/each}
@@ -209,6 +345,55 @@
 		color: #721c24;
 		border-radius: 6px;
 		padding: 0 5px;
+	}
+	.filters {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.filter-pills,
+	.selects {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.pill {
+		font-size: 12px;
+		padding: 4px 12px;
+	}
+	.pill.on {
+		background: #211d1b;
+		color: #fff8f0;
+	}
+	.selects select {
+		font-size: 12.5px;
+		padding: 5px 10px;
+		width: auto;
+	}
+	.search {
+		flex: 1 1 220px;
+		max-width: 340px;
+	}
+	.search input {
+		width: 100%;
+	}
+	.filter-summary {
+		margin: 0;
+		font-size: 12.5px;
+		color: #4a3f38;
+	}
+	.link-btn {
+		background: none;
+		border: 0;
+		padding: 0;
+		font: inherit;
+		color: #211d1b;
+		cursor: pointer;
+		margin-left: 6px;
+		text-decoration: underline;
+		font-weight: 600;
 	}
 	.visually-hidden {
 		position: absolute;
