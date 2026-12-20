@@ -522,7 +522,7 @@
 	.shop-sort {
 		padding-right: 8px;
 	}
-	/* The balance: a small tag on the right, like a price tag clipped to the page. */
+	/* The balance: a small tag on the right. */
 	.paws-card {
 		flex-shrink: 0;
 		display: grid;
@@ -534,7 +534,6 @@
 		border: 2px solid #211d1b;
 		border-radius: 12px;
 		box-shadow: 0 3px 0 #211d1b;
-		transform: rotate(1.5deg);
 		color: #211d1b;
 	}
 	.paws-card-icon {
