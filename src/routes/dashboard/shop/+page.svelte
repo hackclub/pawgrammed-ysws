@@ -29,6 +29,38 @@
 	/** Shown above the grid after a successful order (the popup closes). */
 	let notice = $state<string | null>(null);
 
+	// Search and filters, all in the page: the catalog is small and already loaded.
+	type Kind = 'all' | 'shipment' | 'grant';
+	type Sort = 'featured' | 'cheapest' | 'priciest' | 'name';
+	const KINDS: { value: Kind; label: string }[] = [
+		{ value: 'all', label: 'All' },
+		{ value: 'shipment', label: 'Shipped to you' },
+		{ value: 'grant', label: 'Grants' }
+	];
+	let query = $state('');
+	let kind = $state<Kind>('all');
+	let affordable = $state(false);
+	let sort = $state<Sort>('featured');
+	const filtering = $derived(query.trim() !== '' || kind !== 'all' || affordable);
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		const list = data.items.filter(
+			(it) =>
+				(kind === 'all' || it.kind === kind) &&
+				(!affordable || (it.inStock && it.price <= paws)) &&
+				(!q || `${it.name} ${it.description}`.toLowerCase().includes(q))
+		);
+		if (sort === 'cheapest') list.sort((a, b) => a.price - b.price);
+		else if (sort === 'priciest') list.sort((a, b) => b.price - a.price);
+		else if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+		return list;
+	});
+	function clearFilters() {
+		query = '';
+		kind = 'all';
+		affordable = false;
+	}
+
 	const total = $derived(item ? item.price * quantity : 0);
 	const needed = $derived(Math.max(0, total - paws));
 	const stockLeft = $derived(item?.stock ?? null);
@@ -87,10 +119,43 @@
 </script>
 
 <section style="width: 100%;">
-	<div class="pane-actions" style="margin-bottom: 14px;">
-		<p class="grow">
-			You have <strong>{paws} paws</strong> to spend. Every approved hour of code earns more.
-		</p>
+	<div class="shop-toolbar">
+		<div class="shop-filters">
+			<input
+				type="search"
+				class="form-control shop-search"
+				placeholder="Search prizes"
+				aria-label="Search prizes"
+				bind:value={query}
+			/>
+			<div class="kind-group" role="group" aria-label="Prize type">
+				{#each KINDS as k (k.value)}
+					<button
+						type="button"
+						class="kind-btn"
+						aria-pressed={kind === k.value}
+						onclick={() => (kind = k.value)}
+					>
+						{k.label}
+					</button>
+				{/each}
+			</div>
+			<label class="afford">
+				<input type="checkbox" bind:checked={affordable} />
+				I can afford it
+			</label>
+			<select class="form-control shop-sort" aria-label="Sort prizes" bind:value={sort}>
+				<option value="featured">Featured</option>
+				<option value="cheapest">Cheapest first</option>
+				<option value="priciest">Priciest first</option>
+				<option value="name">A to Z</option>
+			</select>
+		</div>
+		<div class="paws-card" role="status" aria-label="Your paws: {paws}">
+			<img src="/images/paw-print-icon.png" alt="" class="paws-card-icon" />
+			<span class="paws-card-count">{paws}</span>
+			<span class="paws-card-label">{paws === 1 ? 'paw' : 'paws'} to spend</span>
+		</div>
 	</div>
 
 	{#if readOnly}
@@ -118,7 +183,7 @@
 	{/if}
 
 	<div class="shop-grid">
-		{#each data.items as it (it.id)}
+		{#each shown as it (it.id)}
 			{@const short = Math.max(0, it.price - paws)}
 			<button type="button" class="shop-card" onclick={() => openItem(it)}>
 				<img src="/images/shop-item-card.png" class="shop-card-frame" alt="" />
@@ -149,15 +214,31 @@
 				</span>
 			</button>
 		{:else}
-			<div class="empty-state">
-				<img src="/images/prizes-thingy.png" alt="" style="width: clamp(180px, 20cqw, 280px);" />
-				<h3>shelves are still empty</h3>
-				<p>
-					Prizes go up here soon. Your paws never expire, so keep shipping and come back with a full
-					pocket.
-				</p>
-				<a href={resolve('/dashboard/projects')} class="btn btn-primary">Your projects</a>
-			</div>
+			{#if data.items.length}
+				<div class="empty-state">
+					<h3>no prizes match</h3>
+					<p>
+						{affordable && !query.trim() && kind === 'all'
+							? "Nothing's within reach yet. Ship a project and your paws add up."
+							: 'Try another search or fewer filters.'}
+					</p>
+					{#if filtering}
+						<button type="button" class="btn btn-secondary" onclick={clearFilters}>
+							Clear filters
+						</button>
+					{/if}
+				</div>
+			{:else}
+				<div class="empty-state">
+					<img src="/images/prizes-thingy.png" alt="" style="width: clamp(180px, 20cqw, 280px);" />
+					<h3>shelves are still empty</h3>
+					<p>
+						Prizes go up here soon. Your paws never expire, so keep shipping and come back with a
+						full pocket.
+					</p>
+					<a href={resolve('/dashboard/projects')} class="btn btn-primary">Your projects</a>
+				</div>
+			{/if}
 		{/each}
 	</div>
 </section>
@@ -378,6 +459,114 @@
 </Modal>
 
 <style>
+	.shop-toolbar {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		margin-bottom: 14px;
+	}
+	.shop-filters {
+		flex: 1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+	.shop-search {
+		flex: 1 1 180px;
+		min-width: 0;
+		max-width: 280px;
+	}
+	.kind-group {
+		display: inline-flex;
+		border: 2px solid #211d1b;
+		border-radius: 10px;
+		overflow: hidden;
+	}
+	.kind-btn {
+		border: none;
+		background: #fffaf2;
+		color: #211d1b;
+		font:
+			600 12.5px 'Fredoka',
+			sans-serif;
+		padding: 7px 11px;
+		cursor: pointer;
+	}
+	.kind-btn + .kind-btn {
+		border-left: 2px solid #211d1b;
+	}
+	.kind-btn[aria-pressed='true'] {
+		background: #211d1b;
+		color: #fff8f0;
+	}
+	.kind-btn:focus-visible {
+		outline: none;
+		box-shadow: inset 0 0 0 3px rgba(255, 140, 55, 0.6);
+	}
+	.afford {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font:
+			600 12.5px 'Fredoka',
+			sans-serif;
+		color: #211d1b;
+		cursor: pointer;
+	}
+	.afford input {
+		accent-color: #211d1b;
+		width: 15px;
+		height: 15px;
+	}
+	.shop-sort {
+		padding-right: 8px;
+	}
+	/* The balance: a small tag on the right, like a price tag clipped to the page. */
+	.paws-card {
+		flex-shrink: 0;
+		display: grid;
+		grid-template-columns: auto auto;
+		align-items: center;
+		column-gap: 8px;
+		padding: 8px 14px 8px 12px;
+		background: #d9b893;
+		border: 2px solid #211d1b;
+		border-radius: 12px;
+		box-shadow: 0 3px 0 #211d1b;
+		transform: rotate(1.5deg);
+		color: #211d1b;
+	}
+	.paws-card-icon {
+		grid-row: span 2;
+		width: 26px;
+		height: 26px;
+	}
+	.paws-card-count {
+		font-family: 'main', cursive, sans-serif;
+		font-size: 24px;
+		line-height: 1;
+	}
+	.paws-card-label {
+		font:
+			600 11.5px 'Fredoka',
+			sans-serif;
+		color: #4f3d31;
+	}
+	@media (max-width: 760px) {
+		.shop-toolbar {
+			flex-direction: column-reverse;
+			align-items: stretch;
+		}
+		.paws-card {
+			align-self: flex-end;
+		}
+		.shop-search {
+			max-width: none;
+			flex-basis: 100%;
+		}
+	}
+
 	.shop-card {
 		display: block;
 		border: none;
