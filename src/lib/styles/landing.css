@@ -733,6 +733,11 @@ button {
 /* The ribbon runs edge to edge. On narrow screens it keeps a usable height and crops its
    sides, so the heading in the middle stays readable. */
 .rewards-banner {
+	/* --u is one unit of the SVG's 1669x292 drawing at the size it is shown, so the text
+	   below scales and sits exactly where the ribbon left room for it. */
+	--rb-h: max(calc(100vw * 292 / 1669), 150px);
+	--u: calc(var(--rb-h) / 292);
+	position: relative;
 	width: 100vw;
 	margin: 0 0 28px calc(50% - 50vw);
 	line-height: 0;
@@ -741,9 +746,34 @@ button {
 .rewards-banner img {
 	display: block;
 	width: 100%;
-	height: max(calc(100vw * 292 / 1669), 150px);
+	height: var(--rb-h);
 	object-fit: cover;
 	object-position: center;
+}
+
+.rewards-title,
+.rewards-sub {
+	position: absolute;
+	left: 50%;
+	margin: 0;
+	transform: translate(-50%, -50%);
+	color: #fff8e5;
+	white-space: nowrap;
+	line-height: 1;
+}
+
+.rewards-title {
+	top: calc(117.5 * var(--u));
+	font-family: 'main', cursive, sans-serif;
+	font-size: calc(112 * var(--u));
+	letter-spacing: 0;
+}
+
+.rewards-sub {
+	top: calc(199 * var(--u));
+	font-family: 'Fredoka', sans-serif;
+	font-weight: 400;
+	font-size: calc(32.8 * var(--u));
 }
 
 .sr-only {
