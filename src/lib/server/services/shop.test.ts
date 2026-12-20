@@ -11,7 +11,9 @@ import {
 	fulfilledMessage,
 	placeOrder,
 	ShopError,
-	updateOrderAsAdmin
+	toItemView,
+	updateOrderAsAdmin,
+	variantsToText
 } from './shop';
 
 const address = {
@@ -92,6 +94,34 @@ describe('shop', () => {
 		await expect(
 			placeOrder(maker, { itemId: item.id, variant: 'Pink', quantity: 1, notes: '' })
 		).rejects.toThrow(/2 more paws/);
+	});
+
+	it('charges the price of the variant picked', async () => {
+		const { maker } = await setup(250);
+		const pi = await createItem({
+			name: 'Raspberry Pi 500',
+			description: '',
+			image: '',
+			price: 90,
+			kind: 'shipment',
+			variants: ['Pi 500', 'Pi 500+ = 200'],
+			inStock: true,
+			stock: null
+		});
+		expect(pi.variants).toEqual(['Pi 500', 'Pi 500+']);
+		expect(toItemView(pi, 0).variantPrices).toEqual([90, 200]);
+		expect(variantsToText(pi)).toEqual(['Pi 500', 'Pi 500+ = 200']);
+		const { order, balance } = await placeOrder(maker, {
+			itemId: pi.id,
+			variant: 'Pi 500+',
+			quantity: 1,
+			notes: ''
+		});
+		expect(order.unitPrice).toBe(200);
+		expect(balance).toBe(50);
+		await expect(
+			placeOrder(maker, { itemId: pi.id, variant: 'Pi 500', quantity: 1, notes: '' })
+		).rejects.toThrow(/40 more paws/);
 	});
 
 	it('refuses unlisted variants and ineligible makers', async () => {

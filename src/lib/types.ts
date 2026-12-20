@@ -114,6 +114,9 @@ export type ShopItemView = {
 	kind: 'shipment' | 'grant';
 	hours: number;
 	variants: string[];
+	/** Paws and hours for each variant, in the same order as `variants`. */
+	variantPrices: number[];
+	variantHours: number[];
 	inStock: boolean;
 	stock: number | null;
 };

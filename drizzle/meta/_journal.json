@@ -99,6 +99,13 @@
       "when": 1797719341717,
       "tag": "0013_bulletin_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797792622390,
+      "tag": "0014_variant_prices",
+      "breakpoints": true
     }
   ]
 }

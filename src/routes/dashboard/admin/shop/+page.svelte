@@ -350,7 +350,10 @@
 				/>
 			</div>
 			<div class="form-group">
-				<label for="si-variants">Variants (comma separated)</label>
+				<label for="si-variants">
+					Variants (comma separated; add "= paws" for a variant with its own price, like "Pi 500+ =
+					200")
+				</label>
 				<input
 					id="si-variants"
 					name="variants"

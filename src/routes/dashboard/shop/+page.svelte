@@ -61,7 +61,11 @@
 		affordable = false;
 	}
 
-	const total = $derived(item ? item.price * quantity : 0);
+	// Variants can cost different amounts (a Pi 500+ costs more than a Pi 500).
+	const variantIndex = $derived(item ? Math.max(0, item.variants.indexOf(variant)) : 0);
+	const unitPrice = $derived(item ? (item.variantPrices[variantIndex] ?? item.price) : 0);
+	const unitHours = $derived(item ? (item.variantHours[variantIndex] ?? item.hours) : 0);
+	const total = $derived(unitPrice * quantity);
 	const needed = $derived(Math.max(0, total - paws));
 	const stockLeft = $derived(item?.stock ?? null);
 	// Read-only mode pauses orders too; its own banner at the top of the page already says so,
@@ -71,6 +75,11 @@
 	const canOrder = $derived(
 		!!item && item.inStock && needed === 0 && !viewer.eligibilityProblem && shopOpen && !busy
 	);
+
+	/** True when the item's variants don't all cost the same, so the card shows "from". */
+	function fromPrice(it: ShopItemView) {
+		return it.variantPrices.some((p) => p !== it.variantPrices[0]);
+	}
 
 	function openItem(it: ShopItemView) {
 		item = it;
@@ -195,7 +204,7 @@
 						<span class="shop-card-title">{it.name}</span>
 						<span class="shop-card-cost">
 							<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
-							{it.price} paws (~{it.hours} hrs)
+							{fromPrice(it) ? 'from ' : ''}{it.price} paws (~{it.hours} hrs)
 						</span>
 					</span>
 					{#if !it.inStock}
@@ -257,7 +266,7 @@
 					{#if item.description}<p class="shop-modal-desc">{item.description}</p>{/if}
 					<div class="shop-modal-price-tag">
 						<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
-						{item.price} paws (~{item.hours} hours)
+						{unitPrice} paws (~{unitHours} hours)
 					</div>
 					{#if stockLeft !== null && item.inStock}
 						<div style="font-size: 11.5px; color: #7a6e66;">Only {stockLeft} left!</div>
@@ -294,7 +303,9 @@
 							class="shop-option-select"
 							bind:value={variant}
 						>
-							{#each item.variants as v (v)}<option value={v}>{v}</option>{/each}
+							{#each item.variants as v, i (v)}<option value={v}>
+									{v}{fromPrice(item) ? ` (${item.variantPrices[i]} paws)` : ''}
+								</option>{/each}
 						</select>
 					</div>
 

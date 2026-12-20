@@ -23,7 +23,43 @@ export class ShopError extends Error {
 	}
 }
 
+/** Paws for one variant of an item: its own price when it has one, else the item's. */
+export function priceFor(
+	item: Pick<ShopItem, 'price' | 'variants' | 'variantPrices'>,
+	variant: string
+) {
+	const i = item.variants.indexOf(variant);
+	const own = i >= 0 ? item.variantPrices[i] : undefined;
+	return own && own > 0 ? own : item.price;
+}
+
+/**
+ * Admin form text for variants: "Pi 500, Pi 500+ = 200". A variant without "= paws"
+ * costs the item's price.
+ */
+export function variantsToText(item: Pick<ShopItem, 'price' | 'variants' | 'variantPrices'>) {
+	return item.variants.map((v) => {
+		const own = priceFor(item, v);
+		return own === item.price ? v : `${v} = ${own}`;
+	});
+}
+
+function splitVariants(raw: string[]) {
+	const variants: string[] = [];
+	const variantPrices: number[] = [];
+	for (const entry of raw) {
+		const m = /^(.*?)\s*=\s*(\d{1,7})\s*$/.exec(entry);
+		const name = (m ? m[1]! : entry).trim().slice(0, 60);
+		if (!name || variants.includes(name)) continue;
+		variants.push(name);
+		variantPrices.push(m ? Number(m[2]) : 0);
+	}
+	return { variants, variantPrices: variantPrices.some((p) => p > 0) ? variantPrices : [] };
+}
+
 export function toItemView(item: ShopItem, index: number): ShopItemView {
+	const variants = item.variants.length ? item.variants : ['Default'];
+	const variantPrices = variants.map((v) => priceFor(item, v));
 	return {
 		id: item.id,
 		number: String(index + 1).padStart(2, '0'),
@@ -34,7 +70,9 @@ export function toItemView(item: ShopItem, index: number): ShopItemView {
 		kind: item.kind,
 		// Worked out from the price, so it always matches the paws rate.
 		hours: hoursForPaws(item.price),
-		variants: item.variants.length ? item.variants : ['Default'],
+		variants,
+		variantPrices,
+		variantHours: variantPrices.map(hoursForPaws),
 		inStock: item.inStock && (item.stock === null || item.stock > 0),
 		stock: item.stock
 	};
@@ -109,7 +147,8 @@ export async function placeOrder(user: User, input: z.infer<typeof orderInput>) 
 				'Add a shipping address to your Hack Club account (auth.hackclub.com), then log in again.'
 			);
 
-		const total = item.price * input.quantity;
+		const unitPrice = priceFor(item, variant);
+		const total = unitPrice * input.quantity;
 		const balance = await balanceOf(tx, user.id);
 		if (balance < total) {
 			throw new ShopError(`You need ${total - balance} more paws for this.`, 400, {
@@ -129,7 +168,7 @@ export async function placeOrder(user: User, input: z.infer<typeof orderInput>) 
 				itemKind: item.kind,
 				variant,
 				quantity: input.quantity,
-				unitPrice: item.price,
+				unitPrice,
 				totalPaws: total,
 				address,
 				notes: input.notes
@@ -393,7 +432,7 @@ export const itemInput = z.object({
 		.optional()
 		.transform((v) =>
 			(Array.isArray(v) ? v : (v ?? '').split(','))
-				.map((x) => x.trim().slice(0, 60))
+				.map((x) => x.trim().slice(0, 80))
 				.filter(Boolean)
 				.slice(0, 20)
 		),
@@ -410,13 +449,17 @@ export async function createItem(input: z.infer<typeof itemInput>) {
 		.from(shopItems)) as [{ max: number }];
 	const [item] = await db
 		.insert(shopItems)
-		.values({ id: makeId('item'), position: max + 1, ...input })
+		.values({ id: makeId('item'), position: max + 1, ...input, ...splitVariants(input.variants) })
 		.returning();
 	return item!;
 }
 
 export async function updateItem(id: string, input: z.infer<typeof itemInput>) {
-	const [item] = await db.update(shopItems).set(input).where(eq(shopItems.id, id)).returning();
+	const [item] = await db
+		.update(shopItems)
+		.set({ ...input, ...splitVariants(input.variants) })
+		.where(eq(shopItems.id, id))
+		.returning();
 	if (!item) throw new ShopError('Prize not found.', 404);
 	return item;
 }

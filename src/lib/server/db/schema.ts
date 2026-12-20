@@ -308,6 +308,12 @@ export const shopItems = pgTable(
 			.array()
 			.notNull()
 			.default(sql`'{}'::text[]`),
+		// Paws for each variant, in the same order as `variants`. Empty, or 0 at a position,
+		// means that variant costs `price`.
+		variantPrices: integer('variant_prices')
+			.array()
+			.notNull()
+			.default(sql`'{}'::integer[]`),
 		inStock: boolean('in_stock').notNull().default(true),
 		// null means unlimited.
 		stock: integer('stock'),

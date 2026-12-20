@@ -9,7 +9,8 @@ import {
 	itemInput,
 	removeItem,
 	ShopError,
-	updateItem
+	updateItem,
+	variantsToText
 } from '#lib/server/services/shop.ts';
 import { firstIssue, formToObject } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -45,7 +46,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		price: r.price,
 		kind: r.kind,
 		hours: hoursForPaws(r.price),
-		variants: r.variants,
+		// "Pi 500+ = 200" for a variant with its own price, as the edit form takes it.
+		variants: variantsToText(r),
 		inStock: r.inStock,
 		stock: r.stock
 	}));
