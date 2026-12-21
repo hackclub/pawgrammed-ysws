@@ -117,6 +117,8 @@ export const users = pgTable(
 		hackatimeConnectedAt: timestamp('hackatime_connected_at', { withTimezone: true }),
 		hackatimeTrustLevel: text('hackatime_trust_level'),
 		hackatimeCheckedAt: timestamp('hackatime_checked_at', { withTimezone: true }),
+		/** When the project list was last pulled from Hackatime (the ban check doesn't touch it). */
+		hackatimeSyncedAt: timestamp('hackatime_synced_at', { withTimezone: true }),
 		hackatimeBannedAt: timestamp('hackatime_banned_at', { withTimezone: true }),
 		hackatimeSeconds: integer('hackatime_seconds').notNull().default(0),
 		hackatimeProjects: jsonb('hackatime_projects')

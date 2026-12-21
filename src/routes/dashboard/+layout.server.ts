@@ -1,16 +1,20 @@
 import { redirect } from '@sveltejs/kit';
 import { getEventConfig } from '#lib/server/services/config.ts';
 import { listNotifications } from '#lib/server/services/notifications.ts';
+import { refreshHackatimeIfStale } from '#lib/server/services/hackatime.ts';
 import { toViewer } from '#lib/server/services/users.ts';
 import type { EventConfigView } from '#lib/types.ts';
 import { featureSet } from '#lib/features.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ locals, url }) => {
+export const load: LayoutServerLoad = async ({ locals, url, depends }) => {
 	if (!locals.user)
 		redirect(303, `/login?return_to=${encodeURIComponent(url.pathname + url.search)}`);
+	// Lets an open projects page re-run just this load to pick up new Hackatime projects.
+	depends('app:hackatime');
+	const user = await refreshHackatimeIfStale(locals.user);
 	const [viewer, config, notifications] = await Promise.all([
-		toViewer(locals.user),
+		toViewer(user),
 		getEventConfig(),
 		listNotifications(locals.user.id)
 	]);

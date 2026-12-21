@@ -6,7 +6,12 @@ import { decrypt, encrypt } from '../crypto';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { eligibilityProblem } from './eligibility';
-import { checkBanBySlack, connectHackatime, sweepHackatimeBans } from './hackatime';
+import {
+	checkBanBySlack,
+	connectHackatime,
+	refreshHackatimeIfStale,
+	sweepHackatimeBans
+} from './hackatime';
 import { pushSubmission } from './submissions';
 
 function hackatime(opts: { trust?: string; id?: number; projectsStatus?: number }) {
@@ -45,6 +50,50 @@ describe('Hackatime', () => {
 		expect(after!.hackatimeSeconds).toBe(7200);
 		const projectsCall = calls.find((c) => c.url.pathname === '/api/v1/authenticated/projects')!;
 		expect(projectsCall.url.searchParams.get('start_date')).toBe('2026-12-20');
+	});
+
+	it('pulls new Hackatime projects on a page load once the list is a minute old', async () => {
+		// Connected before starting a new Hackatime project: only paw-bot is saved yet.
+		const user = await makeUser({
+			hackatimeToken: encrypt('t'),
+			hackatimeProjects: [],
+			hackatimeSyncedAt: new Date(Date.now() - 2 * 60_000)
+		});
+		const [draft] = await db
+			.insert(projects)
+			.values({ id: 'p_refresh', userId: user.id, title: 'pet', hackatimeProjects: ['paw-bot'] })
+			.returning();
+		const calls = hackatime({});
+		const fresh = await refreshHackatimeIfStale(user);
+		expect(fresh.hackatimeProjects.map((p) => p.name)).toEqual(['paw-bot']);
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeProjects.map((p) => p.name)).toEqual(['paw-bot']);
+		expect(after!.hackatimeSyncedAt!.getTime()).toBeGreaterThan(Date.now() - 10_000);
+		const [p] = await db.select().from(projects).where(eq(projects.id, draft!.id));
+		expect(p!.secondsLogged).toBe(7200);
+
+		// Within the minute, page loads use the saved list without asking Hackatime again.
+		const before = calls.length;
+		expect(await refreshHackatimeIfStale(after!)).toBe(after);
+		expect(calls.length).toBe(before);
+	});
+
+	it("doesn't refresh banned or unconnected makers", async () => {
+		const calls = hackatime({});
+		const unconnected = await makeUser();
+		const banned = await makeUser({ hackatimeToken: encrypt('t'), hackatimeBannedAt: new Date() });
+		expect(await refreshHackatimeIfStale(unconnected)).toBe(unconnected);
+		expect(await refreshHackatimeIfStale(banned)).toBe(banned);
+		expect(calls).toHaveLength(0);
+	});
+
+	it('the ban sweep leaves the project sync time alone', async () => {
+		const user = await makeUser({ hackatimeToken: encrypt('t') });
+		hackatime({});
+		await sweepHackatimeBans();
+		const [after] = await db.select().from(users).where(eq(users.id, user.id));
+		expect(after!.hackatimeCheckedAt).not.toBeNull();
+		expect(after!.hackatimeSyncedAt).toBeNull();
 	});
 
 	it('refuses and marks red (convicted) accounts', async () => {

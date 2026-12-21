@@ -106,6 +106,13 @@
       "when": 1797792622390,
       "tag": "0014_variant_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797857027084,
+      "tag": "0015_hackatime_synced_at",
+      "breakpoints": true
     }
   ]
 }

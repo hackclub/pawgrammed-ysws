@@ -119,6 +119,7 @@ export async function connectHackatime(user: User, code: string): Promise<Connec
 			hackatimeTrustLevel: me.trustLevel,
 			hackatimeConnectedAt: new Date(),
 			hackatimeCheckedAt: new Date(),
+			hackatimeSyncedAt: new Date(),
 			hackatimeProjects: projectsList,
 			hackatimeSeconds: projectsList.reduce((sum, p) => sum + p.totalSeconds, 0)
 		})
@@ -177,11 +178,50 @@ export async function syncHackatime(user: User): Promise<SyncResult> {
 		.set({
 			hackatimeProjects: list,
 			hackatimeSeconds: list.reduce((sum, p) => sum + p.totalSeconds, 0),
-			hackatimeCheckedAt: new Date()
+			hackatimeCheckedAt: new Date(),
+			hackatimeSyncedAt: new Date()
 		})
 		.where(eq(users.id, user.id));
 	await refreshOpenProjects(user.id, list);
 	return { ok: true, projects: list };
+}
+
+/** How old a maker's Hackatime project list may get before a page load pulls it again. */
+export const HACKATIME_REFRESH_MS = 60_000;
+// Longest a page load waits for Hackatime; a slower answer still lands for the next load.
+const REFRESH_WAIT_MS = 3_000;
+const inFlight = new Map<string, Promise<SyncResult>>();
+const lastTried = new Map<string, number>();
+
+/**
+ * Pulls the maker's Hackatime projects again if the saved list is over a minute old, so new
+ * Hackatime projects show up without reconnecting. Returns the user with the fresh list, or
+ * the same user when nothing was due, Hackatime failed, or it took too long to answer.
+ */
+export async function refreshHackatimeIfStale(user: User, now = Date.now()): Promise<User> {
+	if (!user.hackatimeToken || user.hackatimeBannedAt) return user;
+	const synced = user.hackatimeSyncedAt?.getTime() ?? 0;
+	// lastTried also spaces out retries when Hackatime is failing.
+	if (now - Math.max(synced, lastTried.get(user.id) ?? 0) < HACKATIME_REFRESH_MS) return user;
+	lastTried.set(user.id, now);
+	let run = inFlight.get(user.id);
+	if (!run) {
+		run = syncHackatime(user)
+			.catch((): SyncResult => ({ ok: false, error: 'unavailable' }))
+			.finally(() => inFlight.delete(user.id));
+		inFlight.set(user.id, run);
+	}
+	const result = await Promise.race([
+		run,
+		new Promise<null>((resolve) => setTimeout(() => resolve(null), REFRESH_WAIT_MS).unref?.())
+	]);
+	if (!result?.ok) return user;
+	return {
+		...user,
+		hackatimeProjects: result.projects,
+		hackatimeSeconds: result.projects.reduce((sum, p) => sum + p.totalSeconds, 0),
+		hackatimeSyncedAt: new Date(now)
+	};
 }
 
 /**

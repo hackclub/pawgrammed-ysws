@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { applyAction, deserialize, enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { invalidate, invalidateAll } from '$app/navigation';
 	import Modal from '#lib/components/Modal.svelte';
 	import type { ProjectView, VersionView } from '#lib/types.ts';
 	import { resolve } from '$app/paths';
@@ -82,6 +82,16 @@
 			};
 		return null;
 	}
+
+	// Keep the Hackatime list fresh while the page is open: re-runs only the dashboard layout
+	// load (which pulls from Hackatime at most once a minute), so a half-filled form is untouched.
+	$effect(() => {
+		if (!viewer.hackatime.connected) return;
+		const timer = setInterval(() => {
+			if (document.visibilityState === 'visible') void invalidate('app:hackatime');
+		}, 60_000);
+		return () => clearInterval(timer);
+	});
 
 	// Bring an error into view: under its field, or at the bottom of the popup.
 	$effect(() => {
