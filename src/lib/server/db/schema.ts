@@ -536,6 +536,26 @@ export const rateCounters = pgTable('rate_counters', {
 	resetAt: timestamp('reset_at', { withTimezone: true }).notNull()
 });
 
+// Our own usage counts: one row per page visit (with the time the tab was in view) and one per
+// idea rolled on the idea machine. No IP address or browser details are kept.
+export const siteEvents = pgTable(
+	'site_events',
+	{
+		id: bigserial('id', { mode: 'number' }).primaryKey(),
+		kind: text('kind').$type<'visit' | 'idea_rolled'>().notNull(),
+		// The browser's id for a visit, so its later "time on page" reports update the same row.
+		visitId: text('visit_id').unique(),
+		// The page's route id (e.g. /dashboard/projects), from the list in lib/tracking.ts.
+		route: text('route').notNull().default(''),
+		seconds: integer('seconds').notNull().default(0),
+		// For an idea roll: the idea's key (src/lib/ideas.ts).
+		detail: text('detail').notNull().default(''),
+		userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+		createdAt: createdAt()
+	},
+	(t) => [index('site_events_kind_created_idx').on(t.kind, t.createdAt)]
+);
+
 export const legacyImports = pgTable('legacy_imports', {
 	id: text('id').primaryKey(),
 	importedAt: createdAt(),

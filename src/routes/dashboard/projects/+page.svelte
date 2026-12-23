@@ -3,8 +3,6 @@
 	import { invalidate, invalidateAll } from '$app/navigation';
 	import IdeaMachine from '#lib/components/IdeaMachine.svelte';
 	import Modal from '#lib/components/Modal.svelte';
-	import { track } from '#lib/analytics.ts';
-	import { ideaFromKey } from '#lib/ideas.ts';
 	import type { ProjectView, VersionView } from '#lib/types.ts';
 	import { resolve } from '$app/paths';
 	import { onDestroy, tick } from 'svelte';
@@ -340,16 +338,13 @@
 	function onkeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && ideaPhase === 'open' && !open) closeIdeas();
 	}
-	const startIdea: NonNullable<Parameters<typeof enhance>[1]> = ({ formData }) => {
-		const key = formData.get('idea');
-		const idea = typeof key === 'string' ? ideaFromKey(key) : null;
+	const startIdea: NonNullable<Parameters<typeof enhance>[1]> = () => {
 		busy = true;
 		message = null;
 		return async ({ result }) => {
 			busy = false;
 			closeIdeas(false);
 			if (result.type === 'success') {
-				if (idea) track('Idea Started', { kind: idea.category, build: idea.buildId });
 				await invalidateAll();
 				const title = textOr(result.data?.title, 'your project');
 				const firstHour = textOr(result.data?.firstHour, '');

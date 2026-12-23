@@ -1,7 +1,13 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import { pageShown, visibilityChanged } from '#lib/analytics.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Our own visit counts (admin Event info page). Runs on first load and every page change.
+	afterNavigate(() => pageShown(page.route.id, page.url.pathname));
 </script>
 
 <svelte:head>
@@ -24,5 +30,7 @@
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:image" content="https://tailon.hackclub.com/images/og-image.png" />
 </svelte:head>
+
+<svelte:document onvisibilitychange={visibilityChanged} />
 
 {@render children()}

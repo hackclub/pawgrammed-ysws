@@ -62,6 +62,9 @@ const limits: Handle = async ({ event, resolve }) => {
 	const webhook = write && path.startsWith('/api/webhooks/');
 	if (path.startsWith('/login') || path.startsWith('/auth')) checks.push(['auth', 30, 60_000]);
 	if (webhook) checks.push(['webhook', 600, 60_000]);
+	// Page-visit reports arrive on every page change: their own allowance, so they can't use up
+	// the one for real changes.
+	else if (write && path === '/api/track') checks.push(['track', 240, 60_000]);
 	else if (write) checks.push(['write', 60, 60_000]);
 	// Form actions live in the query string (e.g. /dashboard/projects?/upload).
 	if (write && (path.includes('/shop') || `${path}${event.url.search}`.includes('upload')))

@@ -38,6 +38,12 @@
 			icon: 'event'
 		},
 		{
+			href: resolve('/dashboard/admin/info'),
+			label: 'Event info',
+			heading: 'Event info',
+			icon: 'info'
+		},
+		{
 			href: resolve('/dashboard/admin/unified'),
 			label: 'Unified',
 			heading: 'Unified',
@@ -198,6 +204,16 @@
 			<path
 				d="M21.29 14.7a2.43 2.43 0 0 0-2.65-.52c-.3.12-.57.3-.8.53l-.34.34-.35-.34a2.43 2.43 0 0 0-2.65-.53c-.3.12-.56.3-.79.53-.95.94-1 2.53.2 3.74L17.5 21l3.6-3.55c1.2-1.21 1.14-2.8.19-3.75z"
 				fill="var(--nav-icon-cutout, #fff8f0)"
+			/>
+		</svg>
+	{:else if name === 'info'}
+		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
+			<rect width="18" height="18" x="3" y="3" rx="3" fill="currentColor" />
+			<path
+				d="M8 16.5v-4M12 16.5v-9M16 16.5v-6"
+				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke-width="2.2"
+				stroke-linecap="round"
 			/>
 		</svg>
 	{:else if name === 'unified'}

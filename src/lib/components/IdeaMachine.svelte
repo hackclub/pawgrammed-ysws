@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { onDestroy, onMount, untrack } from 'svelte';
-	import { track } from '#lib/analytics.ts';
+	import { trackIdeaRolled } from '#lib/analytics.ts';
 	import {
 		CATEGORIES,
 		LAPSE_CATEGORIES,
@@ -84,7 +84,7 @@
 	function roll() {
 		if (spinning || allLocked) return;
 		const next = rollIdea({ categories: kinds, current: idea, locked });
-		track('Idea Rolled', { kind: next.category, build: next.buildId });
+		trackIdeaRolled(next.key);
 		const moving = REELS.map((r) => r.reel).filter((r) => !(idea && locked.includes(r)));
 		const land = () => {
 			clearInterval(timer);
