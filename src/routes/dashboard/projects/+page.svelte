@@ -509,71 +509,65 @@
 				</div>
 			</article>
 		{:else}
-			<div class="empty-with-ideas">
-				<div class="empty-state">
-					<img src="/images/rex-studious.png" alt="" />
-					<h3>no projects yet</h3>
-					<p>Start one now and add the details as you go. Nothing is sent in until you ship it.</p>
-					<button
-						type="button"
-						class="btn btn-primary"
-						disabled={paused}
-						onclick={() => openProject(null)}
-					>
-						Start a project
-					</button>
-				</div>
-				<div class="idea-card">
-					<IdeaMachine {...data.ideas} disabled={paused} {busy} onstart={startIdea} />
-				</div>
-			</div>
-		{/each}
-		{#if data.projects.length}
-			<article
-				class="project-card idea-tile"
-				class:away={ideaPhase !== 'closed'}
-				bind:this={tileEl}
-				aria-hidden={ideaPhase !== 'closed'}
-			>
-				<img src="/images/rex-studious.png" alt="" />
-				<h3>need an idea?</h3>
-				<p>Roll for an animal, something to build and a twist.</p>
+			<!-- No projects yet: a "start one" tile, with the idea tile beside it. -->
+			<article class="project-card idea-tile start-tile">
+				<img src="/images/rex-tired.png" alt="" />
+				<h3>no projects yet</h3>
+				<p>Start one now and add the details as you go.</p>
 				<button
 					type="button"
-					class="btn btn-primary"
-					tabindex={ideaPhase === 'closed' ? 0 : -1}
-					onclick={openIdeas}
+					class="btn btn-secondary"
+					disabled={paused}
+					onclick={() => openProject(null)}
 				>
-					YESSS!
+					Start a project
 				</button>
 			</article>
-			{#if ideaPhase !== 'closed'}
-				<div
-					class="idea-panel"
-					class:open={ideaPhase === 'open'}
-					bind:this={panelEl}
-					role="region"
-					aria-label="Idea machine"
-					tabindex="-1"
-					style:top="{ideaBox.top}px"
-					style:left="{ideaBox.left}px"
-					style:right="{ideaBox.right}px"
-					style:--tile-h="{ideaBox.height}px"
-					style:--grow="{IDEA_GROW_MS}ms"
+		{/each}
+		<article
+			class="project-card idea-tile"
+			class:away={ideaPhase !== 'closed'}
+			bind:this={tileEl}
+			aria-hidden={ideaPhase !== 'closed'}
+		>
+			<img src="/images/rex-studious.png" alt="" />
+			<h3>need an idea?</h3>
+			<p>Roll for an animal, something to build and a twist.</p>
+			<button
+				type="button"
+				class="btn btn-primary"
+				tabindex={ideaPhase === 'closed' ? 0 : -1}
+				onclick={openIdeas}
+			>
+				YESSS!
+			</button>
+		</article>
+		{#if ideaPhase !== 'closed'}
+			<div
+				class="idea-panel"
+				class:open={ideaPhase === 'open'}
+				bind:this={panelEl}
+				role="region"
+				aria-label="Idea machine"
+				tabindex="-1"
+				style:top="{ideaBox.top}px"
+				style:left="{ideaBox.left}px"
+				style:right="{ideaBox.right}px"
+				style:--tile-h="{ideaBox.height}px"
+				style:--grow="{IDEA_GROW_MS}ms"
+			>
+				<button
+					type="button"
+					class="idea-close"
+					aria-label="Close the idea machine"
+					onclick={() => closeIdeas()}
 				>
-					<button
-						type="button"
-						class="idea-close"
-						aria-label="Close the idea machine"
-						onclick={() => closeIdeas()}
-					>
-						&times;
-					</button>
-					<div class="idea-panel-body">
-						<IdeaMachine {...data.ideas} autoRoll disabled={paused} {busy} onstart={startIdea} />
-					</div>
+					&times;
+				</button>
+				<div class="idea-panel-body">
+					<IdeaMachine {...data.ideas} autoRoll disabled={paused} {busy} onstart={startIdea} />
 				</div>
-			{/if}
+			</div>
 		{/if}
 	</div>
 </div>
@@ -1155,9 +1149,11 @@
 	.idea-tile.away {
 		visibility: hidden;
 	}
+	/* A square box, so the two Rex pictures (different shapes) leave the headings level. */
 	.idea-tile img {
 		width: clamp(90px, 9cqw, 130px);
-		height: auto;
+		aspect-ratio: 1;
+		object-fit: contain;
 		margin-bottom: 4px;
 	}
 	.idea-tile h3 {
@@ -1235,37 +1231,6 @@
 	}
 
 	/* The idea machine under "no projects yet". */
-	.empty-with-ideas {
-		grid-column: 1 / -1;
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
-		align-items: center;
-		gap: clamp(8px, 2cqw, 28px);
-	}
-	.empty-with-ideas .empty-state {
-		grid-column: auto;
-		padding-inline: 0;
-	}
-	@container (max-width: 860px) {
-		.empty-with-ideas {
-			grid-template-columns: minmax(0, 1fr);
-		}
-		.empty-with-ideas .empty-state {
-			padding-block: 12px 4px;
-		}
-	}
-	.idea-card {
-		container: idea / inline-size;
-		justify-self: center;
-		width: 100%;
-		max-width: 540px;
-		margin-bottom: 8px;
-		padding: clamp(14px, 1.6cqw, 22px);
-		border: 2px solid #211d1b;
-		border-radius: 15px;
-		background: #fff8f0;
-		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
-	}
 	.project-view {
 		display: flex;
 		flex-direction: column;
