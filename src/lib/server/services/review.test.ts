@@ -253,6 +253,7 @@ describe('buildPayload', () => {
 		isPriorProject: false,
 		updateDescription: '',
 		reviewerNote: '',
+		idea: null,
 		hackatimeProjects: ['paw-bot'],
 		secondsLogged: 3 * 3600,
 		status: 'approved' as const,

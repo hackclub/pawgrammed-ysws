@@ -376,7 +376,8 @@ function validatePrior(input: ProjectInput) {
 	}
 }
 
-export async function createProject(user: User, input: ProjectInput) {
+/** `idea` is the idea machine's key, when the project was started from one of its ideas. */
+export async function createProject(user: User, input: ProjectInput, idea: string | null = null) {
 	validatePrior(input);
 	return db.transaction(async (tx) => {
 		// One person's project writes run one at a time, so two can't claim the same tag at once.
@@ -396,6 +397,7 @@ export async function createProject(user: User, input: ProjectInput) {
 				id: makeId('proj'),
 				userId: user.id,
 				...input,
+				idea,
 				secondsLogged: secondsForTags(input.hackatimeProjects, user.hackatimeProjects)
 			})
 			.returning();

@@ -1,9 +1,13 @@
 <script lang="ts">
 	import { applyAction, deserialize, enhance } from '$app/forms';
 	import { invalidate, invalidateAll } from '$app/navigation';
+	import IdeaMachine from '#lib/components/IdeaMachine.svelte';
 	import Modal from '#lib/components/Modal.svelte';
+	import { track } from '#lib/analytics.ts';
+	import { ideaFromKey } from '#lib/ideas.ts';
 	import type { ProjectView, VersionView } from '#lib/types.ts';
 	import { resolve } from '$app/paths';
+	import { onDestroy, tick } from 'svelte';
 	import { fmtHours, textOr } from '#lib/forms.ts';
 	import type { PageProps } from './$types';
 
@@ -274,6 +278,95 @@
 		return 'Project saved.';
 	}
 
+	// --- idea machine: a card while there are no projects, a button and popup after that ---
+	// With projects, it is a tile in the grid that grows sideways into a panel across the grid.
+	// Both edges take the same time, so the one with further to go moves faster.
+	type IdeaPhase = 'closed' | 'growing' | 'open' | 'shrinking';
+	const IDEA_GROW_MS = 380;
+	let ideaPhase = $state<IdeaPhase>('closed');
+	let ideaBox = $state({ top: 0, left: 0, right: 0, height: 0 });
+	let gridEl = $state<HTMLElement>();
+	let tileEl = $state<HTMLElement>();
+	let panelEl = $state<HTMLElement>();
+	let ideaTimer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Where the tile sits in the grid, which is where the panel starts and ends. */
+	function tileBox() {
+		if (!gridEl || !tileEl) return { top: 0, left: 0, right: 0, height: 0 };
+		return {
+			top: tileEl.offsetTop,
+			left: tileEl.offsetLeft,
+			right: gridEl.clientWidth - tileEl.offsetLeft - tileEl.offsetWidth,
+			height: tileEl.offsetHeight
+		};
+	}
+	const stillMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	async function openIdeas() {
+		if (ideaPhase !== 'closed') return;
+		clearTimeout(ideaTimer);
+		ideaBox = tileBox();
+		const settle = () => {
+			ideaPhase = 'open';
+			panelEl?.focus({ preventScroll: true });
+		};
+		if (stillMotion() || (ideaBox.left === 0 && ideaBox.right === 0)) {
+			ideaBox = { ...ideaBox, left: 0, right: 0 };
+			ideaPhase = 'growing';
+			await tick();
+			return settle();
+		}
+		ideaPhase = 'growing';
+		await tick();
+		// Let the browser draw the panel at the tile's size first, or there is nothing to animate from.
+		void panelEl?.offsetWidth;
+		ideaBox = { ...ideaBox, left: 0, right: 0 };
+		ideaTimer = setTimeout(settle, IDEA_GROW_MS);
+	}
+
+	function closeIdeas(animate = true) {
+		if (ideaPhase === 'closed') return;
+		clearTimeout(ideaTimer);
+		const done = () => {
+			ideaPhase = 'closed';
+		};
+		const box = tileBox();
+		if (!animate || stillMotion() || (box.left === 0 && box.right === 0)) return done();
+		ideaPhase = 'shrinking';
+		ideaBox = box;
+		ideaTimer = setTimeout(done, IDEA_GROW_MS);
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape' && ideaPhase === 'open' && !open) closeIdeas();
+	}
+	const startIdea: NonNullable<Parameters<typeof enhance>[1]> = ({ formData }) => {
+		const key = formData.get('idea');
+		const idea = typeof key === 'string' ? ideaFromKey(key) : null;
+		busy = true;
+		message = null;
+		return async ({ result }) => {
+			busy = false;
+			closeIdeas(false);
+			if (result.type === 'success') {
+				if (idea) track('Idea Started', { kind: idea.category, build: idea.buildId });
+				await invalidateAll();
+				const title = textOr(result.data?.title, 'your project');
+				const firstHour = textOr(result.data?.firstHour, '');
+				message = {
+					ok: true,
+					text: `Started “${title}”.${firstHour ? ` First hour: ${firstHour}` : ''}`
+				};
+			} else if (result.type === 'failure') {
+				message = { ok: false, text: textOr(result.data?.message, 'Something went wrong.') };
+			} else {
+				await applyAction(result);
+			}
+		};
+	};
+
+	onDestroy(() => clearTimeout(ideaTimer));
+
 	function confirmWithdraw(event: SubmitEvent) {
 		if (!confirm('Take this out of review? You can ship it again whenever you like.'))
 			event.preventDefault();
@@ -284,7 +377,7 @@
 	}
 </script>
 
-<svelte:window {onpaste} />
+<svelte:window {onpaste} {onkeydown} />
 
 <div style="display: flex; flex-direction: column; gap: 14px; width: 100%;">
 	{#if data.projects.length}
@@ -310,7 +403,7 @@
 		</div>
 	{/if}
 
-	<div class="project-grid">
+	<div class="project-grid grid-anchor" bind:this={gridEl}>
 		{#each data.projects as p (p.id)}
 			{@const st =
 				p.ship > 1 && p.status === 'submitted'
@@ -421,20 +514,72 @@
 				</div>
 			</article>
 		{:else}
-			<div class="empty-state">
+			<div class="empty-with-ideas">
+				<div class="empty-state">
+					<img src="/images/rex-studious.png" alt="" />
+					<h3>no projects yet</h3>
+					<p>Start one now and add the details as you go. Nothing is sent in until you ship it.</p>
+					<button
+						type="button"
+						class="btn btn-primary"
+						disabled={paused}
+						onclick={() => openProject(null)}
+					>
+						Start a project
+					</button>
+				</div>
+				<div class="idea-card">
+					<IdeaMachine {...data.ideas} disabled={paused} {busy} onstart={startIdea} />
+				</div>
+			</div>
+		{/each}
+		{#if data.projects.length}
+			<article
+				class="project-card idea-tile"
+				class:away={ideaPhase !== 'closed'}
+				bind:this={tileEl}
+				aria-hidden={ideaPhase !== 'closed'}
+			>
 				<img src="/images/rex-studious.png" alt="" />
-				<h3>no projects yet</h3>
-				<p>Start one now and add the details as you go. Nothing is sent in until you ship it.</p>
+				<h3>need an idea?</h3>
+				<p>Roll for an animal, something to build and a twist.</p>
 				<button
 					type="button"
 					class="btn btn-primary"
-					disabled={paused}
-					onclick={() => openProject(null)}
+					tabindex={ideaPhase === 'closed' ? 0 : -1}
+					onclick={openIdeas}
 				>
-					Start a project
+					YESSS!
 				</button>
-			</div>
-		{/each}
+			</article>
+			{#if ideaPhase !== 'closed'}
+				<div
+					class="idea-panel"
+					class:open={ideaPhase === 'open'}
+					bind:this={panelEl}
+					role="region"
+					aria-label="Idea machine"
+					tabindex="-1"
+					style:top="{ideaBox.top}px"
+					style:left="{ideaBox.left}px"
+					style:right="{ideaBox.right}px"
+					style:--tile-h="{ideaBox.height}px"
+					style:--grow="{IDEA_GROW_MS}ms"
+				>
+					<button
+						type="button"
+						class="idea-close"
+						aria-label="Close the idea machine"
+						onclick={() => closeIdeas()}
+					>
+						&times;
+					</button>
+					<div class="idea-panel-body">
+						<IdeaMachine {...data.ideas} autoRoll disabled={paused} {busy} onstart={startIdea} />
+					</div>
+				</div>
+			{/if}
+		{/if}
 	</div>
 </div>
 
@@ -1001,6 +1146,131 @@
 </Modal>
 
 <style>
+	/* The idea machine as a tile among the projects, and the panel it grows into. */
+	.grid-anchor {
+		position: relative;
+	}
+	.idea-tile {
+		align-items: center;
+		justify-content: center;
+		text-align: center;
+		gap: 8px;
+		min-height: 260px;
+	}
+	.idea-tile.away {
+		visibility: hidden;
+	}
+	.idea-tile img {
+		width: clamp(90px, 9cqw, 130px);
+		height: auto;
+		margin-bottom: 4px;
+	}
+	.idea-tile h3 {
+		font-family: 'main', cursive, sans-serif;
+		font-weight: normal;
+		letter-spacing: 0.5px;
+		font-size: clamp(20px, 1.9cqw, 26px);
+		margin: 0;
+	}
+	.idea-tile p {
+		margin: 0 0 6px;
+		max-width: 30ch;
+		font-size: 14px;
+		color: #4f4742;
+	}
+	.idea-panel {
+		position: absolute;
+		z-index: 2;
+		height: var(--tile-h);
+		overflow: hidden;
+		background-color: #fff8f0;
+		border: 2px solid #211d1b;
+		border-radius: 15px;
+		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
+		transition:
+			left var(--grow) cubic-bezier(0.3, 0.7, 0.2, 1),
+			right var(--grow) cubic-bezier(0.3, 0.7, 0.2, 1);
+		container: idea / inline-size;
+	}
+	.idea-panel:focus {
+		outline: none;
+	}
+	.idea-panel.open {
+		height: auto;
+		min-height: var(--tile-h);
+		overflow: visible;
+	}
+	.idea-panel-body {
+		padding: 18px 20px 20px;
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+	/* Keep the two headings clear of the cross. */
+	.idea-panel-body :global(header),
+	.idea-panel-body :global(.result h4) {
+		padding-right: 30px;
+	}
+	.idea-panel.open .idea-panel-body {
+		opacity: 1;
+	}
+	/* The same plain cross as the popups. */
+	.idea-close {
+		position: absolute;
+		top: 12px;
+		right: 14px;
+		z-index: 1;
+		padding: 4px;
+		border: none;
+		background: transparent;
+		color: #211d1b;
+		font-size: 22px;
+		font-weight: 700;
+		line-height: 1;
+		cursor: pointer;
+	}
+	.idea-close:focus-visible {
+		outline: 3px solid #ff8c37;
+		outline-offset: 2px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.idea-panel,
+		.idea-panel-body {
+			transition: none;
+		}
+	}
+
+	/* The idea machine under "no projects yet". */
+	.empty-with-ideas {
+		grid-column: 1 / -1;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 540px);
+		align-items: center;
+		gap: clamp(8px, 2cqw, 28px);
+	}
+	.empty-with-ideas .empty-state {
+		grid-column: auto;
+		padding-inline: 0;
+	}
+	@container (max-width: 860px) {
+		.empty-with-ideas {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.empty-with-ideas .empty-state {
+			padding-block: 12px 4px;
+		}
+	}
+	.idea-card {
+		container: idea / inline-size;
+		justify-self: center;
+		width: 100%;
+		max-width: 540px;
+		margin-bottom: 8px;
+		padding: clamp(14px, 1.6cqw, 22px);
+		border: 2px solid #211d1b;
+		border-radius: 15px;
+		background: #fff8f0;
+		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
+	}
 	.project-view {
 		display: flex;
 		flex-direction: column;

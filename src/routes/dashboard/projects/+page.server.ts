@@ -12,12 +12,32 @@ import {
 	withdrawProject
 } from '#lib/server/services/projects.ts';
 import { storeScreenshot } from '#lib/server/services/uploads.ts';
+import { getEventConfig } from '#lib/server/services/config.ts';
+import { pawsForMinutes } from '#lib/server/services/paws.ts';
+import { listItems } from '#lib/server/services/shop.ts';
+import { categoriesForLanguages, ideaDescription, ideaFromKey } from '#lib/ideas.ts';
 import { firstIssue, formToObject } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => ({
-	projects: await listUserProjects(requireUser(locals).id)
-});
+export const load: PageServerLoad = async ({ locals }) => {
+	const user = requireUser(locals);
+	const [projects, items, config] = await Promise.all([
+		listUserProjects(user.id),
+		listItems(),
+		getEventConfig()
+	]);
+	return {
+		projects,
+		// What the idea machine needs to say what an idea is worth and which kinds to offer first.
+		ideas: {
+			pawsPerHour: pawsForMinutes(60, config.multiplier),
+			prizes: items
+				.filter((i) => i.inStock)
+				.map((i) => ({ name: i.name, price: i.price, kind: i.kind })),
+			suggested: categoriesForLanguages(user.hackatimeProjects)
+		}
+	};
+};
 
 const idInput = z.object({ id: z.string().min(1).max(100) });
 
@@ -42,6 +62,19 @@ export const actions: Actions = {
 				? await updateProject(requireUser(locals), id, parsed.data)
 				: await createProject(requireUser(locals), parsed.data);
 			return { saved: true, id: project.id };
+		});
+	},
+
+	// A draft started from the idea machine. Only the idea's key is sent: the title and
+	// description are written here, so nothing but our own ideas can come through.
+	startIdea: async ({ request, locals }) => {
+		const form = formToObject(await request.formData());
+		const idea = typeof form.idea === 'string' ? ideaFromKey(form.idea) : null;
+		if (!idea) return fail(400, { message: 'That idea got away. Roll again.' });
+		const input = projectInput.parse({ title: idea.title, description: ideaDescription(idea) });
+		return attempt(async () => {
+			const project = await createProject(requireUser(locals), input, idea.key);
+			return { started: true, id: project.id, title: project.title, firstHour: idea.firstHour };
 		});
 	},
 

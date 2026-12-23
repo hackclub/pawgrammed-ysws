@@ -173,6 +173,8 @@ export const projects = pgTable(
 		isPriorProject: boolean('is_prior_project').notNull().default(false),
 		updateDescription: text('update_description').notNull().default(''),
 		reviewerNote: text('reviewer_note').notNull().default(''),
+		// Set when the project was started from the idea machine: the idea's key (src/lib/ideas.ts).
+		idea: text('idea'),
 		hackatimeProjects: text('hackatime_projects')
 			.array()
 			.notNull()

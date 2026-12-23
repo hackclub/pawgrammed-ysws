@@ -4,7 +4,13 @@ import { db } from '../db';
 import { projects, yswsSubmissions } from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
-import { deleteProject, submitProject, updateProject } from './projects';
+import {
+	createProject,
+	deleteProject,
+	projectInput,
+	submitProject,
+	updateProject
+} from './projects';
 
 const shippable = {
 	description: 'Cat facts bot',
@@ -17,6 +23,17 @@ const shippable = {
 describe('maker project rules', () => {
 	beforeEach(resetDatabase);
 	afterEach(() => vi.unstubAllGlobals());
+
+	it('remembers which idea a project was started from, and keeps it through edits', async () => {
+		const maker = await makeUser({});
+		const input = projectInput.parse({ title: 'Pocket Otter', description: 'A virtual otter.' });
+		const made = await createProject(maker, input, 'otter.virtual-pet.grumpy');
+		expect(made.idea).toBe('otter.virtual-pet.grumpy');
+		expect(made.status).toBe('draft');
+		const edited = await updateProject(maker, made.id, { ...input, title: 'Otter Pal' });
+		expect(edited.idea).toBe('otter.virtual-pet.grumpy');
+		expect((await createProject(maker, input)).idea).toBeNull();
+	});
 
 	it("won't let a rejected project's Hackatime time be shipped twice", async () => {
 		mockFetch((url) =>
