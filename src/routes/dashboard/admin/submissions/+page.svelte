@@ -233,7 +233,7 @@
 												not eligible
 											</span>{/if}
 									</div>
-									<div style="font-size: 10.5px; color: light-dark(#777, #a8a19c);">
+									<div style="font-size: 10.5px; color: var(--grey-3);">
 										{m.email || '—'}
 									</div>
 								</div>
@@ -251,7 +251,7 @@
 										Repo
 									</a>
 								{:else}
-									<span style="color: light-dark(#aaa, #77716d); font-size: 11px;">—</span>
+									<span style="color: var(--grey-4); font-size: 11px;">—</span>
 								{/if}
 								{#if p.demoUrl}
 									&bull;

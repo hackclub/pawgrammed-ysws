@@ -315,7 +315,6 @@
 			{/if}
 			<ThemeToggle
 				variant="nav"
-				class="theme-nav-item"
 				onmouseenter={showRailTip}
 				onmouseleave={hideRailTip}
 				onfocus={showRailTip}

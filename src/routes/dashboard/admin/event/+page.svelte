@@ -450,7 +450,7 @@
 		margin-top: 36px;
 		padding-top: 24px;
 		padding-bottom: 56px;
-		border-top: 1px solid rgba(0, 0, 0, 0.08);
+		border-top: 1px solid rgba(var(--ink-rgb), 0.08);
 	}
 	.history h3 {
 		font-size: 14px;
@@ -465,7 +465,7 @@
 	}
 	.history li {
 		padding: 10px 0;
-		border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+		border-bottom: 1px solid rgba(var(--ink-rgb), 0.06);
 	}
 	.history .meta {
 		display: flex;

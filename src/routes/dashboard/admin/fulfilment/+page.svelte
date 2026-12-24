@@ -281,7 +281,7 @@
 								/>
 								<div>
 									<div style="font-weight: 700;">{ord.makerName || 'Maker'}</div>
-									<div style="font-size: 11px; color: light-dark(#777, #a8a19c);">
+									<div style="font-size: 11px; color: var(--grey-3);">
 										{ord.makerEmail || '—'}
 									</div>
 								</div>

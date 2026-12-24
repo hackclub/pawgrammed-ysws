@@ -3,29 +3,28 @@
 	import { theme } from '#lib/theme.svelte.ts';
 
 	// round: a floating button on its own. nav: a row in the dashboard sidebar, styled by .nav-item.
+	// The icon and label follow <html data-theme> in CSS rather than component state: the server
+	// can't know the theme, but the inline script in app.html has set it before the first paint.
 	let {
 		variant = 'round',
 		class: className = '',
 		onclick,
 		...rest
 	}: { variant?: 'round' | 'nav' } & HTMLButtonAttributes = $props();
-
-	const dark = $derived(theme.current === 'dark');
-	const label = $derived(dark ? 'Switch to light mode' : 'Switch to dark mode');
 </script>
 
 <button
 	{...rest}
 	type="button"
 	class="{variant === 'nav' ? 'nav-item' : 'theme-toggle'} {className}"
-	class:dark
 	onclick={(e) => {
 		theme.toggle();
 		onclick?.(e);
 	}}
-	aria-label={label}
-	title={variant === 'round' ? label : undefined}
-	data-label={dark ? 'Light mode' : 'Dark mode'}
+	aria-label="Dark mode"
+	aria-pressed={theme.current === 'dark'}
+	title={variant === 'round' ? 'Dark mode' : undefined}
+	data-label="Dark mode"
 >
 	<svg class="theme-icon" class:nav-icon={variant === 'nav'} viewBox="0 0 24 24" aria-hidden="true">
 		<g class="sun">
@@ -41,7 +40,7 @@
 			fill="currentColor"
 		/>
 	</svg>
-	{#if variant === 'nav'}<span class="nav-label">{dark ? 'Light mode' : 'Dark mode'}</span>{/if}
+	{#if variant === 'nav'}<span class="nav-label">Dark mode</span>{/if}
 </button>
 
 <style>
@@ -81,7 +80,7 @@
 	.theme-icon {
 		overflow: visible;
 	}
-	/* Shown: the sun in light mode, the moon in dark mode. They swap with a little spin. */
+	/* The sun in light mode, the moon in dark mode. They swap with a little spin. */
 	.sun,
 	.moon {
 		transform-origin: 12px 12px;
@@ -93,11 +92,11 @@
 		opacity: 0;
 		transform: rotate(-70deg) scale(0.5);
 	}
-	.dark .sun {
+	:global(:root[data-theme='dark']) .sun {
 		opacity: 0;
 		transform: rotate(90deg) scale(0.5);
 	}
-	.dark .moon {
+	:global(:root[data-theme='dark']) .moon {
 		opacity: 1;
 		transform: none;
 	}

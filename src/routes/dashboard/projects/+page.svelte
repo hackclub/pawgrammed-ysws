@@ -848,7 +848,7 @@
 									>
 										{uploading ? 'Uploading…' : 'Add a screenshot'}
 									</div>
-									<div style="font-size: 11.5px; color: light-dark(#5c4632, #d2b99f);">
+									<div style="font-size: 11.5px; color: var(--brown-ink);">
 										Click, drop a file here, or paste one. A still PNG, JPG or WebP, up to 5 MB.
 									</div>
 								</div>
@@ -1025,9 +1025,7 @@
 
 				<div class="form-group">
 					<label for="p-note">
-						Notes for reviewers <span
-							style="font-weight: 400; color: light-dark(#887a70, #a89a8e);"
-						>
+						Notes for reviewers <span style="font-weight: 400; color: var(--text-5);">
 							(optional)
 						</span>
 					</label>

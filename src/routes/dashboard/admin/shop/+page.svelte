@@ -333,7 +333,7 @@
 				</div>
 				<div class="form-group">
 					<span style="font-size: 12px; font-weight: 700; color: var(--text-2);">Hours</span>
-					<span style="font-size: 12px; color: light-dark(#6b625c, #bdb4ad);">
+					<span style="font-size: 12px; color: var(--text-4);">
 						Worked out from the price: 5 paws = 1 hour.
 					</span>
 				</div>

@@ -63,8 +63,9 @@ class ThemeState {
 	#apply(animate: boolean) {
 		const next = resolveTheme(this.choice, new Date());
 		const root = document.documentElement;
+		// State changes now (so a quick second toggle sees it); the page may cross-fade to it.
+		this.current = next;
 		const change = () => {
-			this.current = next;
 			root.dataset.theme = next;
 			document
 				.querySelector('meta[name="theme-color"]')
