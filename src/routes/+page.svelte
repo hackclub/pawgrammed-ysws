@@ -4,6 +4,8 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ThemePicker from '#lib/components/ThemePicker.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -404,6 +406,7 @@
 			</p>
 			<p class="hero-credits hero-sponsor">Sponsored by <strong>Barnav</strong></p>
 		</div>
+		<ThemeToggle class="landing-theme-toggle" />
 		{#if !data.loggedIn}
 			<a
 				href={resolve('/login')}
@@ -424,7 +427,7 @@
 					<path
 						bind:this={tailPath}
 						d={tailRest}
-						stroke="#211d1b"
+						stroke="var(--ink)"
 						stroke-width="26"
 						stroke-linecap="round"
 						stroke-linejoin="round"
@@ -581,7 +584,7 @@
 							{#each [0, 1] as copy (copy)}
 								{#each row as item, i (`${copy}-${i}`)}
 									<div class="reward-card" style:--tilt="{TILTS[(i + r * 3) % TILTS.length]}deg">
-										<img src="/images/shop-item-card.png" class="reward-frame" alt="" />
+										<span class="reward-frame" aria-hidden="true"></span>
 										<span class="reward-window">
 											<img src={imgSrc(item.image)} alt="" loading="lazy" />
 										</span>
@@ -683,6 +686,10 @@
 						on stage with AMD CEO Lisa Su at CES
 					</a>.
 				</p>
+				<div class="footer-theme">
+					<span>Theme</span>
+					<ThemePicker />
+				</div>
 			</div>
 			<div class="footer-col">
 				<h4 class="footer-col-title">TAILON</h4>
@@ -755,10 +762,10 @@
 		max-width: 340px;
 		width: 90%;
 		padding: 10px 14px;
-		background: #fff0f0;
-		border: 2px solid #211d1b;
+		background: var(--danger-bg);
+		border: 2px solid var(--ink);
 		border-radius: 14px;
-		color: #a33;
+		color: var(--danger);
 		font-family: var(--font-body);
 		font-size: 15px;
 		font-weight: 600;

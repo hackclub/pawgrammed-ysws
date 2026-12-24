@@ -219,7 +219,7 @@
 		gap: 12px;
 		width: 100%;
 		text-align: left;
-		color: #211d1b;
+		color: var(--ink);
 	}
 
 	.pick,
@@ -254,7 +254,7 @@
 	header p {
 		margin: 0;
 		font-size: 14px;
-		color: #4f4742;
+		color: var(--text-2);
 	}
 
 	.kinds {
@@ -276,10 +276,10 @@
 
 	.chip,
 	.lock {
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		border-radius: 999px;
-		background: #fff8f0;
-		color: #211d1b;
+		background: var(--paper);
+		color: var(--ink);
 		font-family: inherit;
 		font-weight: 600;
 		cursor: pointer;
@@ -293,20 +293,20 @@
 
 	.chip.on,
 	.lock.on {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 
 	.chip:focus-visible,
 	.lock:focus-visible {
-		outline: 3px solid #ff8c37;
+		outline: 3px solid var(--accent);
 		outline-offset: 2px;
 	}
 
 	.kinds-hint {
 		margin: 0;
 		font-size: 12.5px;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 
 	.reels {
@@ -321,9 +321,9 @@
 		gap: 6px;
 		min-width: 0;
 		padding: 10px 12px 12px;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 12px;
-		background: #fffaf2;
+		background: var(--surface);
 	}
 
 	.reel-twist {
@@ -331,7 +331,7 @@
 	}
 
 	.reel.locked {
-		background: #f7f0e7;
+		background: var(--fill);
 	}
 
 	.reel-top {
@@ -344,7 +344,7 @@
 	.reel-label {
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 
 	.lock {
@@ -384,11 +384,11 @@
 	}
 
 	.face.blank {
-		color: #b9a892;
+		color: light-dark(#b9a892, #6a5b4d);
 	}
 
 	.spinning .reel:not(.locked) .face {
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 
 	/* Plain text beside the reels. It keeps its height through a spin, so the buttons stay put. */
@@ -399,7 +399,7 @@
 		min-height: 132px;
 		font-size: 14px;
 		line-height: 1.45;
-		color: #3b322e;
+		color: var(--text-1);
 	}
 
 	.result.empty {
@@ -412,7 +412,7 @@
 		font-weight: normal;
 		letter-spacing: 0.5px;
 		font-size: 20px;
-		color: #211d1b;
+		color: var(--ink);
 	}
 
 	.result p {
@@ -420,7 +420,7 @@
 	}
 
 	.worth {
-		color: #211d1b;
+		color: var(--ink);
 	}
 
 	.lapse {
@@ -428,7 +428,7 @@
 	}
 
 	.lapse a {
-		color: #211d1b;
+		color: var(--ink);
 		font-weight: 600;
 		text-decoration: underline;
 		text-underline-offset: 2px;

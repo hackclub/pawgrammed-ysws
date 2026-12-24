@@ -424,8 +424,8 @@
 		gap: 6px;
 		margin: -10px 0 0;
 		padding: 10px 0;
-		background: #fbf5ec;
-		border-bottom: 1.5px solid #e4d4bf;
+		background: var(--surface-2);
+		border-bottom: 1.5px solid var(--line);
 	}
 	/* On desktop the card is the scroller and has 36px of top padding; sticking at -36px puts
 	   the bar flush with the top of the window instead of leaving a strip of content above it. */
@@ -450,7 +450,7 @@
 		margin-top: 36px;
 		padding-top: 24px;
 		padding-bottom: 56px;
-		border-top: 1px solid rgba(0, 0, 0, 0.08);
+		border-top: 1px solid rgba(var(--ink-rgb), 0.08);
 	}
 	.history h3 {
 		font-size: 14px;
@@ -465,7 +465,7 @@
 	}
 	.history li {
 		padding: 10px 0;
-		border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+		border-bottom: 1px solid rgba(var(--ink-rgb), 0.06);
 	}
 	.history .meta {
 		display: flex;
@@ -475,7 +475,7 @@
 		font-size: 12.5px;
 	}
 	.history .meta span {
-		color: #7a6e66;
+		color: var(--muted);
 	}
 	.history p {
 		margin: 4px 0;
@@ -490,7 +490,7 @@
 	}
 	.hint {
 		font-size: 11px;
-		color: #7a6e66;
+		color: var(--muted);
 	}
 	/* Only as wide as the box and its name, so the pointer doesn't show over empty space. */
 	.check {
@@ -540,14 +540,14 @@
 	.form-message {
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
+		color: var(--ok-3);
+		background: var(--ok-bg);
 		border-radius: 10px;
 		padding: 8px 10px;
 	}
 	.form-message.bad {
-		color: #a33;
-		background: #fff0f0;
+		color: var(--danger);
+		background: var(--danger-bg);
 	}
 	@media (max-width: 600px) {
 		.two {

@@ -844,11 +844,11 @@
 								>
 									<img class="drop-icon" src="/images/gallery-plus.png" alt="" />
 									<div
-										style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: #211d1b;"
+										style="font-family: 'Fredoka', sans-serif; font-weight: 700; font-size: 14px; color: var(--ink);"
 									>
 										{uploading ? 'Uploading…' : 'Add a screenshot'}
 									</div>
-									<div style="font-size: 11.5px; color: #5c4632;">
+									<div style="font-size: 11.5px; color: var(--brown-ink);">
 										Click, drop a file here, or paste one. A still PNG, JPG or WebP, up to 5 MB.
 									</div>
 								</div>
@@ -1025,7 +1025,9 @@
 
 				<div class="form-group">
 					<label for="p-note">
-						Notes for reviewers <span style="font-weight: 400; color: #887a70;">(optional)</span>
+						Notes for reviewers <span style="font-weight: 400; color: var(--text-5);">
+							(optional)
+						</span>
 					</label>
 					<textarea
 						id="p-note"
@@ -1167,17 +1169,17 @@
 		margin: 0 0 6px;
 		max-width: 30ch;
 		font-size: 14px;
-		color: #4f4742;
+		color: var(--text-2);
 	}
 	.idea-panel {
 		position: absolute;
 		z-index: 2;
 		height: var(--tile-h);
 		overflow: hidden;
-		background-color: #fff8f0;
-		border: 2px solid #211d1b;
+		background-color: var(--paper);
+		border: 2px solid var(--ink);
 		border-radius: 15px;
-		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
+		box-shadow: 0 4px 0 rgba(var(--shadow-rgb), 0.12);
 		transition:
 			left var(--grow) cubic-bezier(0.3, 0.7, 0.2, 1),
 			right var(--grow) cubic-bezier(0.3, 0.7, 0.2, 1);
@@ -1213,14 +1215,14 @@
 		padding: 4px;
 		border: none;
 		background: transparent;
-		color: #211d1b;
+		color: var(--ink);
 		font-size: 22px;
 		font-weight: 700;
 		line-height: 1;
 		cursor: pointer;
 	}
 	.idea-close:focus-visible {
-		outline: 3px solid #ff8c37;
+		outline: 3px solid var(--accent);
 		outline-offset: 2px;
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -1241,7 +1243,7 @@
 		white-space: pre-wrap;
 		font-size: 14px;
 		line-height: 1.5;
-		color: #3b342f;
+		color: var(--text-1b);
 	}
 	.view-links {
 		display: flex;
@@ -1250,7 +1252,7 @@
 		font-size: 14px;
 	}
 	.view-links a {
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.view-facts {
 		display: grid;
@@ -1261,11 +1263,11 @@
 	}
 	.view-facts dt {
 		font-weight: 700;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.view-facts dd {
 		margin: 0;
-		color: #4f4742;
+		color: var(--text-2);
 	}
 	.view-facts dd.long {
 		white-space: pre-wrap;
@@ -1292,7 +1294,7 @@
 		left: 19px;
 		top: 34px;
 		bottom: -14px;
-		border-left: 2px dashed #cdbba9;
+		border-left: 2px dashed light-dark(#cdbba9, #56483d);
 	}
 	.v-badge {
 		position: relative;
@@ -1302,22 +1304,22 @@
 		justify-content: center;
 		width: 40px;
 		height: 30px;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 999px;
-		background: #fff8f0;
+		background: var(--paper);
 		font-family: 'Fredoka', sans-serif;
 		font-weight: 700;
 		font-size: 13px;
 		line-height: 1;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.version.live .v-badge {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.version.rejected .v-badge {
-		border-color: #a33;
-		color: #a33;
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	.v-badge.small {
 		flex: none;
@@ -1330,19 +1332,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 12px;
-		background: #fffdf9;
+		background: var(--surface-3);
 		padding: 12px;
 	}
 	.version.rejected .v-card {
-		border-color: #a33;
-		background: #fffaf7;
+		border-color: var(--danger);
+		background: light-dark(#fffaf7, #302823);
 	}
 	/* Older versions step back, so the live one and the newest one stand out. */
 	.version.approved:not(.live) .v-card {
-		border-color: #cdbba9;
-		background: #fbf6ef;
+		border-color: light-dark(#cdbba9, #56483d);
+		background: light-dark(#fbf6ef, #2d2621);
 	}
 	.v-head {
 		display: flex;
@@ -1353,7 +1355,7 @@
 	.v-live {
 		font-size: 12px;
 		font-weight: 700;
-		color: #2f6b3a;
+		color: light-dark(#2f6b3a, #93dba2);
 	}
 	.v-live::before {
 		content: '';
@@ -1362,13 +1364,13 @@
 		height: 7px;
 		margin-right: 5px;
 		border-radius: 50%;
-		background: #3d8a4b;
+		background: light-dark(#3d8a4b, #86d394);
 	}
 	.v-date {
 		margin-left: auto;
 		font-size: 12px;
 		font-weight: 600;
-		color: #8a7d72;
+		color: light-dark(#8a7d72, #a59789);
 	}
 	.v-title {
 		margin: 0;
@@ -1377,7 +1379,7 @@
 		letter-spacing: 0.5px;
 		font-size: 18px;
 		line-height: 1.2;
-		color: #211d1b;
+		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
 	.v-saved,
@@ -1385,13 +1387,13 @@
 		margin: 0;
 		font-size: 12.5px;
 		line-height: 1.4;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 	.v-note {
 		font-style: italic;
 	}
 	.view-facts.totals {
-		border-top: 2px solid rgba(33, 29, 27, 0.08);
+		border-top: 2px solid rgba(var(--ink-rgb), 0.08);
 		padding-top: 10px;
 	}
 	.view-facts:empty {
@@ -1402,19 +1404,19 @@
 		margin-top: 2px;
 		font-size: 12px;
 		font-weight: 600;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 	.retry-note {
 		display: flex;
 		align-items: flex-start;
 		gap: 10px;
-		border: 2px solid #a33;
+		border: 2px solid var(--danger);
 		border-radius: 10px;
-		background: #fffaf7;
+		background: light-dark(#fffaf7, #302823);
 		padding: 10px 12px;
 		font-size: 13px;
 		line-height: 1.4;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.retry-note p {
 		margin: 0;
@@ -1423,7 +1425,7 @@
 		display: block;
 		margin-top: 4px;
 		font-style: italic;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 	@media (max-width: 480px) {
 		.version {
@@ -1461,10 +1463,10 @@
 		text-underline-offset: 3px;
 	}
 	.danger-text {
-		color: #a33;
+		color: var(--danger);
 	}
 	.danger-text:hover:not(:disabled) {
-		color: #7a1f1f;
+		color: light-dark(#7a1f1f, #ffb0a8);
 	}
 	.btn-text:disabled {
 		opacity: 0.5;
@@ -1480,8 +1482,8 @@
 		aspect-ratio: 16 / 9;
 		border-radius: 10px;
 		overflow: hidden;
-		border: 2px solid #211d1b;
-		background: #fff8f0;
+		border: 2px solid var(--ink);
+		background: var(--paper);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -1496,22 +1498,22 @@
 	/* No screenshot: the site's leopard print with the project's initial on a tag, so it reads
 	   as a cover rather than a missing image. */
 	.shot-empty {
-		background: #fff8f0 url('/bg.jpg') center / 320px auto;
+		background: var(--paper) var(--spots) center / 320px auto;
 	}
 	.shot-letter {
 		width: 58px;
 		height: 58px;
 		border-radius: 50%;
-		border: 2px solid #211d1b;
-		background: #fff8f0;
-		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.15);
+		border: 2px solid var(--ink);
+		background: var(--paper);
+		box-shadow: 0 3px 0 rgba(var(--shadow-rgb), 0.15);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		font-family: 'main', cursive, sans-serif;
 		font-size: 28px;
 		line-height: 1;
-		color: #211d1b;
+		color: var(--ink);
 		text-transform: uppercase;
 	}
 	.card-body {
@@ -1531,14 +1533,14 @@
 		letter-spacing: 0.5px;
 		font-size: 21px;
 		line-height: 1.2;
-		color: #211d1b;
+		color: var(--ink);
 		margin: 0;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 	.clamp {
 		font-size: 13.5px;
-		color: #4f4742;
+		color: var(--text-2);
 		margin: 0;
 		line-height: 1.5;
 		display: -webkit-box;
@@ -1548,7 +1550,7 @@
 		overflow: hidden;
 	}
 	.clamp.muted {
-		color: #8a7d72;
+		color: light-dark(#8a7d72, #a59789);
 		font-style: italic;
 	}
 	.card-meta {
@@ -1558,7 +1560,7 @@
 		gap: 4px 0;
 		font-size: 13px;
 		font-weight: 600;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 	.card-meta span + span::before {
 		content: '·';
@@ -1571,53 +1573,53 @@
 		gap: 6px;
 		margin-top: auto;
 		padding-top: 8px;
-		border-top: 2px solid rgba(33, 29, 27, 0.08);
+		border-top: 2px solid rgba(var(--ink-rgb), 0.08);
 	}
 	.feedback {
 		font-size: 13px;
 		line-height: 1.4;
-		border: 2px solid #211d1b;
-		box-shadow: inset 4px 0 0 #ff8c37;
+		border: 2px solid var(--ink);
+		box-shadow: inset 4px 0 0 var(--accent);
 		padding: 8px 10px 8px 14px;
 		border-radius: 10px;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.link {
 		font-size: 13px;
 		font-weight: 600;
-		color: #211d1b;
+		color: var(--ink);
 		text-decoration: underline;
 		text-underline-offset: 2px;
 	}
 	.label {
 		font-weight: 600;
 		font-size: 13px;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.hint {
 		font-size: 12.5px;
-		color: #6b5e55;
+		color: var(--text-3);
 		margin: 0;
 	}
 	.readonly-note {
 		margin: 0;
 		font-size: 13px;
 		line-height: 1.4;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 10px;
 		padding: 8px 12px;
-		background: #f7f0e7;
+		background: var(--fill);
 	}
 	.readonly-shot {
 		width: 100%;
 		max-height: 220px;
 		object-fit: contain;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 10px;
-		background: #fff8f0;
+		background: var(--paper);
 	}
 	.req {
-		color: #a33;
+		color: var(--danger);
 	}
 	#project-form fieldset:disabled .req {
 		display: none;
@@ -1626,9 +1628,9 @@
 		color: transparent;
 	}
 	#project-form fieldset:disabled .form-control {
-		background: #f7f0e7;
-		border-color: #e3d5c6;
-		color: #4f4742;
+		background: var(--fill);
+		border-color: light-dark(#e3d5c6, #483d35);
+		color: var(--text-2);
 		resize: none;
 	}
 	.tags-head {
@@ -1640,7 +1642,7 @@
 	.hours-total {
 		font-size: 13px;
 		font-weight: 600;
-		color: #4f4742;
+		color: var(--text-2);
 		font-variant-numeric: tabular-nums;
 	}
 	.connect-box {
@@ -1650,14 +1652,14 @@
 		gap: 12px;
 		font-size: 13px;
 		line-height: 1.4;
-		color: #4f4742;
-		border: 2px solid #211d1b;
+		color: var(--text-2);
+		border: 2px solid var(--ink);
 		border-radius: 12px;
 		padding: 10px 12px;
 	}
 	.tag-list {
-		background: #fffdf9;
-		border: 2px solid #211d1b;
+		background: var(--surface-3);
+		border: 2px solid var(--ink);
 		border-radius: 12px;
 		padding: 8px 10px;
 		max-height: 150px;
@@ -1672,15 +1674,15 @@
 		justify-content: space-between;
 		gap: 8px;
 		padding: 6px 10px;
-		background: #fff8f0;
-		border: 1.5px solid #d9c7b8;
+		background: var(--paper);
+		border: 1.5px solid light-dark(#d9c7b8, #52463c);
 		border-radius: 8px;
 		cursor: pointer;
 		user-select: none;
 	}
 	.tag-row input,
 	.check-row input {
-		accent-color: #211d1b;
+		accent-color: var(--ink);
 		width: 16px;
 		height: 16px;
 		flex-shrink: 0;
@@ -1688,7 +1690,7 @@
 	.tag-name {
 		font-weight: 600;
 		font-size: 13px;
-		color: #211d1b;
+		color: var(--ink);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -1717,7 +1719,7 @@
 		right: 6px;
 		font-size: 11px;
 		padding: 3px 8px;
-		background: rgba(255, 248, 240, 0.92);
+		background: rgba(var(--paper-rgb), 0.92);
 	}
 	.form-message {
 		display: flex;
@@ -1727,11 +1729,11 @@
 		font-size: 13px;
 		font-weight: 600;
 		line-height: 1.4;
-		color: #211d1b;
+		color: var(--ink);
 		scroll-margin-bottom: 12px;
 	}
 	.form-message.bad {
-		color: #a33;
+		color: var(--danger);
 	}
 	.form-message svg {
 		flex: none;
@@ -1741,8 +1743,8 @@
 	}
 	[aria-invalid='true'],
 	.field-bad {
-		border-color: #a33 !important;
-		box-shadow: 0 0 0 3px rgba(170, 51, 51, 0.14);
+		border-color: var(--danger) !important;
+		box-shadow: 0 0 0 3px rgba(var(--danger-rgb), 0.14);
 	}
 	/* Phones show one card per row, so a 16:9 cover was ~180px tall and the feed was mostly
 	   leopard print. A flatter cover keeps it to ~120px. */
@@ -1767,6 +1769,6 @@
 		margin: 2px 0 0;
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #a33;
+		color: var(--danger);
 	}
 </style>

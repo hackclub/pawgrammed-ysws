@@ -1,0 +1,156 @@
+/* Colours for light and dark mode. <html data-theme> is set before the first paint by the
+   inline script in app.html and kept up to date by src/lib/theme.svelte.ts.
+   The light values are the original design; the dark block below swaps them for night colours.
+   Colours used once or twice use light-dark(light, dark) in place instead (the build lowers it
+   for browsers that lack it, so it must stay out of inline style attributes). */
+
+:root {
+	color-scheme: light;
+
+	/* Text and outlines (ink) and the cards they sit on (paper). */
+	--ink: #211d1b;
+	--paper: #fff8f0;
+	--page: #faf3e7;
+	--page-alt: #fff8ee;
+	--surface: #fffaf2;
+	--surface-2: #fbf5ec;
+	--surface-3: #fffdf9;
+	--surface-white: #ffffff;
+	--fill: #f7f0e7;
+	--fill-warm: #fff4ea;
+	--fill-peach: #fae3cb;
+	--line: #e4d4bf;
+	--tan: #cca98b;
+	--tan-2: #baa28e;
+	--text-1: #3b322e;
+	--text-1b: #3b342f;
+	--text-2: #4f4742;
+	--text-2b: #4a3f38;
+	--text-2c: #5a4e46;
+	--text-3: #6b5e55;
+	--text-3b: #6b5a4e;
+	--text-3c: #6a5e56;
+	--muted: #7a6e66;
+	--faint: #9a8e86;
+	--grey: #888;
+	--grey-2: #666;
+	--danger: #a33;
+	--danger-2: #c53030;
+	--danger-bg: #fff0f0;
+	--ok: #1e7a3c;
+	--ok-2: #1e7e34;
+	--ok-3: #1e592f;
+	--ok-bg: #eaf8ee;
+	--warn: #b8860b;
+	--warn-2: #9a6f00;
+	--warn-3: #856404;
+	--accent: #ff8c37;
+	--accent-ink: #c25e00;
+	--brown-ink: #5c4632;
+	--text-4: #6b625c;
+	--grey-3: #777;
+	--text-5: #887a70;
+	--grey-4: #aaa;
+
+	/* Channels for rgba(): ink for tints and lines, shadow for shadows (black at night). */
+	--ink-rgb: 33, 29, 27;
+	--shadow-rgb: 33, 29, 27;
+	--paper-rgb: 255, 248, 240;
+	--surface-2-rgb: 251, 245, 236;
+	--danger-rgb: 170, 51, 51;
+
+	--doodles: url('/images/tailon-doodles.svg');
+	--arms: url('/images/dash-arms-extension.webp');
+	--board: url('/images/final-final-dash.png');
+	--heading-card: url('/images/dash-heading-card.png');
+	--item-card: url('/images/shop-item-card.png');
+	--spots: url('/bg.jpg');
+	--wave: url('/images/section-change-1.png');
+	--wave-fill: #fae3cb;
+	--footer-art: url('/images/section-change-2.png');
+	--footer-fill: #d9b895;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+
+	--ink: #f1e7da;
+	--paper: #2a231e;
+	--page: #171311;
+	--page-alt: #1b1714;
+	--surface: #2f2722;
+	--surface-2: #2c2520;
+	--surface-3: #322a24;
+	--surface-white: #342b25;
+	--fill: #352d27;
+	--fill-warm: #382c23;
+	--fill-peach: #4a3424;
+	--line: #4b3f35;
+	--tan: #7a6150;
+	--tan-2: #6e5c4e;
+	--text-1: #e4d8cb;
+	--text-1b: #e2d7cb;
+	--text-2: #d4c8bc;
+	--text-2b: #d6c9bb;
+	--text-2c: #cbbeb1;
+	--text-3: #bcae9f;
+	--text-3b: #c0ab99;
+	--text-3c: #bbada0;
+	--muted: #ac9f93;
+	--faint: #857970;
+	--grey: #9b948f;
+	--grey-2: #b3aca7;
+	--danger: #ff8f84;
+	--danger-2: #ff7d72;
+	--danger-bg: #3b201d;
+	--ok: #7fd79b;
+	--ok-2: #7fd99a;
+	--ok-3: #9fe0b1;
+	--ok-bg: #1c3123;
+	--warn: #e5b54a;
+	--warn-2: #ecbd55;
+	--warn-3: #f0c86a;
+	--accent: #ff9a4d;
+	--accent-ink: #ffa862;
+	--brown-ink: #d2b99f;
+	--text-4: #bdb4ad;
+	--grey-3: #a8a19c;
+	--text-5: #a89a8e;
+	--grey-4: #77716d;
+
+	--ink-rgb: 241, 231, 218;
+	--shadow-rgb: 0, 0, 0;
+	--paper-rgb: 42, 35, 30;
+	--surface-2-rgb: 44, 37, 32;
+	--danger-rgb: 255, 143, 132;
+
+	--doodles: url('/images/tailon-doodles-dark.svg');
+	--arms: url('/images/dash-arms-extension-dark.webp');
+	--board: url('/images/final-final-dash-dark.png');
+	--heading-card: url('/images/dash-heading-card-dark.png');
+	--item-card: url('/images/shop-item-card-dark.png');
+	--spots: url('/bg-dark.jpg');
+	--wave: url('/images/section-change-1-dark.png');
+	--wave-fill: #231c17;
+	/* section-change-2.png is one flat tan; at night the footer is a flat dark brown. */
+	--footer-art: none;
+	--footer-fill: #2b231d;
+}
+
+/* Switching themes cross-fades (theme.svelte.ts uses a view transition when it can). */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 0.35s;
+}
+
+/* Black line-art icons (sidebar, gear, paw currency) are drawn in cream at night. */
+:root[data-theme='dark']
+	img:is([src*='/dash-icons/'], [src$='paw-print-icon.png'], [src$='black-heart-icon.png']) {
+	filter: brightness(0) invert(92%) sepia(10%);
+}
+:root[data-theme='dark'] .pathway-paws {
+	filter: brightness(0) invert(92%) sepia(10%);
+}
+:root[data-theme='dark'] .nav-item.active img.nav-icon {
+	filter: brightness(0);
+}

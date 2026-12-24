@@ -1,13 +1,18 @@
 <script lang="ts">
+	import '#lib/styles/theme.css';
+	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { pageShown, visibilityChanged } from '#lib/analytics.ts';
+	import { theme } from '#lib/theme.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	// Our own visit counts (admin Event info page). Runs on first load and every page change.
 	afterNavigate(() => pageShown(page.route.id, page.url.pathname));
+
+	onMount(() => theme.start());
 </script>
 
 <svelte:head>

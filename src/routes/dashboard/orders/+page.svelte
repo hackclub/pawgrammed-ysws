@@ -84,11 +84,11 @@
 						<img src={imgSrc(ord.itemImage)} class="order-thumb" alt="" />
 						<div>
 							<div
-								style="font-weight: 700; font-size: 16px; color: #211d1b; text-transform: capitalize;"
+								style="font-weight: 700; font-size: 16px; color: var(--ink); text-transform: capitalize;"
 							>
 								{ord.itemName}
 							</div>
-							<div style="font-size: 12px; color: #7a6e66; margin-top: 2px;">
+							<div style="font-size: 12px; color: var(--muted); margin-top: 2px;">
 								{ord.variant && ord.variant !== 'Default'
 									? `${ord.variant}, quantity ${ord.quantity}`
 									: `Quantity ${ord.quantity}`}
@@ -103,7 +103,7 @@
 					</div>
 					<div class="order-details">
 						{#if ord.itemKind === 'grant'}
-							<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">HCB grant</div>
+							<div style="font-weight: 600; color: var(--ink); margin-bottom: 2px;">HCB grant</div>
 							{#if ord.trackingNumber}
 								<div style="overflow-wrap: anywhere;">
 									Grant link:
@@ -126,12 +126,12 @@
 								<div>You'll get the grant link here and on Slack once it's fulfilled.</div>
 							{/if}
 						{:else}
-							<div style="font-weight: 600; color: #211d1b; margin-bottom: 2px;">Ships to</div>
+							<div style="font-weight: 600; color: var(--ink); margin-bottom: 2px;">Ships to</div>
 							<div style="white-space: pre-line;">{ord.address}</div>
 						{/if}
 						{#if ord.trackingNumber && ord.itemKind !== 'grant'}
 							<div
-								style="color: #211d1b; font-weight: 600; margin-top: 4px; overflow-wrap: anywhere;"
+								style="color: var(--ink); font-weight: 600; margin-top: 4px; overflow-wrap: anywhere;"
 							>
 								Tracking:
 								{#if isLink(ord.trackingNumber)}
@@ -154,7 +154,7 @@
 							<div style="margin-top: 4px;">Note: {ord.fulfilmentNote}</div>
 						{/if}
 						{#if ord.status === 'cancelled'}
-							<div style="color: #a33; margin-top: 4px;">
+							<div style="color: var(--danger); margin-top: 4px;">
 								{ord.cancelledBy === 'admin'
 									? 'Cancelled by an organizer, paws refunded'
 									: 'You cancelled this order, paws refunded'}
@@ -165,14 +165,14 @@
 						<span class="fulfil-status-badge {ord.status}">
 							{ord.status === 'shipped' ? 'fulfilled' : ord.status}
 						</span>
-						<span style="font-size: 11px; color: #888;">{formatDate(ord.createdAt)}</span>
+						<span style="font-size: 11px; color: var(--grey);">{formatDate(ord.createdAt)}</span>
 						{#if ord.status === 'pending'}
 							<form method="POST" action="?/cancel" use:enhance={cancelOrder}>
 								<input type="hidden" name="id" value={ord.id} />
 								<button
 									type="submit"
 									class="btn btn-secondary"
-									style="font-size: 12px; padding: 4px 10px; color: #a33; border-color: #a33;"
+									style="font-size: 12px; padding: 4px 10px; color: var(--danger); border-color: var(--danger);"
 								>
 									Cancel order
 								</button>
@@ -190,10 +190,10 @@
 		color: inherit;
 	}
 	.order-card {
-		background-color: #fff8f0;
-		border: 2px solid #211d1b;
+		background-color: var(--paper);
+		border: 2px solid var(--ink);
 		border-radius: 15px;
-		box-shadow: 0 4px 0 rgba(33, 29, 27, 0.12);
+		box-shadow: 0 4px 0 rgba(var(--shadow-rgb), 0.12);
 		padding: 14px 16px;
 		/* Fixed middle column, so "Ships to" and "HCB grant" line up on every card. */
 		display: grid;
@@ -203,7 +203,7 @@
 	}
 	.order-details {
 		font-size: 12px;
-		color: #6a5e56;
+		color: var(--text-3c);
 		line-height: 1.4;
 	}
 	@media (max-width: 640px) {
@@ -219,17 +219,17 @@
 		width: 54px;
 		height: 54px;
 		border-radius: 12px;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		object-fit: contain;
-		background: #fff;
+		background: var(--surface-white);
 		flex-shrink: 0;
 	}
 	.form-message {
 		font-size: 13px;
 		font-weight: 600;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.form-message.bad {
-		color: #a33;
+		color: var(--danger);
 	}
 </style>

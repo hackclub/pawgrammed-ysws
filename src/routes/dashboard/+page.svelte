@@ -317,10 +317,10 @@
 	}
 	.bulletin-post {
 		padding: 8px 10px 8px 12px;
-		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border: 1.5px solid rgba(var(--ink-rgb), 0.18);
 		border-radius: 10px;
 		font-size: 13px;
-		color: #3b322e;
+		color: var(--text-1);
 		line-height: 1.45;
 		overflow-wrap: anywhere;
 	}
@@ -329,7 +329,7 @@
 		align-items: center;
 		gap: 6px;
 		margin-bottom: 3px;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.bulletin-avatar {
 		width: 20px;
@@ -341,7 +341,7 @@
 		margin-left: auto;
 		font-size: 11.5px;
 		font-weight: normal;
-		color: #6b5e55;
+		color: var(--text-3);
 		text-decoration: none;
 		flex-shrink: 0;
 	}
@@ -350,30 +350,30 @@
 	}
 	.bulletin-edited {
 		font-size: 11px;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 	.bulletin-text :global(blockquote) {
 		margin: 2px 0;
 		padding-left: 8px;
-		border-left: 3px solid rgba(33, 29, 27, 0.25);
+		border-left: 3px solid rgba(var(--ink-rgb), 0.25);
 	}
 	.bulletin-text :global(pre) {
 		margin: 4px 0;
 		padding: 6px 8px;
-		background: rgba(33, 29, 27, 0.06);
+		background: rgba(var(--ink-rgb), 0.06);
 		border-radius: 6px;
 		white-space: pre-wrap;
 		font-size: 12px;
 	}
 	.bulletin-text :global(code) {
 		padding: 0 3px;
-		background: rgba(33, 29, 27, 0.07);
+		background: rgba(var(--ink-rgb), 0.07);
 		border-radius: 4px;
 		font-size: 12px;
 	}
 	.bulletin-text :global(.mention) {
 		font-weight: 600;
-		color: #c25e10;
+		color: light-dark(#c25e10, #ffa862);
 	}
 	.bulletin-text :global(img.emoji) {
 		width: 1.25em;
@@ -395,15 +395,15 @@
 	}
 	.notif {
 		padding: 8px 10px 8px 12px;
-		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border: 1.5px solid rgba(var(--ink-rgb), 0.18);
 		border-radius: 10px;
 		font-size: 13px;
-		color: #3b322e;
+		color: var(--text-1);
 		line-height: 1.4;
 	}
 	.notif.unread {
-		border-color: #211d1b;
-		box-shadow: inset 4px 0 0 #ff8c37;
+		border-color: var(--ink);
+		box-shadow: inset 4px 0 0 var(--accent);
 	}
 	.notif-top {
 		display: flex;
@@ -411,21 +411,21 @@
 		align-items: baseline;
 		gap: 6px;
 		margin-bottom: 2px;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.notif.bad .notif-top strong {
-		color: #a33;
+		color: var(--danger);
 	}
 	.notif time {
 		font-size: 11.5px;
-		color: #6b5e55;
+		color: var(--text-3);
 		flex-shrink: 0;
 	}
 	.unread-count {
 		font-family: 'Fredoka', sans-serif;
 		font-size: 13px;
 		font-weight: 600;
-		color: #c25e10;
+		color: light-dark(#c25e10, #ffa862);
 	}
 	/* Sits right under the last notification and says the list is done. */
 	.notif-end {
@@ -435,7 +435,7 @@
 		gap: 8px;
 		padding-top: 10px;
 		font-size: 12.5px;
-		color: #6b5e55;
+		color: var(--text-3);
 	}
 	.notif-end img {
 		width: 44px;
@@ -448,7 +448,7 @@
 	}
 	.quiet {
 		margin: 0;
-		color: #6b5e55;
+		color: var(--text-3);
 		font-style: italic;
 	}
 </style>

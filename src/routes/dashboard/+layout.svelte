@@ -4,6 +4,8 @@
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import Modal from '#lib/components/Modal.svelte';
+	import ThemePicker from '#lib/components/ThemePicker.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import type { LayoutProps } from './$types';
@@ -173,7 +175,7 @@
 				d="M2.5 4.3v6.2c0 .5.2 1 .6 1.4l8.9 8.9a2 2 0 0 0 2.8 0l6.2-6.2a2 2 0 0 0 0-2.8L12.1 3a2 2 0 0 0-1.4-.6H4.4a1.9 1.9 0 0 0-1.9 1.9Z"
 				fill="currentColor"
 			/>
-			<circle cx="7.5" cy="7.5" r="1.8" fill="var(--nav-icon-cutout, #fff8f0)" />
+			<circle cx="7.5" cy="7.5" r="1.8" fill="var(--nav-icon-cutout, var(--paper))" />
 		</svg>
 	{:else if name === 'submissions'}
 		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -181,11 +183,11 @@
 				d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"
 				fill="currentColor"
 			/>
-			<rect width="8" height="4" x="8" y="2" rx="1" fill="var(--nav-icon-cutout, #fff8f0)" />
+			<rect width="8" height="4" x="8" y="2" rx="1" fill="var(--nav-icon-cutout, var(--paper))" />
 			<path
 				d="m9 14 2 2 4-4"
 				fill="none"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="2.2"
 				stroke-linecap="round"
 				stroke-linejoin="round"
@@ -196,14 +198,14 @@
 			<rect width="18" height="18" x="3" y="4" rx="3" fill="currentColor" />
 			<path
 				d="M8 2v3M16 2v3"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="2"
 				stroke-linecap="round"
 			/>
-			<path d="M3 9.5h18" stroke="var(--nav-icon-cutout, #fff8f0)" stroke-width="1.8" />
+			<path d="M3 9.5h18" stroke="var(--nav-icon-cutout, var(--paper))" stroke-width="1.8" />
 			<path
 				d="M21.29 14.7a2.43 2.43 0 0 0-2.65-.52c-.3.12-.57.3-.8.53l-.34.34-.35-.34a2.43 2.43 0 0 0-2.65-.53c-.3.12-.56.3-.79.53-.95.94-1 2.53.2 3.74L17.5 21l3.6-3.55c1.2-1.21 1.14-2.8.19-3.75z"
-				fill="var(--nav-icon-cutout, #fff8f0)"
+				fill="var(--nav-icon-cutout, var(--paper))"
 			/>
 		</svg>
 	{:else if name === 'info'}
@@ -211,7 +213,7 @@
 			<rect width="18" height="18" x="3" y="3" rx="3" fill="currentColor" />
 			<path
 				d="M8 16.5v-4M12 16.5v-9M16 16.5v-6"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="2.2"
 				stroke-linecap="round"
 			/>
@@ -219,8 +221,8 @@
 	{:else if name === 'unified'}
 		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
 			<rect width="18" height="18" x="3" y="3" rx="3" fill="currentColor" />
-			<path d="M3 9h18" stroke="var(--nav-icon-cutout, #fff8f0)" stroke-width="2" />
-			<path d="M9 21V9" stroke="var(--nav-icon-cutout, #fff8f0)" stroke-width="2" />
+			<path d="M3 9h18" stroke="var(--nav-icon-cutout, var(--paper))" stroke-width="2" />
+			<path d="M9 21V9" stroke="var(--nav-icon-cutout, var(--paper))" stroke-width="2" />
 		</svg>
 	{:else if name === 'fulfilment'}
 		<svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -230,14 +232,14 @@
 			/>
 			<path
 				d="m7.5 4.27 9 5.15"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="1.8"
 				stroke-linecap="round"
 			/>
 			<polyline
 				points="3.29 7 12 12 20.71 7"
 				fill="none"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="1.8"
 				stroke-linecap="round"
 				stroke-linejoin="round"
@@ -247,7 +249,7 @@
 				y1="12"
 				x2="12"
 				y2="22"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="1.8"
 				stroke-linecap="round"
 			/>
@@ -256,13 +258,13 @@
 				cy="17"
 				r="4.5"
 				fill="currentColor"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="1.2"
 			/>
 			<path
 				d="m15.5 17 1.5 1.5 3-3"
 				fill="none"
-				stroke="var(--nav-icon-cutout, #fff8f0)"
+				stroke="var(--nav-icon-cutout, var(--paper))"
 				stroke-width="1.8"
 				stroke-linecap="round"
 				stroke-linejoin="round"
@@ -311,6 +313,14 @@
 					{/each}
 				</div>
 			{/if}
+			<ThemeToggle
+				variant="nav"
+				onmouseenter={showRailTip}
+				onmouseleave={hideRailTip}
+				onfocus={showRailTip}
+				onblur={hideRailTip}
+				onclick={hideRailTip}
+			/>
 		</nav>
 
 		<button
@@ -335,15 +345,10 @@
 
 	<div class="dashboard-stage">
 		{#if !adminPage}
-			<img src="/images/final-final-dash.png" class="dashboard-frame" alt="" aria-hidden="true" />
+			<div class="dashboard-frame" aria-hidden="true"></div>
 			<div class="dashboard-arms" aria-hidden="true"></div>
 			<div class="dash-heading-card">
-				<img
-					src="/images/dash-heading-card.png"
-					class="dash-heading-card-bg"
-					alt=""
-					aria-hidden="true"
-				/>
+				<div class="dash-heading-card-bg" aria-hidden="true"></div>
 				<span class="dash-heading-card-label">{heading}</span>
 			</div>
 			{#if path === '/dashboard'}
@@ -429,6 +434,14 @@
 	</p>
 
 	<div class="form-group">
+		<span class="form-label">Appearance</span>
+		<div class="acct-theme">
+			<ThemePicker />
+			<span class="acct-email">Auto is dark from 6pm to 8am.</span>
+		</div>
+	</div>
+
+	<div class="form-group">
 		<span class="form-label">Hackatime</span>
 		<div class="acct-box">
 			{#if viewer.hackatime.connected}
@@ -472,13 +485,13 @@
 
 <style>
 	.notice-banner {
-		background: #fff4ea;
-		border: 2px solid #211d1b;
+		background: var(--fill-warm);
+		border: 2px solid var(--ink);
 		border-radius: 14px;
 		padding: 10px 14px;
 		font-size: 13px;
 		font-weight: 600;
-		color: #4f4742;
+		color: var(--text-2);
 		margin-bottom: 8px;
 	}
 	.user-profile-pill {
@@ -496,15 +509,15 @@
 		align-items: center;
 		gap: 12px;
 		padding-bottom: 12px;
-		border-bottom: 2px solid rgba(33, 29, 27, 0.1);
+		border-bottom: 2px solid rgba(var(--ink-rgb), 0.1);
 	}
 	.acct-avatar {
 		width: 52px;
 		height: 52px;
 		border-radius: 50%;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		object-fit: cover;
-		background: #fff8f0;
+		background: var(--paper);
 		padding: 2px;
 	}
 	.acct-name {
@@ -513,7 +526,7 @@
 	}
 	.acct-email {
 		font-size: 12.5px;
-		color: #6b5e55;
+		color: var(--text-3);
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
@@ -524,31 +537,38 @@
 		flex-wrap: wrap;
 	}
 	.acct-readonly {
-		background: #f7f0e7;
-		border: 2px solid #e3d5c6;
+		background: var(--fill);
+		border: 2px solid light-dark(#e3d5c6, #483d35);
 		border-radius: 10px;
 		padding: 8px 12px;
 		font-size: 13px;
-		color: #4f4742;
+		color: var(--text-2);
 		line-height: 1.4;
 	}
 	.acct-help {
 		margin: -4px 0 0;
 		font-size: 12.5px;
-		color: #6b5e55;
+		color: var(--text-3);
 		line-height: 1.45;
 	}
 	.acct-help a {
-		color: #211d1b;
+		color: var(--ink);
 		font-weight: 600;
 		text-decoration: underline;
+	}
+	.acct-theme {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px 12px;
+		margin-top: 4px;
 	}
 	.acct-box {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 12px;
 		padding: 10px 12px;
 		font-size: 13px;

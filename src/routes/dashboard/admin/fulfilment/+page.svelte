@@ -270,7 +270,7 @@
 					<tr>
 						<td>
 							<div style="font-weight: 700; font-size: 12.5px;">#{ord.id.slice(-8)}</div>
-							<div style="font-size: 11px; color: #888;">{formatDate(ord.createdAt)}</div>
+							<div style="font-size: 11px; color: var(--grey);">{formatDate(ord.createdAt)}</div>
 						</td>
 						<td>
 							<div style="display: flex; align-items: center; gap: 8px;">
@@ -281,7 +281,9 @@
 								/>
 								<div>
 									<div style="font-weight: 700;">{ord.makerName || 'Maker'}</div>
-									<div style="font-size: 11px; color: #777;">{ord.makerEmail || '—'}</div>
+									<div style="font-size: 11px; color: var(--grey-3);">
+										{ord.makerEmail || '—'}
+									</div>
 								</div>
 							</div>
 						</td>
@@ -293,7 +295,7 @@
 									<span class="kind {ord.itemKind}">
 										{ord.itemKind === 'grant' ? 'Grant' : 'Shipment'}
 									</span>
-									<div style="font-size: 11.5px; color: #666;">
+									<div style="font-size: 11.5px; color: var(--grey-2);">
 										{ord.variant} ({ord.quantity}x) &bull;
 										<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
 										{ord.totalPaws} paws
@@ -303,10 +305,12 @@
 						</td>
 						<td style="max-width: 240px;">
 							{#if ord.itemKind === 'grant'}
-								<div style="font-size: 12px; color: #6b5a4e;">HCB grant, nothing to post.</div>
+								<div style="font-size: 12px; color: var(--text-3b);">
+									HCB grant, nothing to post.
+								</div>
 							{:else}
 								<div
-									style="font-size: 12px; line-height: 1.3; color: #211d1b; display: flex; align-items: flex-start; gap: 4px;"
+									style="font-size: 12px; line-height: 1.3; color: var(--ink); display: flex; align-items: flex-start; gap: 4px;"
 								>
 									<svg
 										width="12"
@@ -329,7 +333,7 @@
 							{/if}
 							{#if ord.notes}
 								<div
-									style="font-size: 11px; color: #6b5a4e; margin-top: 3px; font-style: italic; display: flex; align-items: flex-start; gap: 4px;"
+									style="font-size: 11px; color: var(--text-3b); margin-top: 3px; font-style: italic; display: flex; align-items: flex-start; gap: 4px;"
 								>
 									<svg
 										width="11"
@@ -368,7 +372,7 @@
 						<td>
 							{#if ord.status === 'cancelled'}
 								<span class="fulfil-status-badge cancelled">Cancelled</span>
-								<div style="font-size: 11px; color: #888; margin-top: 3px;">
+								<div style="font-size: 11px; color: var(--grey); margin-top: 3px;">
 									Refunded{ord.cancelledBy ? ` (by ${ord.cancelledBy})` : ''}
 								</div>
 							{:else}
@@ -407,7 +411,7 @@
 												type="button"
 												role="menuitem"
 												class="fulfil-dropdown-item"
-												style="color: #856404;"
+												style="color: var(--warn-3);"
 												onclick={() => choose(ord, 'pending')}
 											>
 												Pending
@@ -416,7 +420,7 @@
 												type="button"
 												role="menuitem"
 												class="fulfil-dropdown-item"
-												style="color: #1e7e34;"
+												style="color: var(--ok-2);"
 												onclick={() => choose(ord, 'shipped')}
 											>
 												{ord.status === 'shipped' ? 'Edit details' : 'Fulfilled'}
@@ -425,7 +429,7 @@
 												type="button"
 												role="menuitem"
 												class="fulfil-dropdown-item"
-												style="color: #a33;"
+												style="color: var(--danger);"
 												onclick={() => choose(ord, 'cancelled')}
 											>
 												Cancelled
@@ -438,7 +442,7 @@
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="5" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="5" style="text-align: center; color: var(--grey); padding: 24px;">
 							{data.orders.length
 								? 'No orders match these filters.'
 								: 'No prize orders submitted yet.'}
@@ -470,7 +474,7 @@
 <Modal open={trackingOpen} onclose={() => (trackingOpen = false)} title="Mark as fulfilled">
 	{#if target}
 		{@const grant = target.itemKind === 'grant'}
-		<p style="font-size: 13px; color: #6a5e56; margin: 0 0 10px;">
+		<p style="font-size: 13px; color: var(--text-3c); margin: 0 0 10px;">
 			{target.quantity}× {target.itemName}{target.variant && target.variant !== 'Default'
 				? ` (${target.variant})`
 				: ''} for {target.makerName || 'this maker'}.
@@ -521,18 +525,18 @@
 		width: 26px;
 		height: 26px;
 		border-radius: 50%;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff8f0;
+		background: var(--paper);
 		flex-shrink: 0;
 	}
 	.item-img {
 		width: 32px;
 		height: 32px;
 		border-radius: 8px;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff;
+		background: var(--surface-white);
 		flex-shrink: 0;
 	}
 	.kind {
@@ -542,12 +546,12 @@
 		font-weight: 700;
 		padding: 1px 7px;
 		border-radius: 999px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 		border: 1.5px solid currentColor;
 	}
 	.fulfil-detail {
 		font-size: 11px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 		margin-top: 2px;
 		overflow-wrap: anywhere;
 	}
@@ -555,19 +559,19 @@
 		color: inherit;
 	}
 	.status-btn.pending {
-		border-color: #b8860b;
-		color: #856404;
-		background: #fff8e1;
+		border-color: var(--warn);
+		color: var(--warn-3);
+		background: light-dark(#fff8e1, #362c18);
 	}
 	.status-btn.shipped {
-		border-color: #1e7e34;
-		color: #1e7e34;
-		background: #eaf8ee;
+		border-color: var(--ok-2);
+		color: var(--ok-2);
+		background: var(--ok-bg);
 	}
 	.fulfil-menu {
 		position: fixed;
-		background: #fff8f0;
-		border: 2px solid #211d1b;
+		background: var(--paper);
+		border: 2px solid var(--ink);
 		border-radius: 10px;
 		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 		z-index: 100;
@@ -593,29 +597,29 @@
 		gap: 10px;
 	}
 	.metric {
-		background: #fff8f0;
-		border: 2px solid #211d1b;
+		background: var(--paper);
+		border: 2px solid var(--ink);
 		border-radius: 14px;
-		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.12);
+		box-shadow: 0 3px 0 rgba(var(--shadow-rgb), 0.12);
 		padding: 10px 14px;
 	}
 	.metric-label {
 		font-size: 12.5px;
 		font-weight: 700;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	.metric-value {
 		font-size: 30px;
 		font-weight: 700;
 		line-height: 1.15;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.metric-value.pending {
-		color: #b8860b;
+		color: var(--warn);
 	}
 	.metric-sub {
 		font-size: 12px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	.selects {
 		display: flex;
@@ -644,8 +648,8 @@
 		padding: 4px 12px;
 	}
 	.pill.on {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.search {
 		flex: 1 1 220px;
@@ -666,13 +670,13 @@
 		margin-top: 8px;
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
+		color: var(--ok-3);
+		background: var(--ok-bg);
 		border-radius: 10px;
 		padding: 8px 10px;
 	}
 	.form-message.bad {
-		color: #a33;
-		background: #fff0f0;
+		color: var(--danger);
+		background: var(--danger-bg);
 	}
 </style>
