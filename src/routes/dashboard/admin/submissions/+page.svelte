@@ -215,7 +215,7 @@
 						<td>
 							<div style="font-weight: 700; font-size: 13px;">{p.title || 'Untitled'}</div>
 							<div
-								style="font-size: 11px; color: #7a6e66; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+								style="font-size: 11px; color: var(--muted); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
 							>
 								{p.description}
 							</div>
@@ -233,7 +233,9 @@
 												not eligible
 											</span>{/if}
 									</div>
-									<div style="font-size: 10.5px; color: #777;">{m.email || '—'}</div>
+									<div style="font-size: 10.5px; color: light-dark(#777, #a8a19c);">
+										{m.email || '—'}
+									</div>
 								</div>
 							</div>
 						</td>
@@ -249,7 +251,7 @@
 										Repo
 									</a>
 								{:else}
-									<span style="color: #aaa; font-size: 11px;">—</span>
+									<span style="color: light-dark(#aaa, #77716d); font-size: 11px;">—</span>
 								{/if}
 								{#if p.demoUrl}
 									&bull;
@@ -281,7 +283,7 @@
 								</svg>{p.hoursLogged.toFixed(1)}h
 							</div>
 							{#if p.hackatimeProjects.length}
-								<div style="font-size: 10.5px; color: #7a6e66;">
+								<div style="font-size: 10.5px; color: var(--muted);">
 									{p.hackatimeProjects.join(', ')}
 								</div>
 							{/if}
@@ -289,7 +291,7 @@
 						<td>
 							<span class="status-pill {p.status}">{STATUS_LABEL[p.status]}</span>
 							{#if p.status === 'approved'}
-								<div style="font-size: 10.5px; color: #7a6e66; margin-top: 2px;">
+								<div style="font-size: 10.5px; color: var(--muted); margin-top: 2px;">
 									{p.hoursApproved}h approved
 								</div>
 							{/if}
@@ -306,7 +308,7 @@
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="6" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="6" style="text-align: center; color: var(--grey); padding: 24px;">
 							{filtering
 								? 'No submissions match these filters.'
 								: statusFilter === 'submitted'
@@ -323,36 +325,36 @@
 <style>
 	/* Review colours: green approved, yellow in review, orange changes requested, red rejected. */
 	.status-pill.approved {
-		background: #fff8f0;
-		border-color: #1e7a3c;
-		color: #1e7a3c;
+		background: var(--paper);
+		border-color: var(--ok);
+		color: var(--ok);
 	}
 	.status-pill.submitted {
-		background: #fff8f0;
-		border-color: #b8860b;
-		color: #9a6f00;
+		background: var(--paper);
+		border-color: var(--warn);
+		color: var(--warn-2);
 	}
 	.status-pill.changes_requested {
-		border-color: #c25e00;
-		color: #c25e00;
+		border-color: var(--accent-ink);
+		color: var(--accent-ink);
 	}
 	.status-pill.rejected {
-		border-color: #a33;
-		color: #a33;
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	.avatar {
 		width: 24px;
 		height: 24px;
 		border-radius: 50%;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff8f0;
+		background: var(--paper);
 		flex-shrink: 0;
 	}
 	.tlink {
 		font-size: 11.5px;
 		text-decoration: underline;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.flag {
 		display: inline-block;
@@ -360,8 +362,8 @@
 		font-size: 9.5px;
 		font-weight: 700;
 		text-transform: uppercase;
-		background: #f8d7da;
-		color: #721c24;
+		background: light-dark(#f8d7da, #45242a);
+		color: light-dark(#721c24, #ffb3ae);
 		border-radius: 6px;
 		padding: 0 5px;
 	}
@@ -383,8 +385,8 @@
 		padding: 4px 12px;
 	}
 	.pill.on {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.selects select {
 		font-size: 12.5px;
@@ -401,14 +403,14 @@
 	.filter-summary {
 		margin: 0;
 		font-size: 12.5px;
-		color: #4a3f38;
+		color: var(--text-2b);
 	}
 	.link-btn {
 		background: none;
 		border: 0;
 		padding: 0;
 		font: inherit;
-		color: #211d1b;
+		color: var(--ink);
 		cursor: pointer;
 		margin-left: 6px;
 		text-decoration: underline;
@@ -439,7 +441,7 @@
 			align-items: center;
 			gap: 6px 10px;
 			padding: 12px 2px;
-			border-bottom: 1.5px solid #e4d4bf;
+			border-bottom: 1.5px solid var(--line);
 		}
 		.queue td {
 			display: block;

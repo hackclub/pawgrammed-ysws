@@ -125,8 +125,8 @@
 		aspect-ratio: 16 / 9;
 		border-radius: 10px;
 		overflow: hidden;
-		border: 2px solid #211d1b;
-		background: #fff8f0;
+		border: 2px solid var(--ink);
+		background: var(--paper);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -139,22 +139,22 @@
 	/* No screenshot: the site's leopard print with the project's initial on a tag, so it reads
 	   as a cover rather than a missing image. */
 	.shot-empty {
-		background: #fff8f0 url('/bg.jpg') center / 320px auto;
+		background: var(--paper) var(--spots) center / 320px auto;
 	}
 	.shot-letter {
 		width: 58px;
 		height: 58px;
 		border-radius: 50%;
-		border: 2px solid #211d1b;
-		background: #fff8f0;
-		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.15);
+		border: 2px solid var(--ink);
+		background: var(--paper);
+		box-shadow: 0 3px 0 rgba(var(--shadow-rgb), 0.15);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		font-family: 'main', cursive, sans-serif;
 		font-size: 28px;
 		line-height: 1;
-		color: #211d1b;
+		color: var(--ink);
 		text-transform: uppercase;
 	}
 	.card-title {
@@ -164,7 +164,7 @@
 		font-size: 21px;
 		line-height: 1.2;
 		margin: 4px 0 0;
-		color: #211d1b;
+		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
 	.maker {
@@ -172,19 +172,19 @@
 		align-items: center;
 		gap: 8px;
 		font-size: 13px;
-		color: #4f4742;
+		color: var(--text-2);
 	}
 	.maker img {
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff8f0;
+		background: var(--paper);
 	}
 	.desc {
 		font-size: 13.5px;
-		color: #4f4742;
+		color: var(--text-2);
 		margin: 0;
 		line-height: 1.45;
 		display: -webkit-box;
@@ -200,12 +200,12 @@
 		gap: 8px;
 		margin-top: auto;
 		padding-top: 8px;
-		border-top: 2px solid rgba(33, 29, 27, 0.08);
+		border-top: 2px solid rgba(var(--ink-rgb), 0.08);
 	}
 	.hours {
 		font-size: 13px;
 		font-weight: 600;
-		color: #4f4742;
+		color: var(--text-2);
 	}
 	/* Phones show one card per row, so a 16:9 cover was ~180px tall and the feed was mostly
 	   leopard print. A flatter cover keeps it to ~120px. */

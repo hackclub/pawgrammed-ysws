@@ -233,7 +233,7 @@
 				{#if fraudAlert}
 					<p class="warn-box" role="alert">{fraudAlert.message}</p>
 				{/if}
-				<p style="font-size: 13px; color: #3b342f; margin: 4px 0; white-space: pre-wrap;">
+				<p style="font-size: 13px; color: var(--text-1b); margin: 4px 0; white-space: pre-wrap;">
 					{p.description || 'No description.'}
 				</p>
 				{#if p.aiDeclaration}
@@ -260,7 +260,9 @@
 						{p.updateDescription || 'Not described.'}
 					</div>
 				{/if}
-				<div style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: #5a4e46;">
+				<div
+					style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-2c);"
+				>
 					<span class="chip"><strong>{p.hoursLogged.toFixed(1)}h</strong>&nbsp;logged</span>
 					{#each p.hackatimeProjects as tag (tag)}<span class="chip">{tag}</span>{:else}<span
 							class="chip"
@@ -276,7 +278,7 @@
 							class="tlink"
 						>
 							Code ↗
-						</a>{:else}<span style="color: #a33;">No code link</span>{/if}
+						</a>{:else}<span style="color: var(--danger);">No code link</span>{/if}
 					{#if p.demoUrl}<a
 							href={p.demoUrl}
 							target="_blank"
@@ -284,7 +286,7 @@
 							class="tlink"
 						>
 							Playable ↗
-						</a>{:else}<span style="color: #a33;">No playable link</span>{/if}
+						</a>{:else}<span style="color: var(--danger);">No playable link</span>{/if}
 				</div>
 			</section>
 
@@ -340,7 +342,7 @@
 							</ul>
 						</div>
 					{/if}
-					<p style="font-size: 11.5px; color: #7a6e66; margin: 6px 0 0;">
+					<p style="font-size: 11.5px; color: var(--muted); margin: 6px 0 0;">
 						Built from the current data; approved hours use the saved value until you approve.
 					</p>
 					<form method="POST" action="?/nameNote" use:enhance={onAction} class="name-note">
@@ -378,12 +380,12 @@
 										{EVENT_LABEL[ev.type] ?? ev.type}
 										{#if ev.internal}<span class="internal-tag">Internal</span>{/if}
 									</span>
-									<span style="color: #7a6e66; font-size: 11px;">
+									<span style="color: var(--muted); font-size: 11px;">
 										{ev.actorName || 'System'} &middot; {fmt(ev.createdAt)}
 									</span>
 								</div>
 								{#if typeof ev.data.hours === 'number'}
-									<div style="font-size: 11.5px; color: #6a5e56;">
+									<div style="font-size: 11.5px; color: var(--text-3c);">
 										{Math.round(ev.data.hours * 100) / 100}h{#if typeof ev.data.paws === 'number'}
 											&middot; {ev.data.paws} paws{/if}
 									</div>
@@ -395,7 +397,7 @@
 						{/each}
 					</ol>
 				{:else}
-					<p style="font-size: 12px; color: #888;">No events yet.</p>
+					<p style="font-size: 12px; color: var(--grey);">No events yet.</p>
 				{/if}
 			</section>
 		</div>
@@ -407,9 +409,11 @@
 					<img src={m.avatarUrl || '/images/rex_main_front.png'} class="avatar" alt="" />
 					<div style="min-width: 0;">
 						<div style="font-weight: 700; font-size: 14px;">{m.name}</div>
-						<div style="font-size: 12px; color: #666; word-break: break-all;">{m.email}</div>
+						<div style="font-size: 12px; color: var(--grey-2); word-break: break-all;">
+							{m.email}
+						</div>
 						{#if m.slackHandle}
-							<div style="font-size: 11.5px; color: #5a4e46;">
+							<div style="font-size: 11.5px; color: var(--text-2c);">
 								@{m.slackHandle.replace(/^@/, '')}
 							</div>
 						{/if}
@@ -555,7 +559,7 @@
 								</div>
 							</div>
 						</div>
-						<p style="font-size: 11px; color: #7a6e66; margin: -4px 0 6px;">
+						<p style="font-size: 11px; color: var(--muted); margin: -4px 0 6px;">
 							{data.rates.perHour} paws per hour &times; {data.rates.multiplier} multiplier. Only used
 							when approving.
 						</p>
@@ -599,7 +603,7 @@
 								rows="3"
 								placeholder="Praise great code, highlight cool features, or detail needed changes..."
 								bind:value={noteToMaker}></textarea>
-							<span style="font-size: 11px; color: #7a6e66;">
+							<span style="font-size: 11px; color: var(--muted);">
 								Required when requesting changes or rejecting. The maker sees this.
 							</span>
 						</div>
@@ -638,7 +642,7 @@
 								type="submit"
 								name="decision"
 								value="rejected"
-								style="color: #a33;"
+								style="color: var(--danger);"
 								title="Final: the maker can't resubmit this project. Use Request changes for fixable work."
 								disabled={busy || data.isOwnProject || p.status === 'draft'}
 								onclick={(e) => {
@@ -683,27 +687,27 @@
 <style>
 	/* Review colours: green approved, yellow in review, orange changes requested, red rejected. */
 	.status-pill.approved {
-		background: #fff8f0;
-		border-color: #1e7a3c;
-		color: #1e7a3c;
+		background: var(--paper);
+		border-color: var(--ok);
+		color: var(--ok);
 	}
 	.status-pill.submitted {
-		background: #fff8f0;
-		border-color: #b8860b;
-		color: #9a6f00;
+		background: var(--paper);
+		border-color: var(--warn);
+		color: var(--warn-2);
 	}
 	.status-pill.changes_requested {
-		border-color: #c25e00;
-		color: #c25e00;
+		border-color: var(--accent-ink);
+		color: var(--accent-ink);
 	}
 	.status-pill.rejected {
-		border-color: #a33;
-		color: #a33;
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	.back {
 		font-size: 12.5px;
 		font-weight: 700;
-		color: #211d1b;
+		color: var(--ink);
 		text-decoration: underline;
 	}
 	.review-grid {
@@ -722,7 +726,7 @@
 	.card {
 		background: transparent;
 		border: none;
-		border-top: 1.5px solid #e2d1b9;
+		border-top: 1.5px solid light-dark(#e2d1b9, #4d4036);
 		border-radius: 0;
 		padding: 16px 0 6px;
 		display: flex;
@@ -734,22 +738,22 @@
 		font-size: 15px;
 		font-weight: 700;
 		margin: 0;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.shot {
 		max-height: 280px;
 		width: 100%;
 		object-fit: contain;
 		border-radius: 8px;
-		border: 1.5px solid #211d1b;
-		background: #fff8f0;
+		border: 1.5px solid var(--ink);
+		background: var(--paper);
 	}
 	.shot.empty {
 		height: 120px;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		color: #a33;
+		color: var(--danger);
 		font-size: 12px;
 	}
 	/* Every note about the project looks the same: a plain outlined box, its label on top. */
@@ -757,25 +761,25 @@
 		font-size: 12.5px;
 		line-height: 1.45;
 		padding: 8px 10px;
-		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border: 1.5px solid rgba(var(--ink-rgb), 0.18);
 		border-radius: 10px;
-		color: #3b322e;
+		color: var(--text-1);
 		white-space: pre-wrap;
 	}
 	.callout strong {
 		display: block;
-		color: #211d1b;
+		color: var(--ink);
 		white-space: normal;
 	}
 	.chip {
 		display: inline-flex;
 		align-items: center;
-		background: #f0e6dc;
+		background: light-dark(#f0e6dc, #3a312a);
 		border-radius: 8px;
 		padding: 2px 8px;
 	}
 	.tlink {
-		color: #211d1b;
+		color: var(--ink);
 		text-decoration: underline;
 		font-weight: 600;
 	}
@@ -783,9 +787,9 @@
 		width: 44px;
 		height: 44px;
 		border-radius: 50%;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		object-fit: cover;
-		background: #fff8f0;
+		background: var(--paper);
 		flex-shrink: 0;
 	}
 	.tone {
@@ -795,13 +799,13 @@
 		font-weight: 600;
 	}
 	.tone.good {
-		background: #eaf8ee;
-		color: #1e592f;
+		background: var(--ok-bg);
+		color: var(--ok-3);
 	}
 	.tone.wait,
 	.hint {
 		font-size: 12px;
-		color: #7a6e66;
+		color: var(--muted);
 		margin: 10px 0 6px;
 	}
 	.justification p {
@@ -809,34 +813,34 @@
 		white-space: pre-line;
 	}
 	.tone.bad {
-		background: #fff0f0;
-		color: #a33;
+		background: var(--danger-bg);
+		color: var(--danger);
 	}
 	/* Checks use the same two looks as the rest of the site: a plain note when all is well, and
 	   the warning box when something needs a look. */
 	.check {
 		font-size: 12.5px;
 		line-height: 1.45;
-		border: 1.5px solid rgba(33, 29, 27, 0.18);
+		border: 1.5px solid rgba(var(--ink-rgb), 0.18);
 		border-radius: 10px;
 		padding: 8px 10px;
 		margin-bottom: 4px;
-		color: #3b322e;
+		color: var(--text-1);
 	}
 	.check.wait,
 	.check.bad {
-		border: 2px solid #211d1b;
-		background: #fff4ea;
+		border: 2px solid var(--ink);
+		background: var(--fill-warm);
 	}
 	.dup-banner {
-		background: #c53030;
-		color: #fff;
-		border: 2px solid #211d1b;
+		background: var(--danger-2);
+		color: light-dark(#fff, #1b1512);
+		border: 2px solid var(--ink);
 		border-radius: 14px;
 		padding: 12px 14px;
 	}
 	.dup-banner a {
-		color: #fff;
+		color: light-dark(#fff, #1b1512);
 		text-decoration: underline;
 	}
 	.dup-list {
@@ -848,11 +852,11 @@
 		font-size: 12.5px;
 	}
 	.dup-field label {
-		color: #a33;
+		color: var(--danger);
 	}
 	.dup-field textarea {
-		border-color: #c53030;
-		background: #fff6f6;
+		border-color: var(--danger-2);
+		background: light-dark(#fff6f6, #38201e);
 	}
 	details summary {
 		cursor: pointer;
@@ -861,8 +865,8 @@
 		margin: 4px 0;
 	}
 	.payload {
-		background: #211d1b;
-		color: #fae3cb;
+		background: var(--ink);
+		color: var(--fill-peach);
 		font-size: 11px;
 		padding: 10px;
 		border-radius: 8px;
@@ -881,12 +885,12 @@
 		font-size: 12.5px;
 	}
 	.timeline li {
-		border-left: 3px solid #cca98b;
+		border-left: 3px solid var(--tan);
 		padding: 2px 0 2px 10px;
 	}
 	.timeline li.internal {
-		border-left-color: #4c3575;
-		background: #f3f0fa;
+		border-left-color: light-dark(#4c3575, #c9b0f2);
+		background: light-dark(#f3f0fa, #2b2533);
 		border-radius: 0 8px 8px 0;
 		padding: 6px 8px 6px 10px;
 	}
@@ -894,8 +898,8 @@
 		margin-left: 6px;
 		font-size: 9.5px;
 		text-transform: uppercase;
-		background: #4c3575;
-		color: #fff;
+		background: light-dark(#4c3575, #c9b0f2);
+		color: light-dark(#fff, #1b1512);
 		border-radius: 6px;
 		padding: 1px 6px;
 		letter-spacing: 0.5px;
@@ -903,16 +907,16 @@
 	.label {
 		font-size: 12px;
 		font-weight: 700;
-		color: #4f4742;
+		color: var(--text-2);
 	}
 	.paws-box {
 		font-family: 'Fredoka', sans-serif;
 		font-weight: 700;
 		font-size: 18px;
-		color: #ff8c37;
+		color: var(--accent);
 		padding: 4px 12px;
-		background: #fffaf2;
-		border: 2px solid #211d1b;
+		background: var(--surface);
+		border: 2px solid var(--ink);
 		border-radius: 10px;
 		display: flex;
 		align-items: center;
@@ -938,10 +942,10 @@
 		margin-top: 8px;
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.form-message.bad {
-		color: #a33;
+		color: var(--danger);
 	}
 	@media (max-width: 900px) {
 		.review-grid {
@@ -964,7 +968,7 @@
 	}
 	.name-note .hint {
 		font-size: 11.5px;
-		color: #7a6e66;
+		color: var(--muted);
 	}
 	.name-note button {
 		justify-self: start;

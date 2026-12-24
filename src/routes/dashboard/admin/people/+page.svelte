@@ -93,7 +93,7 @@
 								<div>
 									<div style="font-weight: 600;">{p.name}</div>
 									{#if p.slackHandle}
-										<div style="font-size: 10.5px; color: #7a6e66;">
+										<div style="font-size: 10.5px; color: var(--muted);">
 											@{p.slackHandle.replace(/^@/, '')}
 										</div>
 									{/if}
@@ -112,7 +112,7 @@
 						</td>
 						<td>
 							{#if p.hackatimeConnected}{p.hackatimeHours.toFixed(1)}h{:else}<span
-									style="color: #9a8e86;"
+									style="color: var(--faint);"
 								>
 									not connected
 								</span>{/if}
@@ -135,14 +135,14 @@
 							{/if}
 						</td>
 						<td><span class="tone {st.tone}">{st.label}</span></td>
-						<td style="font-size: 11.5px; color: #6a5e56;">
+						<td style="font-size: 11.5px; color: var(--text-3c);">
 							{day(p.createdAt)}
-							<div style="font-size: 10.5px; color: #9a8e86;">last: {day(p.lastLoginAt)}</div>
+							<div style="font-size: 10.5px; color: var(--faint);">last: {day(p.lastLoginAt)}</div>
 						</td>
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="7" style="text-align: center; color: #888; padding: 20px;">
+						<td colspan="7" style="text-align: center; color: var(--grey); padding: 20px;">
 							{query ? 'Nobody matches that search.' : 'No registered makers yet.'}
 						</td>
 					</tr>
@@ -154,9 +154,9 @@
 
 <style>
 	.people-notice {
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 8px;
-		background: #fff8e8;
+		background: light-dark(#fff8e8, #382e1c);
 		padding: 8px 12px;
 		font-size: 12.5px;
 	}
@@ -166,7 +166,7 @@
 		padding: 0;
 		border: 0;
 		background: none;
-		color: #8a5a2b;
+		color: light-dark(#8a5a2b, #e0aa73);
 		font-size: 10.5px;
 		text-decoration: underline;
 		cursor: pointer;
@@ -175,9 +175,9 @@
 		width: 26px;
 		height: 26px;
 		border-radius: 50%;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff8f0;
+		background: var(--paper);
 		flex-shrink: 0;
 	}
 	.tone {
@@ -189,16 +189,16 @@
 		white-space: nowrap;
 	}
 	.tone.good {
-		background: #eaf8ee;
-		color: #1e592f;
+		background: var(--ok-bg);
+		color: var(--ok-3);
 	}
 	.tone.wait {
-		background: #fff4ea;
-		color: #8c5200;
+		background: var(--fill-warm);
+		color: light-dark(#8c5200, #f4b25c);
 	}
 	.tone.bad {
-		background: #fff0f0;
-		color: #a33;
+		background: var(--danger-bg);
+		color: var(--danger);
 	}
 	.visually-hidden {
 		position: absolute;

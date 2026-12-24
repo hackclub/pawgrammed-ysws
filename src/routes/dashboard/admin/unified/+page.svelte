@@ -290,13 +290,15 @@
 								{s.projectTitle || 'Untitled'}
 							</a>
 							{#if s.ship > 1}<span class="ship-tag">Update {s.ship}</span>{/if}
-							<div style="font-size: 11px; color: #7a6e66;">{s.makerName}</div>
+							<div style="font-size: 11px; color: var(--muted);">{s.makerName}</div>
 						</td>
 						<td data-label="Hours" style="font-weight: 600;">
 							<div class="cell">
 								{s.approvedHours}h
 								{#if s.pushedHours !== null && s.pushedHours !== s.approvedHours}
-									<div style="font-size: 10.5px; color: #c53030;">sent as {s.pushedHours}h</div>
+									<div style="font-size: 10.5px; color: var(--danger-2);">
+										sent as {s.pushedHours}h
+									</div>
 								{/if}
 							</div>
 						</td>
@@ -326,7 +328,7 @@
 								<div style="font-family: monospace; font-size: 11px;">{s.recordId || '—'}</div>
 								{#if s.yswsRecordId}
 									<div
-										style="font-family: monospace; font-size: 10px; color: #1e7e34; font-weight: 700;"
+										style="font-family: monospace; font-size: 10px; color: var(--ok-2); font-weight: 700;"
 									>
 										YSWS: {s.yswsRecordId}
 									</div>
@@ -336,7 +338,7 @@
 								{/if}
 							</div>
 						</td>
-						<td data-label="Last attempt" style="font-size: 11.5px; color: #666;">
+						<td data-label="Last attempt" style="font-size: 11.5px; color: var(--grey-2);">
 							<div class="cell">
 								{fmt(s.lastAttemptAt)}
 								{#if s.attempts}<div style="font-size: 10.5px;">
@@ -361,7 +363,7 @@
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="7" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="7" style="text-align: center; color: var(--grey); padding: 24px;">
 							{data.submissions.length
 								? 'Nothing matches these filters.'
 								: 'No approved projects in the outbox yet. Approved projects appear here and are sent to Airtable automatically.'}
@@ -375,35 +377,35 @@
 
 <style>
 	.status-pill.tone-blue {
-		border-color: #0b69a3;
-		color: #0b69a3;
+		border-color: light-dark(#0b69a3, #72bdf0);
+		color: light-dark(#0b69a3, #72bdf0);
 	}
 	.status-pill.tone-orange {
-		border-color: #c25e00;
-		color: #c25e00;
+		border-color: var(--accent-ink);
+		color: var(--accent-ink);
 	}
 	.status-pill.tone-red {
-		border-color: #a33;
-		color: #a33;
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	.status-pill.tone-red-fill {
-		background: #a33;
-		border-color: #a33;
-		color: #fff8f0;
+		background: var(--danger);
+		border-color: var(--danger);
+		color: var(--paper);
 	}
 	.status-pill.tone-grey {
-		border-color: #9a8d84;
-		color: #6b5a4e;
+		border-color: light-dark(#9a8d84, #8f8379);
+		color: var(--text-3b);
 	}
 	.how {
 		font-size: 12.5px;
-		color: #4a3f38;
+		color: var(--text-2b);
 		line-height: 1.5;
 	}
 	.how summary {
 		cursor: pointer;
 		font-weight: 600;
-		color: #211d1b;
+		color: var(--ink);
 		width: fit-content;
 	}
 	.how p {
@@ -428,8 +430,8 @@
 		padding: 4px 12px;
 	}
 	.pill.on {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.selects select {
 		font-size: 12.5px;
@@ -454,14 +456,14 @@
 	.filter-summary {
 		margin: 0;
 		font-size: 12.5px;
-		color: #4a3f38;
+		color: var(--text-2b);
 	}
 	.link-btn {
 		background: none;
 		border: 0;
 		padding: 0;
 		font: inherit;
-		color: #211d1b;
+		color: var(--ink);
 		cursor: pointer;
 		margin-left: 6px;
 		text-decoration: underline;
@@ -483,7 +485,7 @@
 			flex-direction: column;
 			gap: 6px;
 			padding: 12px 2px;
-			border-bottom: 1.5px solid #e4d4bf;
+			border-bottom: 1.5px solid var(--line);
 		}
 		.outbox td {
 			display: block;
@@ -502,7 +504,7 @@
 			flex: 0 0 96px;
 			font-size: 11px;
 			font-weight: 700;
-			color: #7a6e66;
+			color: var(--muted);
 		}
 		.outbox td[data-label] .cell {
 			flex: 1;
@@ -513,51 +515,51 @@
 		}
 	}
 	.status-pill.tone-green {
-		border-color: #1e7a3c;
-		color: #1e7a3c;
+		border-color: var(--ok);
+		color: var(--ok);
 	}
 	.status-pill.tone-yellow {
-		border-color: #b8860b;
-		color: #9a6f00;
+		border-color: var(--warn);
+		color: var(--warn-2);
 	}
 	.title-link {
 		font-weight: 700;
 		font-size: 13px;
-		color: #211d1b;
+		color: var(--ink);
 		text-decoration: underline;
-		text-decoration-color: #cca98b;
+		text-decoration-color: var(--tan);
 	}
 	.ship-tag {
 		margin-left: 6px;
 		white-space: nowrap;
 		font-size: 10.5px;
 		font-weight: 700;
-		color: #6b4f3a;
+		color: light-dark(#6b4f3a, #d0b39b);
 	}
 	.errors {
 		margin: 4px 0 0;
 		padding-left: 16px;
 		font-size: 10.5px;
-		color: #a33;
+		color: var(--danger);
 		white-space: normal;
 		min-width: 180px;
 	}
 	.err {
 		font-size: 10.5px;
-		color: #c53030;
+		color: var(--danger-2);
 		max-width: 260px;
 		white-space: normal;
 	}
 	.form-message {
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
+		color: var(--ok-3);
+		background: var(--ok-bg);
 		border-radius: 10px;
 		padding: 8px 10px;
 	}
 	.form-message.bad {
-		color: #a33;
-		background: #fff0f0;
+		color: var(--danger);
+		background: var(--danger-bg);
 	}
 </style>

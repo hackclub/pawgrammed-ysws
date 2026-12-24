@@ -201,14 +201,14 @@
 								<img src={imgSrc(item.image)} class="thumb" alt="" />
 								<div>
 									<div style="font-weight: 700; text-transform: capitalize;">{item.name}</div>
-									<div style="font-size: 11px; color: #7a6e66;">Item #{item.number}</div>
+									<div style="font-size: 11px; color: var(--muted);">Item #{item.number}</div>
 								</div>
 							</div>
 						</td>
 						<td>
 							<span class="kind {item.kind}">{item.kind === 'grant' ? 'Grant' : 'Shipment'}</span>
 						</td>
-						<td style="font-weight: 700; color: #211d1b; white-space: nowrap;">
+						<td style="font-weight: 700; color: var(--ink); white-space: nowrap;">
 							<img
 								src="/images/paw-print-icon.png"
 								class="paw-icon"
@@ -218,7 +218,7 @@
 							{item.price} paws
 						</td>
 						<td>{item.hours}h</td>
-						<td style="font-size: 12px; color: #666; max-width: 180px;">
+						<td style="font-size: 12px; color: var(--grey-2); max-width: 180px;">
 							{item.variants.length ? item.variants.join(', ') : 'Default'}
 						</td>
 						<td>
@@ -226,7 +226,7 @@
 								{available ? 'In stock' : 'Sold out'}
 							</span>
 							{#if item.stock !== null}
-								<div style="font-size: 11px; color: #7a6e66; margin-top: 3px;">
+								<div style="font-size: 11px; color: var(--muted); margin-top: 3px;">
 									{item.stock} left
 								</div>
 							{/if}
@@ -246,7 +246,7 @@
 									<button
 										type="submit"
 										class="btn btn-secondary small"
-										style="color: #a33;"
+										style="color: var(--danger);"
 										aria-label="Remove {item.name}"
 										title="Remove from shop"
 									>
@@ -271,7 +271,7 @@
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="7" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="7" style="text-align: center; color: var(--grey); padding: 24px;">
 							{data.items.length ? 'No items match these filters.' : 'No shop items in catalog.'}
 						</td>
 					</tr>
@@ -313,7 +313,7 @@
 					<option value="shipment">Shipment: posted to the maker's address</option>
 					<option value="grant">Grant: sent as an HCB grant link</option>
 				</select>
-				<div style="font-size: 11.5px; color: #7a6e66; margin-top: 3px;">
+				<div style="font-size: 11.5px; color: var(--muted); margin-top: 3px;">
 					Decides what the fulfilment page asks for and which Slack message the maker gets. Orders
 					already placed keep the type they were placed with.
 				</div>
@@ -332,8 +332,8 @@
 					/>
 				</div>
 				<div class="form-group">
-					<span style="font-size: 12px; font-weight: 700; color: #4f4742;">Hours</span>
-					<span style="font-size: 12px; color: #6b625c;">
+					<span style="font-size: 12px; font-weight: 700; color: var(--text-2);">Hours</span>
+					<span style="font-size: 12px; color: light-dark(#6b625c, #bdb4ad);">
 						Worked out from the price: 5 paws = 1 hour.
 					</span>
 				</div>
@@ -384,7 +384,7 @@
 					placeholder="Unlimited"
 					value={editing?.stock ?? ''}
 				/>
-				<div style="font-size: 11.5px; color: #7a6e66; margin-top: 3px;">
+				<div style="font-size: 11.5px; color: var(--muted); margin-top: 3px;">
 					Leave blank for unlimited. Goes down with each order and back up when one is cancelled.
 				</div>
 			</div>
@@ -418,14 +418,14 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 8px;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff;
+		background: var(--surface-white);
 		flex-shrink: 0;
 	}
 	.status-pill.in-stock {
-		border-color: #1e7a3c;
-		color: #1e7a3c;
+		border-color: var(--ok);
+		color: var(--ok);
 	}
 	.kind {
 		display: inline-flex;
@@ -437,7 +437,7 @@
 		font-weight: 700;
 		padding: 0 8px;
 		border-radius: 999px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 		border: 1.5px solid currentColor;
 		white-space: nowrap;
 	}
@@ -459,8 +459,8 @@
 		padding: 4px 12px;
 	}
 	.pill.on {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.selects select {
 		font-size: 12.5px;
@@ -485,14 +485,14 @@
 	.filter-summary {
 		margin: 0;
 		font-size: 12.5px;
-		color: #4a3f38;
+		color: var(--text-2b);
 	}
 	.link-btn {
 		background: none;
 		border: 0;
 		padding: 0;
 		font: inherit;
-		color: #211d1b;
+		color: var(--ink);
 		cursor: pointer;
 		margin-left: 6px;
 		text-decoration: underline;
@@ -506,13 +506,13 @@
 		margin-top: 8px;
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
+		color: var(--ok-3);
+		background: var(--ok-bg);
 		border-radius: 10px;
 		padding: 8px 10px;
 	}
 	.form-message.bad {
-		color: #a33;
-		background: #fff0f0;
+		color: var(--danger);
+		background: var(--danger-bg);
 	}
 </style>

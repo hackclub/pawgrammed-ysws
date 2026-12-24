@@ -261,7 +261,7 @@
 					<tr>
 						<td>
 							<div style="font-weight: 700; font-size: 12px;">#{tx.id.slice(-8)}</div>
-							<div style="font-size: 11px; color: #7a6e66;">{fmt(tx.createdAt)}</div>
+							<div style="font-size: 11px; color: var(--muted);">{fmt(tx.createdAt)}</div>
 						</td>
 						<td>
 							<div style="display: flex; align-items: center; gap: 8px;">
@@ -291,7 +291,7 @@
 							</span>
 						</td>
 						<td style="font-size: 12px; font-weight: 600;">{REASON[tx.reason] ?? tx.reason}</td>
-						<td style="font-size: 11.5px; color: #6a5e56; white-space: normal;">
+						<td style="font-size: 11.5px; color: var(--text-3c); white-space: normal;">
 							{tx.note || tx.projectTitle || tx.orderId || '—'}
 							{#if tx.projectId && tx.projectTitle && tx.note}
 								<div>
@@ -304,13 +304,13 @@
 								</div>
 							{/if}
 							{#if tx.actorName}
-								<div style="font-size: 10.5px; color: #9a8e86;">by {tx.actorName}</div>
+								<div style="font-size: 10.5px; color: var(--faint);">by {tx.actorName}</div>
 							{/if}
 						</td>
 					</tr>
 				{:else}
 					<tr>
-						<td colspan="5" style="text-align: center; color: #888; padding: 24px;">
+						<td colspan="5" style="text-align: center; color: var(--grey); padding: 24px;">
 							{data.entries.length
 								? 'No transactions match these filters.'
 								: 'No transactions recorded in the ledger yet.'}
@@ -321,7 +321,7 @@
 		</table>
 	</div>
 	{#if data.limited}
-		<p style="font-size: 11.5px; color: #7a6e66; margin: 0;">
+		<p style="font-size: 11.5px; color: var(--muted); margin: 0;">
 			Showing the newest {data.entries.length} entries{#if !data.makerId}, and filters only search
 				these. Pick a maker to see all of theirs{/if}. Totals cover the whole ledger.
 		</p>
@@ -413,7 +413,7 @@
 			/>
 		</div>
 		{#if target}
-			<p style="font-size: 12px; color: #6a5e56; margin: 0;">
+			<p style="font-size: 12px; color: var(--text-3c); margin: 0;">
 				{target.name}: {target.paws} → <strong>{target.paws + delta}</strong> paws
 			</p>
 		{/if}
@@ -435,9 +435,9 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
-		border: 1.5px solid #211d1b;
+		border: 1.5px solid var(--ink);
 		object-fit: contain;
-		background: #fff8f0;
+		background: var(--paper);
 	}
 	.metrics {
 		display: grid;
@@ -450,29 +450,29 @@
 		}
 	}
 	.metric {
-		background: #fff8f0;
-		border: 2px solid #211d1b;
+		background: var(--paper);
+		border: 2px solid var(--ink);
 		border-radius: 14px;
-		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.12);
+		box-shadow: 0 3px 0 rgba(var(--shadow-rgb), 0.12);
 		padding: 10px 14px;
 	}
 	.metric-label {
 		font-size: 12.5px;
 		font-weight: 700;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	.metric-value {
 		font-size: 30px;
 		font-weight: 700;
 		line-height: 1.15;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.metric-value.plus {
-		color: #1e7a3c;
+		color: var(--ok);
 	}
 	.metric-sub {
 		font-size: 12px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	.filters {
 		display: flex;
@@ -492,8 +492,8 @@
 		padding: 4px 12px;
 	}
 	.pill.on {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.selects select {
 		font-size: 12.5px;
@@ -518,7 +518,7 @@
 	.filter-summary {
 		margin: 0;
 		font-size: 12.5px;
-		color: #4a3f38;
+		color: var(--text-2b);
 	}
 	.link-btn,
 	.maker-link {
@@ -526,7 +526,7 @@
 		border: 0;
 		padding: 0;
 		font: inherit;
-		color: #211d1b;
+		color: var(--ink);
 		cursor: pointer;
 	}
 	.link-btn {
@@ -543,27 +543,27 @@
 		text-decoration: underline;
 	}
 	.delta.plus {
-		border-color: #1e7a3c;
-		color: #1e7a3c;
+		border-color: var(--ok);
+		color: var(--ok);
 	}
 	.delta.minus {
-		border-color: #a33;
-		color: #a33;
+		border-color: var(--danger);
+		color: var(--danger);
 	}
 	.ref {
-		color: #211d1b;
+		color: var(--ink);
 		text-decoration: underline;
 	}
 	.form-message {
 		font-size: 12.5px;
 		font-weight: 600;
-		color: #1e592f;
-		background: #eaf8ee;
+		color: var(--ok-3);
+		background: var(--ok-bg);
 		border-radius: 10px;
 		padding: 8px 10px;
 	}
 	.form-message.bad {
-		color: #a33;
-		background: #fff0f0;
+		color: var(--danger);
+		background: var(--danger-bg);
 	}
 </style>

@@ -215,12 +215,12 @@
 	.note {
 		margin: 0;
 		font-size: 13px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	h2 {
 		margin: 0 0 8px;
 		font-size: 17px;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.metrics {
 		display: grid;
@@ -228,26 +228,26 @@
 		gap: 10px;
 	}
 	.metric {
-		background: #fff8f0;
-		border: 2px solid #211d1b;
+		background: var(--paper);
+		border: 2px solid var(--ink);
 		border-radius: 14px;
-		box-shadow: 0 3px 0 rgba(33, 29, 27, 0.12);
+		box-shadow: 0 3px 0 rgba(var(--shadow-rgb), 0.12);
 		padding: 10px 14px;
 	}
 	.metric-label {
 		font-size: 12.5px;
 		font-weight: 700;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	.metric-value {
 		font-size: 30px;
 		font-weight: 700;
 		line-height: 1.15;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.metric-sub {
 		font-size: 12px;
-		color: #6b5a4e;
+		color: var(--text-3b);
 	}
 	.n {
 		text-align: right;

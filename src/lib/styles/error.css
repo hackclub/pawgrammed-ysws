@@ -10,7 +10,7 @@
 }
 
 body {
-	background-color: #fff8ee;
+	background-color: var(--page-alt);
 	min-height: 100vh;
 	min-height: 100dvh;
 	display: flex;
@@ -18,7 +18,7 @@ body {
 	align-items: center;
 	justify-content: center;
 	padding: 24px;
-	color: #211d1b;
+	color: var(--ink);
 	text-align: center;
 }
 
@@ -45,5 +45,5 @@ body {
 	font-weight: normal;
 	letter-spacing: 0.5px;
 	margin-top: 24px;
-	color: #211d1b;
+	color: var(--ink);
 }

@@ -1,0 +1,106 @@
+/* Colours for light and dark mode. <html data-theme> is set before the first paint by the
+   inline script in app.html and kept up to date by src/lib/theme.svelte.ts.
+   Every colour is light-dark(light, dark), so the light values are the original design and the
+   dark ones sit next to them. Rare colours use light-dark() in place instead of a token here. */
+
+:root {
+	color-scheme: light;
+
+	/* Text and outlines (ink) and the cards they sit on (paper). */
+	--ink: light-dark(#211d1b, #f1e7da);
+	--paper: light-dark(#fff8f0, #2a231e);
+	--page: light-dark(#faf3e7, #171311);
+	--page-alt: light-dark(#fff8ee, #1b1714);
+	--surface: light-dark(#fffaf2, #2f2722);
+	--surface-2: light-dark(#fbf5ec, #2c2520);
+	--surface-3: light-dark(#fffdf9, #322a24);
+	--surface-white: light-dark(#ffffff, #342b25);
+	--fill: light-dark(#f7f0e7, #352d27);
+	--fill-warm: light-dark(#fff4ea, #382c23);
+	--fill-peach: light-dark(#fae3cb, #4a3424);
+	--line: light-dark(#e4d4bf, #4b3f35);
+	--tan: light-dark(#cca98b, #7a6150);
+	--tan-2: light-dark(#baa28e, #6e5c4e);
+	--text-1: light-dark(#3b322e, #e4d8cb);
+	--text-1b: light-dark(#3b342f, #e2d7cb);
+	--text-2: light-dark(#4f4742, #d4c8bc);
+	--text-2b: light-dark(#4a3f38, #d6c9bb);
+	--text-2c: light-dark(#5a4e46, #cbbeb1);
+	--text-3: light-dark(#6b5e55, #bcae9f);
+	--text-3b: light-dark(#6b5a4e, #c0ab99);
+	--text-3c: light-dark(#6a5e56, #bbada0);
+	--muted: light-dark(#7a6e66, #ac9f93);
+	--faint: light-dark(#9a8e86, #857970);
+	--grey: light-dark(#888, #9b948f);
+	--grey-2: light-dark(#666, #b3aca7);
+	--danger: light-dark(#a33, #ff8f84);
+	--danger-2: light-dark(#c53030, #ff7d72);
+	--danger-bg: light-dark(#fff0f0, #3b201d);
+	--ok: light-dark(#1e7a3c, #7fd79b);
+	--ok-2: light-dark(#1e7e34, #7fd99a);
+	--ok-3: light-dark(#1e592f, #9fe0b1);
+	--ok-bg: light-dark(#eaf8ee, #1c3123);
+	--warn: light-dark(#b8860b, #e5b54a);
+	--warn-2: light-dark(#9a6f00, #ecbd55);
+	--warn-3: light-dark(#856404, #f0c86a);
+	--accent: light-dark(#ff8c37, #ff9a4d);
+	--accent-ink: light-dark(#c25e00, #ffa862);
+
+	/* Channels for rgba(): ink for tints and lines, shadow for shadows (black at night). */
+	--ink-rgb: 33, 29, 27;
+	--shadow-rgb: 33, 29, 27;
+	--paper-rgb: 255, 248, 240;
+	--surface-2-rgb: 251, 245, 236;
+	--danger-rgb: 170, 51, 51;
+
+	--doodles: url('/images/tailon-doodles.svg');
+	--arms: url('/images/dash-arms-extension.webp');
+	--board: url('/images/final-final-dash.png');
+	--heading-card: url('/images/dash-heading-card.png');
+	--item-card: url('/images/shop-item-card.png');
+	--spots: url('/bg.jpg');
+	--wave: url('/images/section-change-1.png');
+	--wave-fill: #fae3cb;
+	--footer-art: url('/images/section-change-2.png');
+	--footer-fill: #d9b895;
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+
+	--ink-rgb: 241, 231, 218;
+	--shadow-rgb: 0, 0, 0;
+	--paper-rgb: 42, 35, 30;
+	--surface-2-rgb: 44, 37, 32;
+	--danger-rgb: 255, 143, 132;
+
+	--doodles: url('/images/tailon-doodles-dark.svg');
+	--arms: url('/images/dash-arms-extension-dark.webp');
+	--board: url('/images/final-final-dash-dark.png');
+	--heading-card: url('/images/dash-heading-card-dark.png');
+	--item-card: url('/images/shop-item-card-dark.png');
+	--spots: url('/bg-dark.jpg');
+	--wave: url('/images/section-change-1-dark.png');
+	--wave-fill: #231c17;
+	/* section-change-2.png is one flat tan; at night the footer is a flat dark brown. */
+	--footer-art: none;
+	--footer-fill: #2b231d;
+}
+
+/* Switching themes cross-fades (theme.svelte.ts uses a view transition when it can). */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 0.35s;
+}
+
+/* Black line-art icons (sidebar, gear, paw currency) are drawn in cream at night. */
+:root[data-theme='dark']
+	img:is([src*='/dash-icons/'], [src$='paw-print-icon.png'], [src$='black-heart-icon.png']) {
+	filter: brightness(0) invert(92%) sepia(10%);
+}
+:root[data-theme='dark'] .pathway-paws {
+	filter: brightness(0) invert(92%) sepia(10%);
+}
+:root[data-theme='dark'] .nav-item.active img.nav-icon {
+	filter: brightness(0);
+}

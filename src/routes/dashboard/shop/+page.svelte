@@ -195,7 +195,7 @@
 		{#each shown as it (it.id)}
 			{@const short = Math.max(0, it.price - paws)}
 			<button type="button" class="shop-card" onclick={() => openItem(it)}>
-				<img src="/images/shop-item-card.png" class="shop-card-frame" alt="" />
+				<span class="shop-card-frame" aria-hidden="true"></span>
 				<span class="shop-card-window">
 					<img src={imgSrc(it.image)} class="shop-card-thumb" alt={it.name} />
 				</span>
@@ -269,7 +269,7 @@
 						{unitPrice} paws (~{unitHours} hours)
 					</div>
 					{#if stockLeft !== null && item.inStock}
-						<div style="font-size: 11.5px; color: #7a6e66;">Only {stockLeft} left!</div>
+						<div style="font-size: 11.5px; color: var(--muted);">Only {stockLeft} left!</div>
 					{/if}
 				</div>
 				<div class="shop-modal-right">
@@ -455,7 +455,9 @@
 								{/if}
 							</button>
 						{/if}
-						<div style="font-size: 11.5px; color: #7a6e66; text-align: center; margin-top: 6px;">
+						<div
+							style="font-size: 11.5px; color: var(--muted); text-align: center; margin-top: 6px;"
+						>
 							Your balance: <img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
 							{paws} paws
 						</div>
@@ -490,14 +492,14 @@
 	}
 	.kind-group {
 		display: inline-flex;
-		border: 2px solid #211d1b;
+		border: 2px solid var(--ink);
 		border-radius: 10px;
 		overflow: hidden;
 	}
 	.kind-btn {
 		border: none;
-		background: #fffaf2;
-		color: #211d1b;
+		background: var(--surface);
+		color: var(--ink);
 		font:
 			600 12.5px 'Fredoka',
 			sans-serif;
@@ -505,11 +507,11 @@
 		cursor: pointer;
 	}
 	.kind-btn + .kind-btn {
-		border-left: 2px solid #211d1b;
+		border-left: 2px solid var(--ink);
 	}
 	.kind-btn[aria-pressed='true'] {
-		background: #211d1b;
-		color: #fff8f0;
+		background: var(--ink);
+		color: var(--paper);
 	}
 	.kind-btn:focus-visible {
 		outline: none;
@@ -522,11 +524,11 @@
 		font:
 			600 12.5px 'Fredoka',
 			sans-serif;
-		color: #211d1b;
+		color: var(--ink);
 		cursor: pointer;
 	}
 	.afford input {
-		accent-color: #211d1b;
+		accent-color: var(--ink);
 		width: 15px;
 		height: 15px;
 	}
@@ -541,11 +543,11 @@
 		align-items: center;
 		column-gap: 8px;
 		padding: 8px 14px 8px 12px;
-		background: #d9b893;
-		border: 2px solid #211d1b;
+		background: light-dark(#d9b893, #7a5f45);
+		border: 2px solid var(--ink);
 		border-radius: 12px;
-		box-shadow: 0 3px 0 #211d1b;
-		color: #211d1b;
+		box-shadow: 0 3px 0 var(--ink);
+		color: var(--ink);
 	}
 	.paws-card-icon {
 		grid-row: span 2;
@@ -561,7 +563,7 @@
 		font:
 			600 11.5px 'Fredoka',
 			sans-serif;
-		color: #4f3d31;
+		color: light-dark(#4f3d31, #d8c3b1);
 	}
 	@media (max-width: 760px) {
 		.shop-toolbar {
@@ -602,14 +604,14 @@
 	}
 	.banner.bad {
 		display: block;
-		color: #a33;
-		background: #fff8f0;
-		border: 2px solid #a33;
+		color: var(--danger);
+		background: var(--paper);
+		border: 2px solid var(--danger);
 	}
 	.banner.good {
-		color: #211d1b;
-		background: #fff8f0;
-		border: 2px solid #211d1b;
+		color: var(--ink);
+		background: var(--paper);
+		border: 2px solid var(--ink);
 		font-weight: 600;
 	}
 	.dismiss {
@@ -628,9 +630,9 @@
 		margin-top: 8px;
 		font-size: 13px;
 		font-weight: 600;
-		color: #211d1b;
+		color: var(--ink);
 	}
 	.form-message.bad {
-		color: #a33;
+		color: var(--danger);
 	}
 </style>

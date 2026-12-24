@@ -4,6 +4,24 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="text-scale" content="scale" />
+		<meta name="theme-color" content="#faf3e7" />
+		<script nonce="%sveltekit.nonce%">
+			// Light or dark before the first paint: the saved choice, else dark from 18:00 to 08:00.
+			// Same rule as src/lib/theme.ts; keep the two in step.
+			(function () {
+				var t;
+				try {
+					t = localStorage.getItem('tailon-theme');
+				} catch (e) {}
+				if (t !== 'light' && t !== 'dark') {
+					var h = new Date().getHours();
+					t = h >= 18 || h < 8 ? 'dark' : 'light';
+				}
+				document.documentElement.dataset.theme = t;
+				if (t === 'dark')
+					document.querySelector('meta[name="theme-color"]').setAttribute('content', '#171311');
+			})();
+		</script>
 		<!-- Privacy-friendly analytics by Plausible -->
 		<script
 			async
