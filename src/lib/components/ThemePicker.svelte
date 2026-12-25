@@ -4,6 +4,7 @@
 
 	const OPTIONS: { value: ThemeChoice; label: string }[] = [
 		{ value: 'auto', label: 'Auto' },
+		{ value: 'system', label: 'System' },
 		{ value: 'light', label: 'Light' },
 		{ value: 'dark', label: 'Dark' }
 	];

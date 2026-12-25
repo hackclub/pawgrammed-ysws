@@ -2,7 +2,7 @@
 	import type { HTMLButtonAttributes } from 'svelte/elements';
 	import { theme } from '#lib/theme.svelte.ts';
 
-	// round: a floating button on its own. nav: a row in the dashboard sidebar, styled by .nav-item.
+	// round: a floating button on its own. plain: just the icon, for the dashboard's profile pill.
 	// The icon and label follow <html data-theme> in CSS rather than component state: the server
 	// can't know the theme, but the inline script in app.html has set it before the first paint.
 	let {
@@ -10,23 +10,22 @@
 		class: className = '',
 		onclick,
 		...rest
-	}: { variant?: 'round' | 'nav' } & HTMLButtonAttributes = $props();
+	}: { variant?: 'round' | 'plain' } & HTMLButtonAttributes = $props();
 </script>
 
 <button
 	{...rest}
 	type="button"
-	class="{variant === 'nav' ? 'nav-item' : 'theme-toggle'} {className}"
+	class="theme-toggle {variant} {className}"
 	onclick={(e) => {
 		theme.toggle();
 		onclick?.(e);
 	}}
 	aria-label="Dark mode"
 	aria-pressed={theme.current === 'dark'}
-	title={variant === 'round' ? 'Dark mode' : undefined}
-	data-label="Dark mode"
+	title="Dark mode"
 >
-	<svg class="theme-icon" class:nav-icon={variant === 'nav'} viewBox="0 0 24 24" aria-hidden="true">
+	<svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true">
 		<g class="sun">
 			<circle cx="12" cy="12" r="4.2" fill="currentColor" />
 			<g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -40,44 +39,54 @@
 			fill="currentColor"
 		/>
 	</svg>
-	{#if variant === 'nav'}<span class="nav-label">Dark mode</span>{/if}
 </button>
 
 <style>
 	.theme-toggle {
 		display: inline-grid;
 		place-items: center;
+		padding: 0;
+		color: var(--ink);
+		cursor: pointer;
+	}
+	.round {
 		width: 42px;
 		height: 42px;
-		padding: 0;
 		border: 2px solid var(--ink);
 		border-radius: 50%;
 		background: var(--paper);
-		color: var(--ink);
 		box-shadow: 0 3px 0 rgba(var(--shadow-rgb), 0.15);
-		cursor: pointer;
 		transition:
 			transform 0.15s ease,
 			box-shadow 0.15s ease;
 	}
-	.theme-toggle:hover {
+	.round:hover {
 		transform: translateY(-1px);
 		box-shadow: 0 4px 0 rgba(var(--shadow-rgb), 0.18);
 	}
-	.theme-toggle:active {
+	.round:active {
 		transform: translateY(2px);
 		box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.15);
 	}
-	.theme-toggle:focus-visible,
-	.nav-item:focus-visible {
+	/* Sized like the gear next to it (.settings-btn in dashboard.css). */
+	.plain {
+		width: 32px;
+		height: 32px;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		transition: background-color 0.15s ease;
+	}
+	.plain:hover {
+		background: rgba(var(--ink-rgb), 0.08);
+	}
+	.theme-toggle:focus-visible {
 		outline: 3px solid var(--accent);
 		outline-offset: 2px;
 	}
-	.theme-toggle .theme-icon {
+	.theme-icon {
 		width: 20px;
 		height: 20px;
-	}
-	.theme-icon {
 		overflow: visible;
 	}
 	/* The sun in light mode, the moon in dark mode. They swap with a little spin. */

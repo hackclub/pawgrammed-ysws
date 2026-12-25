@@ -313,34 +313,31 @@
 					{/each}
 				</div>
 			{/if}
-			<ThemeToggle
-				variant="nav"
-				onmouseenter={showRailTip}
-				onmouseleave={hideRailTip}
-				onfocus={showRailTip}
-				onblur={hideRailTip}
-				onclick={hideRailTip}
-			/>
 		</nav>
 
-		<button
-			type="button"
-			class="user-profile-pill"
-			onclick={() => (settingsOpen = true)}
-			aria-label="Open account settings"
-		>
-			<img src={viewer.avatarUrl} class="user-pill-avatar" alt="" />
-			<span class="user-pill-info">
-				<span class="user-pill-name">{viewer.nickname || viewer.name}</span>
-				<span class="user-pill-currency">
-					<img src="/images/paw-print-icon.png" alt="" />
-					<span>{viewer.paws}</span> paws
+		<!-- The whole pill opens settings (.user-pill-open stretches over it); the theme toggle
+		     sits above that so it can be clicked on its own. -->
+		<div class="user-profile-pill">
+			<button
+				type="button"
+				class="user-pill-open"
+				onclick={() => (settingsOpen = true)}
+				aria-label="Open account settings"
+			>
+				<img src={viewer.avatarUrl} class="user-pill-avatar" alt="" />
+				<span class="user-pill-info">
+					<span class="user-pill-name">{viewer.nickname || viewer.name}</span>
+					<span class="user-pill-currency">
+						<img src="/images/paw-print-icon.png" alt="" />
+						<span>{viewer.paws}</span> paws
+					</span>
 				</span>
-			</span>
+			</button>
+			<ThemeToggle variant="plain" class="user-pill-theme" />
 			<span class="settings-btn" aria-hidden="true">
 				<img src="/images/dash-icons/gear-icon.png" alt="" />
 			</span>
-		</button>
+		</div>
 	</aside>
 
 	<div class="dashboard-stage">
@@ -437,7 +434,7 @@
 		<span class="form-label">Appearance</span>
 		<div class="acct-theme">
 			<ThemePicker />
-			<span class="acct-email">Auto is dark from 6pm to 8am.</span>
+			<span class="acct-email">Auto is dark from 6pm to 8am. System follows your device.</span>
 		</div>
 	</div>
 

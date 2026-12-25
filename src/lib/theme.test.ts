@@ -7,6 +7,7 @@ describe('theme', () => {
 	it('treats anything but light or dark as automatic', () => {
 		expect(parseChoice('light')).toBe('light');
 		expect(parseChoice('dark')).toBe('dark');
+		expect(parseChoice('system')).toBe('system');
 		expect(parseChoice(null)).toBe('auto');
 		expect(parseChoice('purple')).toBe('auto');
 	});
@@ -22,10 +23,15 @@ describe('theme', () => {
 	});
 
 	it('follows the clock only when nothing was chosen', () => {
-		expect(resolveTheme('auto', at(21))).toBe('dark');
-		expect(resolveTheme('auto', at(10))).toBe('light');
-		expect(resolveTheme('light', at(21))).toBe('light');
-		expect(resolveTheme('dark', at(10))).toBe('dark');
+		expect(resolveTheme('auto', at(21), false)).toBe('dark');
+		expect(resolveTheme('auto', at(10), true)).toBe('light');
+		expect(resolveTheme('light', at(21), true)).toBe('light');
+		expect(resolveTheme('dark', at(10), false)).toBe('dark');
+	});
+
+	it('follows the device when set to system, whatever the time', () => {
+		expect(resolveTheme('system', at(10), true)).toBe('dark');
+		expect(resolveTheme('system', at(21), false)).toBe('light');
 	});
 
 	it('finds the next automatic switch', () => {

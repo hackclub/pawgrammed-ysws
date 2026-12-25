@@ -89,6 +89,7 @@
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		const later = (fn: () => void, ms: number) => timers.push(setTimeout(fn, ms));
 		let anim: Animation | undefined;
+		let dim: Animation | undefined;
 
 		// The paw scales around the middle of its big pad (transform-origin in landing.css);
 		// translateY lines that pad up with the middle of the screen as it grows, so the
@@ -140,6 +141,18 @@
 				{ duration: fast ? 520 : 760, fill: 'forwards' }
 			);
 			anim.onfinish = completeIntro;
+			// At night the white pad filling the screen would flash it white: the paw fades almost
+			// out over the black during the squash, before it grows, so the pad grows in dark.
+			if (document.documentElement.dataset.theme === 'dark') {
+				dim = paw.animate(
+					[
+						{ opacity: 1, easing: 'ease-in-out' },
+						{ opacity: 0.08, offset: 0.32 },
+						{ opacity: 0.08 }
+					],
+					{ duration: fast ? 520 : 760, fill: 'forwards' }
+				);
+			}
 		};
 
 		function skip(e: Event) {
@@ -160,6 +173,7 @@
 			completed = true;
 			detach();
 			anim?.cancel();
+			dim?.cancel();
 			timers.forEach(clearTimeout);
 			document.body.classList.remove('intro-active');
 		};

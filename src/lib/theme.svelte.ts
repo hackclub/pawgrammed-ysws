@@ -23,11 +23,13 @@ class ThemeState {
 	current = $state<Theme>('light');
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#started = false;
+	#systemDark: MediaQueryList | undefined;
 
 	/** Called once from the root layout; safe to call again. */
 	start() {
 		if (this.#started || typeof window === 'undefined') return;
 		this.#started = true;
+		this.#systemDark = matchMedia('(prefers-color-scheme: dark)');
 		this.choice = readChoice();
 		this.current = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
 		this.#apply(false);
@@ -37,13 +39,17 @@ class ThemeState {
 			this.choice = parseChoice(e.newValue);
 			this.#apply(true);
 		});
+		// The device switched between light and dark: only matters when following it.
+		this.#systemDark.addEventListener('change', () => {
+			if (this.choice === 'system') this.#apply(true);
+		});
 		// A laptop woken at night after the timer was due: check again when the page is seen.
 		document.addEventListener('visibilitychange', () => {
 			if (document.visibilityState === 'visible') this.#apply(true);
 		});
 	}
 
-	/** Pick light, dark or back to automatic. */
+	/** Pick light, dark, the device's setting, or back to automatic. */
 	set(choice: ThemeChoice) {
 		this.choice = choice;
 		try {
@@ -61,7 +67,7 @@ class ThemeState {
 	}
 
 	#apply(animate: boolean) {
-		const next = resolveTheme(this.choice, new Date());
+		const next = resolveTheme(this.choice, new Date(), this.#systemDark?.matches ?? false);
 		const root = document.documentElement;
 		// State changes now (so a quick second toggle sees it); the page may cross-fade to it.
 		this.current = next;
