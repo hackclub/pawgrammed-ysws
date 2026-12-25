@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../db';
-import { projects, users, yswsSubmissions } from '../db/schema';
+import { notifications, pawsLedger, projects, users, yswsSubmissions } from '../db/schema';
 import { makeUser, resetDatabase } from '../testing/db';
 import { mockFetch } from '../testing/fetch';
 import { handleAriDelivery } from './ari';
@@ -67,8 +67,8 @@ const updateInput = (overrides: Record<string, unknown> = {}) =>
 		...overrides
 	});
 
-/** A maker whose first ship was approved by Ari for 2.5h of 3h logged. */
-async function approvedProject() {
+/** A maker whose first ship was approved by Ari. */
+async function approvedProject(approvedHours = 2.5, loggedHours = 3) {
 	const maker = await makeUser({ birthday: '2010-05-05', address, slackId: 'U123KID' });
 	await db.insert(projects).values({
 		id: 'p1',
@@ -79,12 +79,12 @@ async function approvedProject() {
 		demoUrl: 'https://kid.dev',
 		screenshotUrl: SHOT,
 		hackatimeProjects: ['paw-bot'],
-		secondsLogged: 3 * 3600,
+		secondsLogged: loggedHours * 3600,
 		status: 'submitted',
 		submittedAt: new Date(),
 		ariShipId: 'ship_1'
 	});
-	expect(await deliver('d1', decision('review.approved', 2.5 * 3600))).toBe('applied');
+	expect(await deliver('d1', decision('review.approved', approvedHours * 3600))).toBe('applied');
 	const [me] = await db.select().from(users).where(eq(users.id, maker.id));
 	return me!;
 }
@@ -92,7 +92,7 @@ async function approvedProject() {
 async function logNewWork(seconds: number) {
 	await db
 		.update(projects)
-		.set({ secondsLogged: 3 * 3600 + seconds })
+		.set({ secondsLogged: (await project()).creditedSeconds + seconds })
 		.where(eq(projects.id, 'p1'));
 }
 
@@ -156,6 +156,29 @@ describe('Re-shipping an approved project', () => {
 		expect(fields['Optional - Override Duplicate Justification']).toMatch(/Update ship 2/);
 	});
 
+	it('keeps 50 paws for ten hours and adds only four for the next hour at the new rate', async () => {
+		services();
+		const maker = await approvedProject(10, 10);
+		expect(await balanceOf(db, maker.id)).toBe(50);
+		await updateEventConfig({ multiplier: 0.8 });
+		await logNewWork(3600);
+		await submitProject(maker, 'p1', updateInput());
+		expect(await deliver('d2', decision('review.approved', 3600))).toBe('applied');
+		expect(await balanceOf(db, maker.id)).toBe(54);
+		const rows = await db.select().from(pawsLedger).orderBy(pawsLedger.createdAt);
+		expect(rows.map((r) => r.delta)).toEqual([50, 4]);
+		const notes = await db
+			.select()
+			.from(notifications)
+			.where(eq(notifications.title, 'Update approved'));
+		expect(notes[0]?.message).toContain('+4 paws');
+		await updateEventConfig({ multiplier: 2 });
+		expect(await deliver('d3', decision('review.approved', 1800))).toBe('applied');
+		expect(await balanceOf(db, maker.id)).toBe(52);
+		expect(await deliver('d4', { event: 'review.reverted', external_id: 'p1' })).toBe('reopened');
+		expect(await balanceOf(db, maker.id)).toBe(50);
+	});
+
 	it('refuses updates while update ships are switched off', async () => {
 		services();
 		const maker = await approvedProject();
@@ -167,11 +190,12 @@ describe('Re-shipping an approved project', () => {
 	it('keeps the earlier approval when an update is rejected', async () => {
 		services();
 		const maker = await approvedProject();
+		await updateEventConfig({ multiplier: 0.8 });
 		await logNewWork(2 * 3600);
 		await submitProject(maker, 'p1', updateInput());
 		expect(await deliver('d2', decision('review.rejected', 0, 'Too small'))).toBe('applied');
 		expect(await project()).toMatchObject({ status: 'approved', approvedMinutes: 150 });
-		expect(await balanceOf(db, maker.id)).toBe(await pawsFor(150));
+		expect(await balanceOf(db, maker.id)).toBe(13);
 		const subs = await db.select().from(yswsSubmissions);
 		expect(subs).toHaveLength(1);
 		expect(subs[0]).toMatchObject({ ship: 1, state: 'sent' });

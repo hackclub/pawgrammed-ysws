@@ -45,7 +45,7 @@ const JOBS: Job[] = [
 		lock: 734_221_915,
 		run: () => syncSlackAvatars()
 	},
-	// Anyone who joins one linked channel is added to the others within a minute.
+	// Check for newcomers and onboard them once per linked channel.
 	{ name: 'slack-channels', everyMs: 60_000, lock: 734_221_916, run: channelSyncJob },
 	// New, edited and deleted messages in the announcements channel show up within a minute.
 	{ name: 'bulletin', everyMs: 60_000, lock: 734_221_918, run: syncBulletin }

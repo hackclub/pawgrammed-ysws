@@ -1,4 +1,4 @@
-# Slack app for the "Lazy Rex" bot: keeps the Tailon channels in step.
+# Slack app for the "Lazy Rex" bot: one-time onboarding to Tailon channels.
 # Create it at https://api.slack.com/apps → Create New App → From a manifest → Hack Club workspace,
 # paste this file, then install it and put the Bot User OAuth Token (xoxb-…) in LAZY_REX_BOT_TOKEN.
 # It lists channel members, adds people to channels and reads the announcements channel so the
@@ -6,11 +6,11 @@
 # Invite it to every channel it manages: /invite @lazy_rex
 display_information:
   name: Lazy Rex
-  description: Makes sure every Tailon maker is in every Tailon channel 🦊
+  description: Helps new makers join Tailon channels 🦊
   background_color: '#2b211c'
   long_description: >-
-    Lazy Rex keeps #tailon, #tailon-bulletin and #tailon-help in step. When you join one of them,
-    he adds you to the others, and when you log in to tailon.hackclub.com he adds you to #tailon.
+    Lazy Rex adds newcomers to #tailon on login and helps them join #tailon-bulletin and
+    #tailon-help. Once he has seen you in a channel or added you, you can leave without being added back.
     He can see who is in those channels and copies #tailon-bulletin to the Tailon dashboard. He
     never sends messages and never removes anyone.
 features:

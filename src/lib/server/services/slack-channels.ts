@@ -1,5 +1,7 @@
 import { PUBLIC_URL } from '$app/env/private';
-import type { Project, User } from '../db/schema';
+import { and, eq, inArray } from 'drizzle-orm';
+import { db } from '../db';
+import { eventConfig, slackOnboarding, type Project, type User } from '../db/schema';
 import {
 	botUserId,
 	channelMembers,
@@ -39,17 +41,38 @@ export async function announceShip(project: Project, maker: User) {
 	}
 }
 
-/**
- * Adds a maker to the makers channel when they log in, when that's switched on. Someone already
- * in the channel counts as done. Never throws and never holds up the login.
- */
+// Reserve each pair before calling Slack. Concurrent logins and sweeps compete for the
+// same primary key. Only successful invites survive the transaction.
+async function inviteOnce(channel: string, ids: string[], login = false) {
+	return db.transaction(async (tx) => {
+		const claimed = await tx
+			.insert(slackOnboarding)
+			.values(ids.map((slackId) => ({ channel, slackId })))
+			.onConflictDoNothing()
+			.returning();
+		const pending = claimed.map((row) => row.slackId);
+		if (!pending.length) return;
+		const result = login
+			? { ...(await inviteToChannel(channel, pending[0]!)), failed: [] }
+			: await inviteManyToChannel(channel, pending);
+		const retry = result.ok ? result.failed.map((f) => f.user) : pending;
+		if (retry.length) {
+			await tx
+				.delete(slackOnboarding)
+				.where(and(eq(slackOnboarding.channel, channel), inArray(slackOnboarding.slackId, retry)));
+		}
+		return { ...result, count: pending.length - retry.length };
+	});
+}
+
+/** Onboard once, without holding up login. */
 export async function inviteMaker(maker: Pick<User, 'id' | 'slackId'>) {
 	try {
 		if (!maker.slackId) return;
 		const config = await getEventConfig();
 		if (!featureSet(config.features).inviteMakers || !config.slackMakersChannel) return;
-		const res = await inviteToChannel(config.slackMakersChannel, maker.slackId);
-		if (!res.ok) console.error(`Makers channel invite failed for ${maker.id}: ${res.error}`);
+		const res = await inviteOnce(config.slackMakersChannel, [maker.slackId], true);
+		if (res && !res.ok) console.error(`Makers channel invite failed for ${maker.id}: ${res.error}`);
 	} catch (err) {
 		console.error('Makers channel invite failed:', (err as Error).message);
 	}
@@ -81,9 +104,8 @@ export function resetChannelSync() {
 const BATCH = 100;
 
 /**
- * Keeps the linked channels in step: anyone in one of them is added to the others. Nobody is
- * ever removed. Runs every minute; returns nothing when there was nothing to do, so the job log
- * stays quiet.
+ * Onboard new participants once per channel. Remember even manual joins, so a later
+ * absence (including removal by a moderator) never triggers another invite.
  */
 export async function syncLinkedChannels() {
 	const config = await getEventConfig();
@@ -105,32 +127,66 @@ export async function syncLinkedChannels() {
 	const everyone = new Set<string>();
 	for (const set of members.values()) for (const id of set) if (id !== bot) everyone.add(id);
 
+	const known = new Map(channels.map((channel) => [channel, new Set<string>()]));
+	for (const row of await db
+		.select()
+		.from(slackOnboarding)
+		.where(inArray(slackOnboarding.channel, channels))) {
+		known.get(row.channel)!.add(row.slackId);
+	}
+	const observed: (typeof slackOnboarding.$inferInsert)[] = [];
+	for (const [channel, set] of members) {
+		const seen = known.get(channel)!;
+		for (const id of config.slackBaselinePending ? everyone : set) {
+			if (id !== bot && !seen.has(id)) observed.push({ channel, slackId: id });
+		}
+	}
+	await db.transaction(async (tx) => {
+		for (let i = 0; i < observed.length; i += 1000) {
+			await tx
+				.insert(slackOnboarding)
+				.values(observed.slice(i, i + 1000))
+				.onConflictDoNothing();
+		}
+		if (config.slackBaselinePending) {
+			await tx
+				.update(eventConfig)
+				.set({ slackBaselinePending: false })
+				.where(eq(eventConfig.id, 1));
+		}
+	});
+	if (config.slackBaselinePending) return;
+	const needsInvite = (channel: string, id: string) =>
+		!members.get(channel)!.has(id) &&
+		!known.get(channel)!.has(id) &&
+		!isSkipped(`${channel}:${id}`);
+
 	// Only people are copied across: bots, apps and deactivated accounts stay where they are.
 	// Accounts are looked up only when they're missing somewhere, and a failed lookup waits
 	// for the next run rather than guessing.
 	const people = new Set<string>();
 	for (const id of everyone) {
-		const missingSomewhere = [...members.values()].some((set) => !set.has(id));
+		const missingSomewhere = channels.some((channel) => needsInvite(channel, id));
 		if (missingSomewhere && (await isActivePerson(id))) people.add(id);
 	}
 
 	let added = 0;
 	const refused: string[] = [];
-	for (const [channel, set] of members) {
-		const missing = [...people].filter((id) => !set.has(id) && !isSkipped(`${channel}:${id}`));
+	for (const channel of channels) {
+		const missing = [...people].filter((id) => needsInvite(channel, id));
 		for (let i = 0; i < missing.length; i += BATCH) {
 			const batch = missing.slice(i, i + BATCH);
-			const res = await inviteManyToChannel(channel, batch);
+			const res = await inviteOnce(channel, batch);
+			if (!res) continue;
 			if (!res.ok) {
 				problems.push(`${channel}: ${res.error}`);
 				break;
 			}
-			const notAdded = new Set(res.failed.map((f) => f.user));
 			for (const f of res.failed) {
 				skipped.set(`${channel}:${f.user}`, Date.now() + SKIP_MS);
 				refused.push(`${f.user} in ${channel} (${f.error})`);
 			}
-			added += batch.filter((id) => !notAdded.has(id)).length;
+			added += res.count;
 		}
 	}
 	if (!added && !refused.length && !problems.length) return;

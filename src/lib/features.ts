@@ -22,12 +22,12 @@ export const FEATURES = {
 	},
 	inviteMakers: {
 		label: 'Add makers to the makers channel',
-		hint: 'Everyone who logs in is added to the makers channel below.',
+		hint: 'Add makers once on login. Leaving the channel stops future invites.',
 		default: false
 	},
 	linkChannels: {
-		label: 'Keep the linked channels in step',
-		hint: 'Anyone in one of the linked channels below is added to the others, checked every minute.',
+		label: 'Onboard people to linked channels',
+		hint: 'Check every minute and add newcomers once per channel. People who leave stay out.',
 		default: false
 	}
 } as const;

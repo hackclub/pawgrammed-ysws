@@ -23,7 +23,7 @@ export async function resetDatabase() {
 	await db.execute(sql`
 		truncate users, sessions, projects, project_events, paws_ledger, shop_items, orders,
 		notifications, event_config, ysws_submissions, uploads, ari_deliveries, slack_reminders,
-		project_versions, rate_counters, site_events restart identity cascade
+		project_versions, rate_counters, site_events, slack_onboarding restart identity cascade
 	`);
 	// A deadline far off and the start date already handled, so read-only mode never flips by
 	// itself in tests that don't set dates (the real defaults would, as those dates pass).

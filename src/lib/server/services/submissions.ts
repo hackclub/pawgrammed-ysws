@@ -280,8 +280,15 @@ export async function approvalProblems(project: Project, minutes: number) {
 }
 
 /** Makes sure an approved ship has a submission row, queued for sending. */
-export async function queueSubmission(exec: Executor, projectId: string, facts: ShipFacts) {
+export async function queueSubmission(
+	exec: Executor,
+	projectId: string,
+	facts: ShipFacts & Pick<YswsSubmission, 'earlierPaws' | 'awardedPaws' | 'pawsMultiplier'>
+) {
 	const values = {
+		earlierPaws: facts.earlierPaws,
+		awardedPaws: facts.awardedPaws,
+		pawsMultiplier: facts.pawsMultiplier,
 		minutes: facts.minutes,
 		loggedSeconds: facts.loggedSeconds,
 		earlierMinutes: facts.earlierMinutes,
@@ -299,8 +306,8 @@ export async function queueSubmission(exec: Executor, projectId: string, facts: 
 }
 
 /** The record for one ship of a project, if it was ever approved. */
-export async function submissionFor(projectId: string, ship: number) {
-	const [row] = await db
+export async function submissionFor(projectId: string, ship: number, exec: Executor = db) {
+	const [row] = await exec
 		.select()
 		.from(yswsSubmissions)
 		.where(and(eq(yswsSubmissions.projectId, projectId), eq(yswsSubmissions.ship, ship)));

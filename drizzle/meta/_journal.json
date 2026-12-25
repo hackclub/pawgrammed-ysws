@@ -127,6 +127,20 @@
       "when": 1798058638183,
       "tag": "0017_site_events",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798165545241,
+      "tag": "0018_slack_onboarding",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798190328204,
+      "tag": "0019_ship_paws",
+      "breakpoints": true
     }
   ]
 }

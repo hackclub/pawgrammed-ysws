@@ -19,7 +19,11 @@ import {
 	setNameNote,
 	toProjectView
 } from '#lib/server/services/projects.ts';
-import { currentShipFacts, previewPayload } from '#lib/server/services/submissions.ts';
+import {
+	currentShipFacts,
+	previewPayload,
+	submissionFor
+} from '#lib/server/services/submissions.ts';
 import { firstIssue, formToObject } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -50,7 +54,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		: [null, false];
 
 	const hasLinks = checkable(project.repoUrl) || checkable(project.demoUrl);
-	const [duplicates, payload, timeline, config, paws] = await Promise.all([
+	const [duplicates, payload, timeline, config, paws, submission] = await Promise.all([
 		findUnifiedDuplicates({ codeUrl: project.repoUrl, playableUrl: project.demoUrl }).catch(
 			(err): DuplicateCheck => {
 				console.error('Duplicate check failed:', err);
@@ -60,7 +64,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		previewPayload(project.id),
 		projectTimeline(project.id, true),
 		getEventConfig(),
-		projectPaws(db, project.id)
+		projectPaws(db, project.id),
+		submissionFor(project.id, project.ship)
 	]);
 
 	// An update ship is reviewed on its new work only; earlier ships stay approved.
@@ -104,7 +109,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			actorName: actorName ?? '',
 			createdAt: event.createdAt.toISOString()
 		})),
-		rates: { perHour: PAWS_PER_HOUR, multiplier: config.multiplier }
+		rates: {
+			perHour: PAWS_PER_HOUR,
+			multiplier: submission?.pawsMultiplier ?? config.multiplier,
+			minutes: submission?.minutes,
+			award: submission?.awardedPaws
+		}
 	};
 };
 

@@ -12,6 +12,7 @@ import {
 	jsonb,
 	pgEnum,
 	pgTable,
+	primaryKey,
 	smallint,
 	text,
 	timestamp,
@@ -413,8 +414,9 @@ export const eventConfig = pgTable(
 		features: jsonb('features').$type<Partial<Record<string, boolean>>>().notNull().default({}),
 		slackReviewChannel: text('slack_review_channel').notNull().default(''),
 		slackMakersChannel: text('slack_makers_channel').notNull().default(''),
-		// Channels kept in step: anyone in one of them is added to the rest (comma-separated IDs).
+		// One-time onboarding across these channels (comma-separated IDs).
 		slackLinkedChannels: text('slack_linked_channels').notNull().default(''),
+		slackBaselinePending: boolean('slack_baseline_pending').notNull().default(false),
 		// Every message posted here is shown under Announcements on the dashboard.
 		slackBulletinChannel: text('slack_bulletin_channel').notNull().default(''),
 		updatedAt: updatedAt()
@@ -424,6 +426,16 @@ export const eventConfig = pgTable(
 		check('event_config_multiplier_check', sql`${t.multiplier} > 0`),
 		check('event_config_cap_check', sql`${t.maxPawsCap} > 0`)
 	]
+);
+
+// A permanent record that this account needs no more invites, even after leaving Slack channels.
+export const slackOnboarding = pgTable(
+	'slack_onboarding',
+	{
+		channel: text('channel').notNull(),
+		slackId: text('slack_id').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.channel, t.slackId] })]
 );
 
 // A copy of the announcements channel's messages, refreshed every minute by the bulletin job.
@@ -468,6 +480,10 @@ export const yswsSubmissions = pgTable(
 		minutes: integer('minutes'),
 		loggedSeconds: integer('logged_seconds'),
 		earlierMinutes: integer('earlier_minutes').notNull().default(0),
+		// Snapshot on first approval. Reversals restore the exact prior ledger total.
+		earlierPaws: integer('earlier_paws').notNull().default(0),
+		awardedPaws: integer('awarded_paws').notNull().default(0),
+		pawsMultiplier: doublePrecision('paws_multiplier').notNull().default(1),
 		windowStart: timestamp('window_start', { withTimezone: true }),
 		state: submissionStateEnum('state').notNull().default('queued'),
 		recordId: text('record_id'),

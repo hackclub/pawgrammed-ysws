@@ -77,7 +77,9 @@
 
 	const pawsPreview = $derived.by(() => {
 		const h = Math.min(1000, Math.max(0.5, Number(hours) || 0));
-		return Math.max(0, Math.round(h * data.rates.perHour * data.rates.multiplier));
+		const minutes = Math.round(h * 60);
+		if (minutes === data.rates.minutes) return data.rates.award;
+		return Math.round((minutes / 60) * data.rates.perHour * data.rates.multiplier);
 	});
 
 	const verification = $derived.by(() => {
@@ -552,7 +554,7 @@
 								/>
 							</div>
 							<div class="form-group">
-								<span class="label">Paws to award</span>
+								<span class="label">Paws for this ship</span>
 								<div class="paws-box">
 									<img src="/images/paw-print-icon.png" class="paw-icon" alt="" />
 									{pawsPreview} paws

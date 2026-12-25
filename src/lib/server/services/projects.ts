@@ -21,7 +21,7 @@ import { getEventConfig } from './config';
 import { eligibilityProblem, refreshEligibility } from './eligibility';
 import { secondsForTags, syncHackatime } from './hackatime';
 import { notify } from './notifications';
-import { lockUser, pawsForMinutes, reconcileProjectPaws } from './paws';
+import { lockUser, pawsForMinutes, projectPaws, reconcileProjectPaws } from './paws';
 import { isAllowedScreenshotUrl } from './uploads';
 import { shipProblems } from './ship-checks';
 import { announceShip } from './slack-channels';
@@ -975,10 +975,18 @@ export async function applyDecision(input: {
 		const earlier = facts.earlierMinutes;
 		const total = decision === 'approved' ? earlier + minutes : earlier;
 		const status = decision === 'rejected' && update ? ('approved' as const) : decision;
-		const targetPaws = total > 0 ? pawsForMinutes(total, config.multiplier) : 0;
-		const shipPaws = targetPaws - (earlier > 0 ? pawsForMinutes(earlier, config.multiplier) : 0);
-		// A ship decided again keeps the numbers it was first approved on.
-		const existing = decision === 'approved' ? await submissionFor(projectId, facts.ship) : null;
+		// An unapproved update has no ledger entries yet. Once approved, its submission
+		// remembers exactly where the previous ships ended, even after a rate change.
+		const existing = await submissionFor(projectId, facts.ship, tx);
+		const earlierPaws = existing?.earlierPaws ?? (update ? await projectPaws(tx, projectId) : 0);
+		const pawsMultiplier = existing?.pawsMultiplier ?? config.multiplier;
+		const shipPaws =
+			decision !== 'approved'
+				? 0
+				: existing?.minutes === minutes
+					? existing.awardedPaws
+					: pawsForMinutes(minutes, pawsMultiplier);
+		const targetPaws = earlierPaws + shipPaws;
 		const credit = decision === 'approved' && !existing;
 
 		const [updated] = await tx
@@ -1044,6 +1052,9 @@ export async function applyDecision(input: {
 			decision === 'approved'
 				? await queueSubmission(tx, projectId, {
 						...facts,
+						earlierPaws,
+						awardedPaws: shipPaws,
+						pawsMultiplier,
 						minutes,
 						...(existing ? { loggedSeconds: existing.loggedSeconds ?? facts.loggedSeconds } : {}),
 						...(existing ? { windowStart: existing.windowStart } : {})
@@ -1053,7 +1064,7 @@ export async function applyDecision(input: {
 			title: updated.title,
 			decision,
 			hours: minutes / 60,
-			paws: update ? shipPaws : targetPaws,
+			paws: delta,
 			note: noteToMaker,
 			earlierHours: update ? Math.round((earlier / 60) * 100) / 100 : null
 		};
@@ -1084,7 +1095,6 @@ export async function reopenForReview(
 	reason: string,
 	sendBack?: { note: string }
 ) {
-	const config = await getEventConfig();
 	const { updated, ship } = await db.transaction(async (tx) => {
 		await lockUser(tx, maker.id);
 		await assertCanRevive(tx, project.id, maker.id);
@@ -1099,6 +1109,7 @@ export async function reopenForReview(
 		await dropVersion(tx, project.id, before.ship);
 		// Only the ship being looked at again goes back: earlier ships' time stays approved.
 		const { ship, earlierMinutes } = currentShipFacts(before);
+		const existing = await submissionFor(project.id, ship, tx);
 		const [row] = await tx
 			.update(projects)
 			.set({
@@ -1118,7 +1129,7 @@ export async function reopenForReview(
 			userId: maker.id,
 			projectId: project.id,
 			projectTitle: row.title,
-			target: earlierMinutes > 0 ? pawsForMinutes(earlierMinutes, config.multiplier) : 0,
+			target: existing?.earlierPaws ?? (ship > 1 ? await projectPaws(tx, project.id) : 0),
 			actorId: null
 		});
 		await logEvent(tx, {
@@ -1167,12 +1178,13 @@ type DecisionNews = {
 function decisionNotification({ title, decision, hours, paws, note, earlierHours }: DecisionNews) {
 	const isUpdate = earlierHours !== null;
 	if (decision === 'approved') {
+		const change = paws > 0 ? `+${paws}` : String(paws);
 		return {
 			type: 'project_approved',
 			title: isUpdate ? 'Update approved' : 'Project approved',
 			message: isUpdate
-				? `Your update to "${title}" was approved for ${hours}h of new work: +${paws} paws.`
-				: `"${title}" was approved for ${hours}h: +${paws} paws.`
+				? `Your update to "${title}" was approved for ${hours}h of new work: ${change} paws.`
+				: `"${title}" was approved for ${hours}h: ${change} paws.`
 		};
 	}
 	if (decision === 'changes_requested') {
@@ -1198,6 +1210,11 @@ function decisionDm(
 	const feedback = note.trim() ? `\n\n${slackQuote(note)}` : '';
 	if (decision === 'approved') {
 		const h = Math.round(hours * 10) / 10;
+		if (paws <= 0) {
+			const change =
+				paws === 0 ? 'Your balance is unchanged.' : `Your balance decreased by ${-paws} paws.`;
+			return `Hey ${name}, ${project} was approved for ${h}h${isUpdate ? ' of new work' : ''}. ${change}${feedback}\n\n${link}`;
+		}
 		if (isUpdate)
 			return `🌟 *Your Tailon update was approved!*\nHey ${name}, the update to ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* of new work and earned you *${paws} more paws* 🐾${feedback}\n\nKeep building! ${link}`;
 		return `🌟 *Your Tailon project was approved!*\nHey ${name}, ${project} was approved for *${h} ${h === 1 ? 'hour' : 'hours'}* and earned you *${paws} paws* 🐾${feedback}\n\nSpend them in the shop, and keep shipping! ${link}`;

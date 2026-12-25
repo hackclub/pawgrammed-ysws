@@ -142,7 +142,8 @@
 					value={c.multiplier}
 				/>
 				<span class="hint">
-					Paws awarded = Verified Hours × 5 × Multiplier (1 = the normal 5 paws an hour)
+					Each ship earns 5 paws per approved hour times the multiplier at its first approval.
+					Changing the multiplier leaves earlier awards intact.
 				</span>
 			</div>
 		</div>
@@ -229,9 +230,7 @@
 					placeholder="C0123ABCDEF"
 					value={c.slackMakersChannel}
 				/>
-				<span class="hint">
-					Makers are added by Lazy Rex when they log in. Lazy Rex has to be in the channel.
-				</span>
+				<span class="hint"> Lazy Rex adds makers once on login and must be in the channel. </span>
 			</div>
 			<div class="form-group">
 				<label for="eventCtrlLinkedChannels">Linked channel IDs</label>
@@ -243,8 +242,8 @@
 					value={c.slackLinkedChannels}
 				/>
 				<span class="hint">
-					Anyone in one of these is added to all the others by Lazy Rex, who has to be in every one.
-					Nobody is removed.
+					Lazy Rex must be in every linked channel. It adds newcomers to the others once and
+					respects departures and removals.
 				</span>
 			</div>
 			<div class="form-group">

@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDatabase } from '../testing/db';
+import { db } from '../db';
+import { eventConfig } from '../db/schema';
 import { mockFetch } from '../testing/fetch';
 import { resetPersonCache } from '../integrations/slack';
 import { updateEventConfig } from './config';
 import {
 	channelSyncJob,
+	inviteMaker,
 	linkedChannels,
 	resetChannelSync,
 	syncLinkedChannels
@@ -91,6 +94,64 @@ describe('Linked Slack channels', () => {
 		// The bot is never invited, and a second run finds nothing to do.
 		expect(invites(calls).some((i) => i.users.includes('UBOT'))).toBe(false);
 		expect(await syncLinkedChannels()).toBeUndefined();
+	});
+
+	it('respects departures from both the original and invited channels across restarts and logins', async () => {
+		await updateEventConfig({
+			features: { linkChannels: true, inviteMakers: true },
+			slackMakersChannel: 'C0TAILON1'
+		});
+		const members = { C0TAILON1: ['UANA'], C0BULLET1: [], C0HELP001: [] };
+		const calls = fakeSlack(members);
+		await syncLinkedChannels();
+		members.C0TAILON1.pop();
+		members.C0HELP001.pop();
+		resetChannelSync();
+		expect(await syncLinkedChannels()).toBeUndefined();
+		members.C0BULLET1.pop();
+		await inviteMaker({ id: 'test', slackId: 'UANA' });
+		members.C0TAILON1.push('UANA');
+		expect(await syncLinkedChannels()).toBeUndefined();
+		expect(invites(calls)).toHaveLength(2);
+	});
+
+	it('shares a single invitation between concurrent logins and future sweeps', async () => {
+		await updateEventConfig({
+			features: { linkChannels: true, inviteMakers: true },
+			slackMakersChannel: 'C0TAILON1'
+		});
+		const members = { C0TAILON1: [], C0BULLET1: ['UANA'], C0HELP001: ['UANA'] };
+		const calls = fakeSlack(members);
+		const maker = { id: 'test', slackId: 'UANA' };
+		await Promise.all([inviteMaker(maker), inviteMaker(maker)]);
+		expect(invites(calls)).toHaveLength(1);
+		members.C0TAILON1.pop();
+		await syncLinkedChannels();
+		await inviteMaker(maker);
+		expect(invites(calls)).toHaveLength(1);
+	});
+
+	it('preserves existing choices at upgrade and onboards newcomers afterwards', async () => {
+		await db.update(eventConfig).set({ slackBaselinePending: true });
+		const members = { C0TAILON1: ['UANA'], C0BULLET1: [], C0HELP001: [] };
+		const calls = fakeSlack(members);
+		await syncLinkedChannels();
+		expect(invites(calls)).toHaveLength(0);
+		members.C0TAILON1.push('UBEN');
+		await syncLinkedChannels();
+		expect(invites(calls).map((i) => i.users)).toEqual(['UBEN', 'UBEN']);
+	});
+
+	it('retries only refused accounts after the cooldown', async () => {
+		const refuse = ['UBEN'];
+		const members = { C0TAILON1: ['UANA', 'UBEN'], C0BULLET1: [], C0HELP001: ['UANA', 'UBEN'] };
+		const calls = fakeSlack(members, refuse);
+		await syncLinkedChannels();
+		members.C0BULLET1.pop();
+		resetChannelSync();
+		refuse.pop();
+		await syncLinkedChannels();
+		expect(invites(calls).map((i) => i.users)).toEqual(['UANA,UBEN', 'UBEN']);
 	});
 
 	it("skips people Slack won't add instead of retrying them every minute", async () => {
