@@ -1,9 +1,10 @@
 // Light and dark mode. A choice someone makes is kept in localStorage; with no choice the site
-// follows the clock: dark from 18:00 to 08:00 local time. The inline script in app.html applies
-// the same rule before the first paint, so keep the two in step.
+// follows the clock: dark from 18:00 to 08:00 local time. 'system' follows the device's own
+// light or dark setting instead. The inline script in app.html applies the same rules before
+// the first paint, so keep the two in step.
 
 export type Theme = 'light' | 'dark';
-export type ThemeChoice = Theme | 'auto';
+export type ThemeChoice = Theme | 'auto' | 'system';
 
 export const THEME_KEY = 'tailon-theme';
 export const NIGHT_START_HOUR = 18;
@@ -13,7 +14,7 @@ export const NIGHT_END_HOUR = 8;
 export const THEME_COLOR: Record<Theme, string> = { light: '#faf3e7', dark: '#171311' };
 
 export function parseChoice(value: string | null | undefined): ThemeChoice {
-	return value === 'light' || value === 'dark' ? value : 'auto';
+	return value === 'light' || value === 'dark' || value === 'system' ? value : 'auto';
 }
 
 export function isNight(now: Date): boolean {
@@ -21,9 +22,11 @@ export function isNight(now: Date): boolean {
 	return h >= NIGHT_START_HOUR || h < NIGHT_END_HOUR;
 }
 
-export function resolveTheme(choice: ThemeChoice, now: Date): Theme {
-	if (choice !== 'auto') return choice;
-	return isNight(now) ? 'dark' : 'light';
+/** `systemDark`: whether the device prefers dark (`prefers-color-scheme: dark`). */
+export function resolveTheme(choice: ThemeChoice, now: Date, systemDark: boolean): Theme {
+	if (choice === 'auto') return isNight(now) ? 'dark' : 'light';
+	if (choice === 'system') return systemDark ? 'dark' : 'light';
+	return choice;
 }
 
 /** The next time the automatic theme changes (08:00 or 18:00 local), after `now`. */

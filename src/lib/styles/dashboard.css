@@ -322,18 +322,57 @@ svg.nav-icon {
 }
 
 .user-profile-pill {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	padding: 10px 14px;
+	gap: 6px;
+	padding: 10px 10px 10px 14px;
 	background-color: var(--paper);
 	border: 2px solid var(--ink);
 	border-radius: 20px;
 	box-shadow: 0 6px 14px rgba(0, 0, 0, 0.14);
-	cursor: pointer;
 	user-select: none;
 	pointer-events: auto;
 	margin-top: auto;
+	flex-shrink: 0;
+}
+
+/* Avatar and name; its ::after covers the whole pill so a click anywhere opens settings. */
+.user-pill-open {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.user-pill-open::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.user-profile-pill:has(.user-pill-open:focus-visible) {
+	outline: 3px solid var(--accent);
+	outline-offset: 2px;
+}
+
+.user-pill-open:focus-visible {
+	outline: none;
+}
+
+/* Above the stretched click area, so it toggles the theme instead of opening settings. */
+.user-pill-theme {
+	position: relative;
+	z-index: 1;
 	flex-shrink: 0;
 }
 
@@ -381,10 +420,11 @@ svg.nav-icon {
 	object-fit: contain;
 }
 
+/* Only a picture: clicks fall through to .user-pill-open. */
 .settings-btn {
 	background: transparent;
 	border: none;
-	cursor: pointer;
+	pointer-events: none;
 	padding: 6px;
 	border-radius: 8px;
 	display: flex;
@@ -394,7 +434,7 @@ svg.nav-icon {
 	flex-shrink: 0;
 }
 
-.settings-btn:hover {
+.user-profile-pill:has(.user-pill-open:hover) .settings-btn {
 	transform: rotate(30deg);
 }
 
@@ -1664,8 +1704,14 @@ input[type='radio'] {
 	}
 
 	.user-profile-pill {
+		flex-direction: column-reverse;
 		justify-content: center;
+		gap: 2px;
 		padding: 6px;
+	}
+
+	.user-pill-open {
+		flex: none;
 	}
 
 	.user-pill-avatar {
@@ -1824,6 +1870,7 @@ body:has(.dashboard-viewport.admin-mode) {
 	}
 
 	.admin-mode .user-profile-pill {
+		flex-direction: row;
 		justify-content: flex-start;
 		margin-top: 10px;
 		padding: 12px 8px 0;
@@ -1838,6 +1885,10 @@ body:has(.dashboard-viewport.admin-mode) {
 	.admin-mode .user-pill-info,
 	.admin-mode .settings-btn {
 		display: flex;
+	}
+
+	.admin-mode .user-pill-open {
+		flex: 1;
 	}
 
 	.admin-mode .dashboard-stage {
