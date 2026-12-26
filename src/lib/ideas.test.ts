@@ -137,7 +137,7 @@ describe('idea machine', () => {
 				{ languages: ['Python'], totalSeconds: 100 }
 			])
 		).toEqual(['game', 'web']);
-		expect(categoriesForLanguages([{ languages: ['lapse'], totalSeconds: 60 }])).toEqual(['art']);
+		expect(categoriesForLanguages([{ languages: ['lapse'], totalSeconds: 60 }])).toEqual(['cad']);
 	});
 
 	it('names the best prize the paws would buy', () => {

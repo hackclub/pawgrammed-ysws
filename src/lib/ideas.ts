@@ -13,12 +13,12 @@ export const CATEGORIES = [
 	{ id: 'game', label: 'Game' },
 	{ id: 'bot', label: 'Bot / CLI' },
 	{ id: 'hardware', label: 'Hardware' },
-	{ id: 'art', label: 'Art / CAD' }
+	{ id: 'cad', label: 'CAD' }
 ] as const;
 export type CategoryId = (typeof CATEGORIES)[number]['id'];
 
 /** Work in these isn't typed into a code editor, so Hackatime's editor plugins miss it. */
-export const LAPSE_CATEGORIES: readonly CategoryId[] = ['hardware', 'art'];
+export const LAPSE_CATEGORIES: readonly CategoryId[] = ['hardware', 'cad'];
 
 type Animal = { id: string; name: string; plural: string };
 type Build = {
@@ -382,19 +382,10 @@ export const BUILDS: readonly Build[] = [
 		hours: 10
 	},
 
-	// ---------- art / CAD ----------
-	{
-		id: 'low-poly',
-		category: 'art',
-		name: '3D model',
-		title: 'Low-Poly {Animal}',
-		pitch: 'A low-poly 3D model of {an} that could be dropped straight into a game.',
-		firstHour: 'Block out the body from a cube and a sphere before adding any detail.',
-		hours: 4
-	},
+	// ---------- CAD ----------
 	{
 		id: 'printable-figure',
-		category: 'art',
+		category: 'cad',
 		name: 'printable figure',
 		title: 'Print-in-Place {Animal}',
 		pitch: 'A 3D-printable {animal} figure with at least one moving part.',
@@ -402,35 +393,8 @@ export const BUILDS: readonly Build[] = [
 		hours: 5
 	},
 	{
-		id: 'sticker-pack',
-		category: 'art',
-		name: 'sticker pack',
-		title: '{Animal} Sticker Pack',
-		pitch: 'A pack of six {animal} stickers, each in a different mood.',
-		firstHour: 'Sketch all six moods as thumbnails before drawing any of them properly.',
-		hours: 4
-	},
-	{
-		id: 'sprite-sheet',
-		category: 'art',
-		name: 'sprite sheet',
-		title: '{Animal} Sprite Sheet',
-		pitch: 'A pixel-art sprite sheet of {an}: idle, moving, happy and asleep.',
-		firstHour: 'Draw the idle pose at 32 by 32 pixels with a small palette.',
-		hours: 4
-	},
-	{
-		id: 'animation-loop',
-		category: 'art',
-		name: 'animation loop',
-		title: '{Animal} Loop',
-		pitch: 'A short looping animation of {an} doing something it definitely should not.',
-		firstHour: 'Draw the first frame and the last frame, then one in the middle.',
-		hours: 6
-	},
-	{
 		id: 'cookie-cutter',
-		category: 'art',
+		category: 'cad',
 		name: 'cookie cutter',
 		title: '{Animal} Cookie Cutter',
 		pitch: 'A 3D-printable cookie cutter in the shape of {an}.',
@@ -438,22 +402,41 @@ export const BUILDS: readonly Build[] = [
 		hours: 2
 	},
 	{
-		id: 'emoji-pack',
-		category: 'art',
-		name: 'emoji pack',
-		title: '{Animal} Emoji Pack',
-		pitch: 'A set of twelve custom {animal} emoji, ready to upload to Slack.',
-		firstHour: 'Draw the base face once, then copy it for the first three expressions.',
-		hours: 3
-	},
-	{
 		id: 'phone-stand',
-		category: 'art',
+		category: 'cad',
 		name: 'phone stand',
 		title: '{Animal} Phone Stand',
 		pitch: 'A 3D-printable phone stand where {an} holds your phone up.',
 		firstHour: 'Measure your phone and sketch the side profile of the stand.',
 		hours: 4
+	},
+	{
+		id: 'keycap',
+		category: 'cad',
+		name: 'keycap',
+		title: '{Animal} Keycap',
+		pitch: 'A 3D-printable keycap with {an} sitting on top, made to fit a mechanical keyboard.',
+		firstHour:
+			'Model a plain keycap with the cross-shaped stem socket and check it against a switch.',
+		hours: 4
+	},
+	{
+		id: 'pen-pot',
+		category: 'cad',
+		name: 'pen pot',
+		title: '{Animal} Pen Pot',
+		pitch: 'A 3D-printable desk pot shaped like {an} that holds your pens.',
+		firstHour: 'Model a hollow cylinder wide enough for ten pens, then sketch where the ears go.',
+		hours: 3
+	},
+	{
+		id: 'cable-clip',
+		category: 'cad',
+		name: 'cable clip',
+		title: '{Animal} Cable Clip',
+		pitch: 'A 3D-printable clip where {an} bites your charging cable so it stays on the desk.',
+		firstHour: 'Measure your cable and model a slot it snaps into without falling out.',
+		hours: 2
 	}
 ];
 
@@ -541,8 +524,7 @@ export const TWISTS: readonly Twist[] = [
 	},
 	{
 		id: 'four-colours',
-		categories: ['web', 'game', 'art'],
-		skip: ['printable-figure', 'cookie-cutter', 'phone-stand'],
+		categories: ['web', 'game'],
 		text: 'It only uses four colours.'
 	},
 	{
@@ -623,7 +605,6 @@ export const TWISTS: readonly Twist[] = [
 	{
 		id: 'narrator',
 		categories: ['web', 'game', 'bot'],
-		also: ['animation-loop'],
 		text: 'It comes with a dramatic nature-documentary narrator.'
 	},
 	{
@@ -661,24 +642,22 @@ export const TWISTS: readonly Twist[] = [
 		skip: ['wildlife-cam'],
 		text: 'It makes a little sound when it is happy.'
 	},
-	{ id: 'basic-shapes', categories: ['art'], text: 'It is built from basic shapes only.' },
+	{ id: 'basic-shapes', categories: ['cad'], text: 'It is built from basic shapes only.' },
 	{
 		id: 'day-and-night',
-		categories: ['web', 'art'],
-		skip: ['low-poly', 'printable-figure', 'cookie-cutter', 'phone-stand'],
+		categories: ['web'],
 		text: 'It comes in a day version and a night version.'
 	},
-	{ id: 'outfit', categories: ['game', 'art'], text: 'The {animal} is wearing a tiny outfit.' },
-	{ id: 'round', categories: ['art'], text: 'The {animal} is as round as you can make it.' },
+	{ id: 'outfit', categories: ['game', 'cad'], text: 'The {animal} is wearing a tiny outfit.' },
+	{ id: 'round', categories: ['cad'], text: 'The {animal} is as round as you can make it.' },
 	{
 		id: 'timelapse',
-		categories: ['hardware', 'art'],
+		categories: ['hardware', 'cad'],
 		text: 'You record a timelapse of the whole build.'
 	},
 	{
 		id: 'set-of-three',
-		categories: ['art'],
-		skip: ['sticker-pack', 'sprite-sheet', 'emoji-pack'],
+		categories: ['cad'],
 		also: ['pcb-badge', 'keychain', 'night-light'],
 		text: 'It is one of a matching set of three.'
 	}
@@ -854,10 +833,9 @@ const LANGUAGE_CATEGORY: Record<string, CategoryId> = {
 	'kicad schematic': 'hardware',
 	'kicad layout': 'hardware',
 	verilog: 'hardware',
-	lapse: 'art',
-	blender: 'art',
-	openscad: 'art',
-	aseprite: 'art'
+	lapse: 'cad',
+	blender: 'cad',
+	openscad: 'cad'
 };
 
 /**
