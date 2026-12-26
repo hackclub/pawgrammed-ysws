@@ -466,16 +466,13 @@ export const TWISTS: readonly Twist[] = [
 		also: [
 			'virtual-pet',
 			'clicker',
-			'fact-machine',
 			'care-log',
 			'new-tab',
-			'soundboard',
 			'terminal-pet',
 			'editor-extension',
 			'slack-bot',
 			'discord-bot',
 			'desk-buddy',
-			'night-light',
 			'walking-robot'
 		],
 		text: 'It sulks when you have ignored it for too long.'
@@ -483,13 +480,20 @@ export const TWISTS: readonly Twist[] = [
 	{
 		id: 'point-of-view',
 		categories: ['web', 'game', 'bot'],
-		skip: ['memory-game', 'grid-puzzle'],
+		skip: ['soundboard', 'platformer', 'endless-runner', 'memory-game', 'grid-puzzle', 'say-tool'],
 		text: "Everything is written from the {animal}'s point of view."
 	},
 	{
 		id: 'time-of-day',
 		categories: ['web', 'game', 'bot'],
-		skip: ['personality-quiz', 'classifier'],
+		skip: [
+			'personality-quiz',
+			'platformer',
+			'endless-runner',
+			'memory-game',
+			'grid-puzzle',
+			'classifier'
+		],
 		also: ['desk-buddy', 'feeder'],
 		text: 'It follows the real time of day, and the {animal} is asleep at night.'
 	},
@@ -525,12 +529,13 @@ export const TWISTS: readonly Twist[] = [
 	{
 		id: 'four-colours',
 		categories: ['web', 'game'],
+		also: ['terminal-pet', 'say-tool'],
 		text: 'It only uses four colours.'
 	},
 	{
 		id: 'keyboard-only',
 		categories: ['web', 'game'],
-		skip: ['sightings-map'],
+		skip: ['sightings-map', 'platformer', 'endless-runner', 'grid-puzzle', 'text-adventure'],
 		text: 'It works entirely from the keyboard, no mouse needed.'
 	},
 	{
@@ -570,13 +575,22 @@ export const TWISTS: readonly Twist[] = [
 	{
 		id: 'soundtrack',
 		categories: ['web', 'game'],
-		skip: ['soundboard'],
+		skip: ['sightings-map', 'care-log', 'new-tab', 'soundboard'],
 		text: 'It has a tiny soundtrack you made yourself.'
 	},
 	{
 		id: 'puns',
 		categories: ['web', 'game', 'bot'],
-		skip: ['memory-game', 'grid-puzzle'],
+		skip: [
+			'sightings-map',
+			'soundboard',
+			'platformer',
+			'endless-runner',
+			'memory-game',
+			'grid-puzzle',
+			'say-tool',
+			'readme-widget'
+		],
 		text: 'It speaks only in {animal} puns.'
 	},
 	{
@@ -605,6 +619,7 @@ export const TWISTS: readonly Twist[] = [
 	{
 		id: 'narrator',
 		categories: ['web', 'game', 'bot'],
+		skip: ['facts-api', 'editor-extension'],
 		text: 'It comes with a dramatic nature-documentary narrator.'
 	},
 	{
@@ -648,12 +663,26 @@ export const TWISTS: readonly Twist[] = [
 		categories: ['web'],
 		text: 'It comes in a day version and a night version.'
 	},
-	{ id: 'outfit', categories: ['game', 'cad'], text: 'The {animal} is wearing a tiny outfit.' },
+	{
+		id: 'outfit',
+		categories: ['game', 'cad'],
+		also: ['terminal-pet', 'say-tool'],
+		text: 'The {animal} is wearing a tiny outfit.'
+	},
 	{ id: 'round', categories: ['cad'], text: 'The {animal} is as round as you can make it.' },
 	{
-		id: 'timelapse',
-		categories: ['hardware', 'cad'],
-		text: 'You record a timelapse of the whole build.'
+		id: 'useful-tail',
+		categories: ['cad'],
+		skip: ['cookie-cutter', 'keycap'],
+		also: ['feeder', 'pcb-badge', 'keychain', 'desk-buddy', 'night-light', 'walking-robot'],
+		text: "The {animal}'s tail does something useful, like a hook, a handle or a switch."
+	},
+	{
+		id: 'offline',
+		categories: ['web', 'game'],
+		skip: ['sightings-map'],
+		also: ['classifier'],
+		text: 'It keeps working with no internet connection.'
 	},
 	{
 		id: 'set-of-three',
