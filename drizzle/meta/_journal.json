@@ -155,6 +155,13 @@
       "when": 1798376984519,
       "tag": "0021_shop_duck_hike_axolotl",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798389812812,
+      "tag": "0022_shop_tamagotchi",
+      "breakpoints": true
     }
   ]
 }
