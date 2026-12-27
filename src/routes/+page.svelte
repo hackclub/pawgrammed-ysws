@@ -318,6 +318,7 @@
 		if (!totalLen || Number.isNaN(totalLen)) return;
 
 		const prints: { x: number; y: number; angle: number }[] = [];
+		const marks: typeof steps = [];
 		const stride = 38;
 		let count = 0;
 		for (let dist = 20; dist < totalLen - 16; dist += stride) {
@@ -335,20 +336,36 @@
 				y: pt.y + Math.sin(normal) * offset,
 				angle: angleDeg + (isLeft ? -6 : 6)
 			});
+			marks.push({ dist, side: offset, turn: isLeft ? -6 : 6 });
 			count++;
 		}
 		pawPrints = prints;
+		steps = marks;
 		buildWalk();
 	}
 
 	// ---------- the pink paw walks the trail as the page scrolls ----------
-	// It rests at the foot of the first screen, then follows the paw-print trail down, staying
-	// around the middle of the window, and stops where the trail ends.
+	// It rests at the foot of the first screen, then walks the paw-print trail, staying around
+	// the middle of the window. It steps from print to print, left then right, and each print
+	// it has stood on turns pink. Each stop wakes up as it gets there; it hops over the numbers.
 	let walker = $state<HTMLAnchorElement>();
-	/** The route in page coordinates, a point every few pixels: where, and which way it heads. */
-	let walk: { x: number; y: number; angle: number }[] = [];
+	/** The route in page coordinates, a point every few pixels. dist is how far along the trail
+	 * the point is (negative on the way to the trail's start); angle is which way it heads. */
+	let walk: { x: number; y: number; dist: number; angle: number }[] = [];
+	/** The trail's prints in order: how far along they are, which side, and their slight turn. */
+	let steps: { dist: number; side: number; turn: number }[] = [];
+	/** Page height of each numbered stop. */
+	let stopHeights: number[] = [];
 	let walkRest: Pt = { x: 0, y: 0 };
 	let walkFrame = 0;
+	let waitTimer: ReturnType<typeof setTimeout> | undefined;
+	/** Whether the walk is on at all (off for reduced motion). */
+	let live = $state(false);
+	/** How many prints the paw has stood on, how many stops it has reached, and whether it is
+	 * at the end of the trail. */
+	let stamped = $state(0);
+	let reached = $state(0);
+	let arrived = $state(false);
 
 	function buildWalk() {
 		const el = walker;
@@ -370,23 +387,28 @@
 		const wrapRect = wrap.getBoundingClientRect();
 		const ox = wrapRect.left + window.scrollX;
 		const oy = wrapRect.top + window.scrollY;
+		stopHeights = [...wrap.querySelectorAll('.pathway-stop .node-circle')].map((circle) => {
+			const r = circle.getBoundingClientRect();
+			return r.top + r.height / 2 + window.scrollY;
+		});
 
 		const STEP = 6;
-		const pts: Pt[] = [walkRest];
+		const pts: (Pt & { dist: number })[] = [];
 		// Straight down from where it rests to where the trail starts, then along the trail.
 		const first = trail.getPointAtLength(0);
 		const start = { x: first.x + ox, y: first.y + oy };
 		const lead = Math.hypot(start.x - walkRest.x, start.y - walkRest.y);
-		for (let d = STEP; d < lead; d += STEP) {
+		for (let d = 0; d < lead; d += STEP) {
 			const t = d / lead;
 			pts.push({
 				x: walkRest.x + (start.x - walkRest.x) * t,
-				y: walkRest.y + (start.y - walkRest.y) * t
+				y: walkRest.y + (start.y - walkRest.y) * t,
+				dist: d - lead
 			});
 		}
 		for (let d = 0; d <= total; d += STEP) {
 			const p = trail.getPointAtLength(d);
-			pts.push({ x: p.x + ox, y: p.y + oy });
+			pts.push({ x: p.x + ox, y: p.y + oy, dist: d });
 		}
 		// The route is found by height, so each point is at least as low as the one before.
 		let lowest = -Infinity;
@@ -394,7 +416,12 @@
 			lowest = Math.max(lowest, p.y);
 			const a = pts[Math.max(0, i - 2)]!;
 			const b = pts[Math.min(pts.length - 1, i + 2)]!;
-			return { x: p.x, y: lowest, angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+			return {
+				x: p.x,
+				y: lowest,
+				dist: p.dist,
+				angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI
+			};
 		});
 		placeWalker();
 	}
@@ -402,19 +429,21 @@
 	function placeWalker() {
 		const el = walker;
 		if (!el) return;
-		if (walk.length < 2) {
+		live = walk.length > 1;
+		if (!live) {
 			el.style.transform = '';
-			el.classList.remove('walking');
+			el.classList.remove('walking', 'waiting');
+			stamped = 0;
+			reached = 0;
+			arrived = false;
 			return;
 		}
 		// Where on the page the paw should be: it starts at rest, drifts up to the middle of the
 		// window over the first half-screen of scrolling, then keeps that height.
 		const s = window.scrollY;
 		const vh = window.innerHeight;
-		const restInView = walkRest.y;
-		const settle = vh / 2;
-		const eased = Math.min(1, s / settle);
-		const target = s + restInView + (vh * 0.5 - restInView) * eased;
+		const eased = Math.min(1, s / (vh / 2));
+		const target = s + walkRest.y + (vh * 0.5 - walkRest.y) * eased;
 
 		let lo = 0;
 		let hi = walk.length - 1;
@@ -424,17 +453,62 @@
 			else hi = mid;
 		}
 		const p = walk[lo]!;
+		const before = walk[lo - 1];
+		// Between two route points, so it moves smoothly rather than in small jumps.
+		const f = before && p.y > before.y ? Math.min(1, (target - before.y) / (p.y - before.y)) : 1;
+		const from = before ?? p;
+		let x = from.x + (p.x - from.x) * f;
+		let y = from.y + (p.y - from.y) * f;
+		const dist = from.dist + (p.dist - from.dist) * f;
+
+		// The gait. Before the trail it sways a little. On the trail it goes from one print to the
+		// next: sideways across the trail, turned the way the print is, lifted in between. Where
+		// prints are missing (around a numbered stop) the step is longer and it lifts higher.
+		let side = 0;
+		let turn = 0;
+		let lift = 0;
+		let done = 0;
+		if (dist < 0) side = Math.sin(dist / 24) * 4 * Math.min(1, lo / 6);
+		else {
+			while (done < steps.length && steps[done]!.dist <= dist) done++;
+			const a = steps[done - 1];
+			const b = steps[done];
+			if (a && b) {
+				const t = (dist - a.dist) / (b.dist - a.dist);
+				const ease = (1 - Math.cos(Math.PI * t)) / 2;
+				side = a.side + (b.side - a.side) * ease;
+				turn = a.turn + (b.turn - a.turn) * ease;
+				lift = Math.sin(Math.PI * t) * Math.min(2.4, (b.dist - a.dist) / 38);
+			} else if (a ?? b) {
+				side = (a ?? b)!.side;
+				turn = (a ?? b)!.turn;
+			}
+		}
+		const across = ((p.angle + 90) * Math.PI) / 180;
+		x += Math.cos(across) * side;
+		y += Math.sin(across) * side;
+
 		const moving = lo > 0;
 		el.classList.toggle('walking', moving);
 		// Heading straight down is 90 degrees, which is how the paw is drawn (toes down).
 		el.style.transform = moving
-			? `translate(${(p.x - walkRest.x).toFixed(1)}px, ${(p.y - walkRest.y).toFixed(1)}px) rotate(${(p.angle - 90).toFixed(1)}deg)`
+			? `translate(${(x - walkRest.x).toFixed(1)}px, ${(y - walkRest.y).toFixed(1)}px) rotate(${(p.angle - 90 + turn).toFixed(1)}deg) scale(${(1 + lift * 0.14).toFixed(3)})`
 			: '';
+		stamped = done;
+		reached = stopHeights.filter((h) => y >= h - 8).length;
+		arrived = lo === walk.length - 1;
 	}
 
 	function onWalkScroll() {
 		cancelAnimationFrame(walkFrame);
 		walkFrame = requestAnimationFrame(placeWalker);
+		// Stop scrolling part-way down the trail and the paw taps, waiting for you.
+		walker?.classList.remove('waiting');
+		clearTimeout(waitTimer);
+		waitTimer = setTimeout(() => {
+			if (live && walker?.classList.contains('walking') && !arrived)
+				walker.classList.add('waiting');
+		}, 900);
 	}
 
 	onMount(() => {
@@ -461,6 +535,7 @@
 			clearTimeout(swishTimer);
 			cancelAnimationFrame(swishFrame);
 			cancelAnimationFrame(walkFrame);
+			clearTimeout(waitTimer);
 			window.removeEventListener('scroll', onWalkScroll);
 			window.removeEventListener('resize', onResize);
 			window.removeEventListener('load', renderPath);
@@ -601,6 +676,11 @@
 					<g id="pawPrintDef">
 						<image href="/images/paw-print-icon.png" width="22" height="22" x="-11" y="-11"></image>
 					</g>
+					<!-- Recolours a print pink, whatever colour the picture is. -->
+					<filter id="pawPink" color-interpolation-filters="sRGB">
+						<feFlood flood-color="#f2a6a0" />
+						<feComposite in2="SourceAlpha" operator="in" />
+					</filter>
 				</defs>
 				<path class="pathway-trail" bind:this={pathwayTrail} d={trailD} fill="none" />
 				<g class="pathway-paws">
@@ -611,13 +691,27 @@
 								1
 							)}) rotate({paw.angle.toFixed(1)})"
 							opacity="0.85"
+							class:ahead={live && i >= stamped}
+							class:trodden={i < stamped}
 						/>
+					{/each}
+				</g>
+				<!-- The prints the pink paw has stood on so far. -->
+				<g class="pathway-stamps" filter="url(#pawPink)">
+					{#each pawPrints.slice(0, stamped) as paw, i (i)}
+						<g
+							transform="translate({paw.x.toFixed(1)}, {paw.y.toFixed(
+								1
+							)}) rotate({paw.angle.toFixed(1)})"
+						>
+							<use href="#pawPrintDef" class="stamp" />
+						</g>
 					{/each}
 				</g>
 			</svg>
 
 			<div class="pathway-steps">
-				<div class="pathway-stop stop-text-left" data-step="1">
+				<div class="pathway-stop stop-text-left" class:reached={reached >= 1} data-step="1">
 					<div class="stop-side stop-text-side">
 						<div class="stop-card">
 							<h3>Join the pack</h3>
@@ -634,7 +728,7 @@
 					</div>
 				</div>
 
-				<div class="pathway-stop stop-text-right" data-step="2">
+				<div class="pathway-stop stop-text-right" class:reached={reached >= 2} data-step="2">
 					<div class="stop-side stop-media-side">
 						<img
 							src="/images/rex-studious.png"
@@ -652,7 +746,7 @@
 					</div>
 				</div>
 
-				<div class="pathway-stop stop-text-left" data-step="3">
+				<div class="pathway-stop stop-text-left" class:reached={reached >= 3} data-step="3">
 					<div class="stop-side stop-text-side">
 						<div class="stop-card">
 							<h3>Track your hours</h3>
@@ -669,7 +763,7 @@
 					</div>
 				</div>
 
-				<div class="pathway-stop stop-text-right" data-step="4">
+				<div class="pathway-stop stop-text-right" class:reached={reached >= 4} data-step="4">
 					<div class="stop-side stop-media-side">
 						<img src="/images/rex-tired.png" alt="Rex tired" class="rex-mascot rex-tired" />
 					</div>
@@ -683,7 +777,7 @@
 					</div>
 				</div>
 
-				<div class="pathway-stop stop-text-left" data-step="5">
+				<div class="pathway-stop stop-text-left" class:reached={reached >= 5} data-step="5">
 					<div class="stop-side stop-text-side">
 						<div class="stop-card">
 							<h3>Claim the goods</h3>
@@ -702,6 +796,7 @@
 				<a
 					href={data.loggedIn ? resolve('/dashboard') : resolve('/login')}
 					class="pathway-submit-btn"
+					class:arrived
 					data-sveltekit-reload
 				>
 					Submit a project
