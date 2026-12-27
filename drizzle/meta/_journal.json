@@ -141,6 +141,13 @@
       "when": 1798190328204,
       "tag": "0019_ship_paws",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798372303731,
+      "tag": "0020_shop_themed_items",
+      "breakpoints": true
     }
   ]
 }
