@@ -267,31 +267,11 @@ button {
 }
 
 /* On a short screen (a laptop, a phone with its browser bars showing) the hero nearly reaches
-   the bottom edge. Room is kept under it for the paw, and the wordmark shrinks to fit, so the
-   paw never sits on the text. */
+   the bottom edge, so the paw would sit on the text. It starts just below the first screen
+   instead, and comes into view with the first scroll. */
 @media (max-height: 700px) {
-	.topbar {
-		padding-bottom: 72px;
-	}
-
-	.hero-brand {
-		transform: none;
-	}
-
-	.pawgrammed {
-		width: min(clamp(260px, 44vw, 600px), 64vh);
-	}
-
 	.scroll-hint {
-		bottom: 12px;
-		width: 46px;
-		height: 46px;
-		margin-left: -23px;
-	}
-
-	.scroll-hint-paw {
-		width: 36px;
-		height: 36px;
+		bottom: -58px;
 	}
 }
 
