@@ -947,7 +947,11 @@
 				<ul class="footer-col-list">
 					<li><a href="#howItWorks">How it works</a></li>
 					<li><a href="#shop">The shop</a></li>
-					<li><a href={resolve('/dashboard/explore')}>Explore projects</a></li>
+					<!-- A full page load, like the other dashboard links here: preloading the dashboard
+					     on hover would pull its stylesheet into this page and break the layout. -->
+					<li>
+						<a href={resolve('/dashboard/explore')} data-sveltekit-reload>Explore projects</a>
+					</li>
 				</ul>
 			</div>
 			<div class="footer-col">
