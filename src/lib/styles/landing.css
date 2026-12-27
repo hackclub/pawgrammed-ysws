@@ -1034,7 +1034,8 @@ button {
 	margin-left: calc(-1 * clamp(80px, 9vw, 130px));
 }
 
-.reward-row:hover .reward-track {
+/* A row stops only while the pointer is on one of its cards, not in the gaps or above them. */
+.reward-track:has(.reward-card:hover) {
 	animation-play-state: paused;
 }
 
