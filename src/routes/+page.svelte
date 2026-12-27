@@ -446,7 +446,7 @@
 			<p class="hero-credits hero-sponsor">Sponsored by <strong>Barnav</strong></p>
 		</div>
 		<a href="#howItWorks" class="scroll-hint" aria-label="Scroll down to see how it works">
-			<img src="/images/paw-print-icon.svg" alt="" width="128" height="128" />
+			<span class="scroll-hint-paw" aria-hidden="true"></span>
 		</a>
 		<ThemeToggle class="landing-theme-toggle" />
 		{#if !data.loggedIn}
