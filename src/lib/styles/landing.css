@@ -204,7 +204,9 @@ button {
 	display: grid;
 	place-items: center;
 	border-radius: 50%;
-	animation: scroll-hint-bob 1.6s ease-in-out infinite;
+	/* Above the trail's stops and cards, which it walks over as the page scrolls. */
+	z-index: 6;
+	will-change: transform;
 }
 
 /* The paw's shape comes from the icon; its colour is set here. */
@@ -215,6 +217,12 @@ button {
 	-webkit-mask: url('/images/paw-print-icon.svg') center / contain no-repeat;
 	mask: url('/images/paw-print-icon.svg') center / contain no-repeat;
 	transform: rotate(180deg);
+	animation: scroll-hint-bob 1.6s ease-in-out infinite;
+}
+
+/* Once it is walking the trail it stops bobbing: scrolling moves it instead. */
+.scroll-hint.walking .scroll-hint-paw {
+	animation: none;
 }
 
 .scroll-hint:focus-visible {
@@ -225,17 +233,17 @@ button {
 @keyframes scroll-hint-bob {
 	0%,
 	100% {
-		transform: translateY(0);
+		transform: translateY(0) rotate(180deg);
 		opacity: 0.9;
 	}
 	50% {
-		transform: translateY(10px);
+		transform: translateY(10px) rotate(180deg);
 		opacity: 1;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.scroll-hint {
+	.scroll-hint-paw {
 		animation: none;
 	}
 }

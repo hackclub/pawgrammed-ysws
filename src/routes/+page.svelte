@@ -338,6 +338,103 @@
 			count++;
 		}
 		pawPrints = prints;
+		buildWalk();
+	}
+
+	// ---------- the pink paw walks the trail as the page scrolls ----------
+	// It rests at the foot of the first screen, then follows the paw-print trail down, staying
+	// around the middle of the window, and stops where the trail ends.
+	let walker = $state<HTMLAnchorElement>();
+	/** The route in page coordinates, a point every few pixels: where, and which way it heads. */
+	let walk: { x: number; y: number; angle: number }[] = [];
+	let walkRest: Pt = { x: 0, y: 0 };
+	let walkFrame = 0;
+
+	function buildWalk() {
+		const el = walker;
+		const wrap = pathwayWrap;
+		const trail = pathwayTrail;
+		const bar = el?.offsetParent;
+		walk = [];
+		if (!el || !wrap || !trail || !bar) return placeWalker();
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return placeWalker();
+		const total = trail.getTotalLength();
+		if (!total || Number.isNaN(total)) return placeWalker();
+
+		// offsetLeft/offsetTop ignore the transform that moves the paw, so this is where it rests.
+		const barRect = bar.getBoundingClientRect();
+		walkRest = {
+			x: barRect.left + window.scrollX + el.offsetLeft + el.offsetWidth / 2,
+			y: barRect.top + window.scrollY + el.offsetTop + el.offsetHeight / 2
+		};
+		const wrapRect = wrap.getBoundingClientRect();
+		const ox = wrapRect.left + window.scrollX;
+		const oy = wrapRect.top + window.scrollY;
+
+		const STEP = 6;
+		const pts: Pt[] = [walkRest];
+		// Straight down from where it rests to where the trail starts, then along the trail.
+		const first = trail.getPointAtLength(0);
+		const start = { x: first.x + ox, y: first.y + oy };
+		const lead = Math.hypot(start.x - walkRest.x, start.y - walkRest.y);
+		for (let d = STEP; d < lead; d += STEP) {
+			const t = d / lead;
+			pts.push({
+				x: walkRest.x + (start.x - walkRest.x) * t,
+				y: walkRest.y + (start.y - walkRest.y) * t
+			});
+		}
+		for (let d = 0; d <= total; d += STEP) {
+			const p = trail.getPointAtLength(d);
+			pts.push({ x: p.x + ox, y: p.y + oy });
+		}
+		// The route is found by height, so each point is at least as low as the one before.
+		let lowest = -Infinity;
+		walk = pts.map((p, i) => {
+			lowest = Math.max(lowest, p.y);
+			const a = pts[Math.max(0, i - 2)]!;
+			const b = pts[Math.min(pts.length - 1, i + 2)]!;
+			return { x: p.x, y: lowest, angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+		});
+		placeWalker();
+	}
+
+	function placeWalker() {
+		const el = walker;
+		if (!el) return;
+		if (walk.length < 2) {
+			el.style.transform = '';
+			el.classList.remove('walking');
+			return;
+		}
+		// Where on the page the paw should be: it starts at rest, drifts up to the middle of the
+		// window over the first half-screen of scrolling, then keeps that height.
+		const s = window.scrollY;
+		const vh = window.innerHeight;
+		const restInView = walkRest.y;
+		const settle = vh / 2;
+		const eased = Math.min(1, s / settle);
+		const target = s + restInView + (vh * 0.5 - restInView) * eased;
+
+		let lo = 0;
+		let hi = walk.length - 1;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (walk[mid]!.y < target) lo = mid + 1;
+			else hi = mid;
+		}
+		const p = walk[lo]!;
+		const moving = lo > 0;
+		el.classList.toggle('walking', moving);
+		// Heading straight down is 90 degrees, which is how the paw is drawn (toes down).
+		el.style.transform = moving
+			? `translate(${(p.x - walkRest.x).toFixed(1)}px, ${(p.y - walkRest.y).toFixed(1)}px) rotate(${(p.angle - 90).toFixed(1)}deg)`
+			: '';
+	}
+
+	function onWalkScroll() {
+		cancelAnimationFrame(walkFrame);
+		walkFrame = requestAnimationFrame(placeWalker);
 	}
 
 	onMount(() => {
@@ -354,6 +451,7 @@
 		};
 		window.addEventListener('resize', onResize);
 		window.addEventListener('load', renderPath);
+		window.addEventListener('scroll', onWalkScroll, { passive: true });
 		void document.fonts?.ready.then(renderPath);
 
 		return () => {
@@ -362,6 +460,8 @@
 			clearTimeout(resizeTimer);
 			clearTimeout(swishTimer);
 			cancelAnimationFrame(swishFrame);
+			cancelAnimationFrame(walkFrame);
+			window.removeEventListener('scroll', onWalkScroll);
 			window.removeEventListener('resize', onResize);
 			window.removeEventListener('load', renderPath);
 		};
@@ -445,7 +545,12 @@
 			</p>
 			<p class="hero-credits hero-sponsor">Sponsored by <strong>Barnav</strong></p>
 		</div>
-		<a href="#howItWorks" class="scroll-hint" aria-label="Scroll down to see how it works">
+		<a
+			href="#howItWorks"
+			class="scroll-hint"
+			aria-label="Scroll down to see how it works"
+			bind:this={walker}
+		>
 			<span class="scroll-hint-paw" aria-hidden="true"></span>
 		</a>
 		<ThemeToggle class="landing-theme-toggle" />
