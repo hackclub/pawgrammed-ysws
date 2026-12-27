@@ -28,6 +28,7 @@
 	let screenshotUrl = $state('');
 	let selectedTags = $state<string[]>([]);
 	let isPrior = $state(false);
+	let track = $state<ProjectView['track']>('software');
 	let uploading = $state(false);
 	let dragging = $state(false);
 	let busy = $state(false);
@@ -41,7 +42,7 @@
 		[/a description/i, 'desc'],
 		[/screenshot/i, 'shot'],
 		[/code link|README/i, 'repo'],
-		[/playable link/i, 'demo'],
+		[/playable link|demo video/i, 'demo'],
 		[/hackatime project/i, 'tags'],
 		[/what you added|what's new/i, 'update']
 	];
@@ -207,6 +208,7 @@
 		screenshotUrl = ((update && notApproved(project)) || project)?.screenshotUrl ?? '';
 		selectedTags = [...(project?.hackatimeProjects ?? [])];
 		isPrior = project?.isPriorProject ?? false;
+		track = project?.track ?? 'software';
 		message = null;
 		checkError = null;
 		open = true;
@@ -886,6 +888,23 @@
 					>
 					{#if errField === 'desc'}<p class="field-error">{fieldError?.text}</p>{/if}
 				</div>
+				{#if isUpdate}
+					<!-- An update is the same kind of project its earlier ships were. -->
+					<input type="hidden" name="track" value={track} />
+				{:else}
+					<div class="form-group">
+						<label for="p-track">Project type</label>
+						<select id="p-track" name="track" class="form-control" bind:value={track}>
+							<option value="software">Software (a site, game, bot, app or tool)</option>
+							<option value="hardware">Hardware (a gadget, PCB or CAD model)</option>
+						</select>
+						{#if track === 'hardware'}
+							<p class="hint">
+								People can't try hardware through a link, so your demo can be a video of it working.
+							</p>
+						{/if}
+					</div>
+				{/if}
 				<div class="link-fields">
 					<div class="form-group">
 						<label for="p-repo">Code link</label>
@@ -901,14 +920,16 @@
 						{#if errField === 'repo'}<p class="field-error">{fieldError?.text}</p>{/if}
 					</div>
 					<div class="form-group">
-						<label for="p-demo">Playable link</label>
+						<label for="p-demo">{track === 'hardware' ? 'Demo video link' : 'Playable link'}</label>
 						<input
 							id="p-demo"
 							aria-invalid={errField === 'demo' || undefined}
 							name="demoUrl"
 							type="url"
 							class="form-control"
-							placeholder="A site or download people can try"
+							placeholder={track === 'hardware'
+								? 'A video of it working'
+								: 'A site or download people can try'}
 							value={source?.demoUrl ?? ''}
 						/>
 						{#if errField === 'demo'}<p class="field-error">{fieldError?.text}</p>{/if}

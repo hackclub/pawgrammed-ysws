@@ -55,6 +55,7 @@ function sameShipContent(a: Project, b: Project) {
 		a.status === b.status &&
 		a.ship === b.ship &&
 		a.isPriorProject === b.isPriorProject &&
+		a.track === b.track &&
 		a.hackatimeProjects.join('\n') === b.hackatimeProjects.join('\n')
 	);
 }
@@ -223,6 +224,8 @@ export const projectInput = z.object({
 	),
 	aiDeclaration: text(5000),
 	isPriorProject: checkbox,
+	// Anything else (or nothing, from an older form) is a software project.
+	track: z.enum(['software', 'hardware']).catch('software'),
 	updateDescription: text(5000),
 	reviewerNote: text(2000),
 	hackatimeProjects: z
@@ -243,6 +246,7 @@ export function toProjectView(p: Project, paws = 0, versions: ProjectVersion[] =
 		screenshotUrl: isAllowedScreenshotUrl(p.screenshotUrl) ? p.screenshotUrl : '',
 		aiDeclaration: p.aiDeclaration,
 		isPriorProject: p.isPriorProject,
+		track: p.track,
 		updateDescription: p.updateDescription,
 		reviewerNote: p.reviewerNote,
 		hackatimeProjects: p.hackatimeProjects,
@@ -440,6 +444,8 @@ export async function updateProject(user: User, projectId: string, input: Projec
 			.set({
 				...input,
 				isPriorProject: project.ship > 1 ? project.isPriorProject : input.isPriorProject,
+				// An update is the same kind of project its earlier ships were.
+				track: project.ship > 1 ? project.track : input.track,
 				hackatimeProjects: tags,
 				secondsLogged: secondsForTags(tags, user.hackatimeProjects)
 			})
@@ -572,7 +578,7 @@ export async function submitProject(user: User, projectId: string, update?: Proj
 		[project.description, 'a description'],
 		[project.screenshotUrl, 'a screenshot'],
 		[project.repoUrl, 'a code link'],
-		[project.demoUrl, 'a playable link'],
+		[project.demoUrl, project.track === 'hardware' ? 'a demo video link' : 'a playable link'],
 		[project.hackatimeProjects.length, 'at least one Hackatime project']
 	];
 	const gap = missing.find(([value]) => !value);
@@ -783,9 +789,12 @@ export function ariShipFor(
 		demo_url: project.demoUrl,
 		thumbnail_url: absoluteUrl(project.screenshotUrl),
 		hackatime_projects: project.hackatimeProjects.slice(0, 50),
-		track: 'software',
+		track: project.track,
 		evidence: ['commits', 'elapsed'],
 		meta: {
+			...(project.track === 'hardware'
+				? { 'Project type': 'Hardware: the demo link is a video of it working' }
+				: {}),
 			'Tailon admin page': `${PUBLIC_URL}/dashboard/admin/submissions/${project.id}`,
 			'Hackatime hours logged since the event started': String(
 				Math.round((project.secondsLogged / 3600) * 100) / 100

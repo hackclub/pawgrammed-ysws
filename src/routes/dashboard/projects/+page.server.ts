@@ -15,7 +15,12 @@ import { storeScreenshot } from '#lib/server/services/uploads.ts';
 import { getEventConfig } from '#lib/server/services/config.ts';
 import { pawsForMinutes } from '#lib/server/services/paws.ts';
 import { listItems } from '#lib/server/services/shop.ts';
-import { categoriesForLanguages, ideaDescription, ideaFromKey } from '#lib/ideas.ts';
+import {
+	LAPSE_CATEGORIES,
+	categoriesForLanguages,
+	ideaDescription,
+	ideaFromKey
+} from '#lib/ideas.ts';
 import { firstIssue, formToObject } from '#lib/server/validation.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -71,7 +76,12 @@ export const actions: Actions = {
 		const form = formToObject(await request.formData());
 		const idea = typeof form.idea === 'string' ? ideaFromKey(form.idea) : null;
 		if (!idea) return fail(400, { message: 'That idea got away. Roll again.' });
-		const input = projectInput.parse({ title: idea.title, description: ideaDescription(idea) });
+		const input = projectInput.parse({
+			title: idea.title,
+			description: ideaDescription(idea),
+			// Gadgets and CAD models can't be tried through a link, so they start as hardware.
+			track: LAPSE_CATEGORIES.includes(idea.category) ? 'hardware' : 'software'
+		});
 		return attempt(async () => {
 			const project = await createProject(requireUser(locals), input, idea.key);
 			return { started: true, id: project.id, title: project.title, firstHour: idea.firstHour };

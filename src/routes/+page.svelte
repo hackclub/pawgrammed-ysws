@@ -25,6 +25,26 @@
 
 	const SLACK = 'https://hackclub.enterprise.slack.com/archives/C0C5HMQE9RD';
 
+	// "dec 20" from "2026-12-20", read as written so no time zone can shift the day.
+	const MONTHS = [
+		'jan',
+		'feb',
+		'mar',
+		'apr',
+		'may',
+		'jun',
+		'jul',
+		'aug',
+		'sep',
+		'oct',
+		'nov',
+		'dec'
+	];
+	const shortDate = (day: string) => {
+		const [, month, date] = day.split('-').map(Number);
+		return `${MONTHS[(month ?? 1) - 1]} ${date}`;
+	};
+
 	const faqs = [
 		{
 			q: 'Is this free?',
@@ -386,6 +406,11 @@
 				Ship animal themed projects.<br />
 				Get animal themed prizes.
 			</p>
+			<p class="hero-dates">
+				<span class="sr-only">The event runs from</span>
+				{shortDate(data.dates.startDate)} <span class="hero-dates-to">to</span>
+				{shortDate(data.dates.endDate)}
+			</p>
 			{#if loginError}
 				<p class="login-error" role="alert">{loginError}</p>
 			{/if}
@@ -420,6 +445,9 @@
 			</p>
 			<p class="hero-credits hero-sponsor">Sponsored by <strong>Barnav</strong></p>
 		</div>
+		<a href="#howItWorks" class="scroll-hint" aria-label="Scroll down to see how it works">
+			<img src="/images/paw-print-icon.svg" alt="" width="128" height="128" />
+		</a>
 		<ThemeToggle class="landing-theme-toggle" />
 		{#if !data.loggedIn}
 			<a
@@ -621,7 +649,16 @@
 
 	<section class="faq-section">
 		<div class="faq">
-			<h2>FAQ</h2>
+			<div class="faq-heading">
+				<img src="/images/rex-studious.png" alt="" class="faq-rex" width="599" height="692" />
+				<div class="faq-heading-text">
+					<h2>FAQ</h2>
+					<p class="faq-sub">questions you were about to ask anyway.</p>
+				</div>
+				<span class="faq-mark faq-mark-a" aria-hidden="true">?</span>
+				<span class="faq-mark faq-mark-b" aria-hidden="true">?</span>
+				<span class="faq-mark faq-mark-c" aria-hidden="true">?</span>
+			</div>
 			{#each faqs as faq, i (faq.q)}
 				<div class="faq-item" class:active={openFaqs.has(i)}>
 					<button
@@ -710,7 +747,7 @@
 				<ul class="footer-col-list">
 					<li><a href="#howItWorks">How it works</a></li>
 					<li><a href="#shop">The shop</a></li>
-					<li><a href={SLACK} target="_blank" rel="noopener noreferrer">Explore projects</a></li>
+					<li><a href={resolve('/dashboard/explore')}>Explore projects</a></li>
 				</ul>
 			</div>
 			<div class="footer-col">

@@ -174,6 +174,75 @@ button {
 	text-align: center;
 }
 
+/* The event's dates, handwritten and a little crooked, under the tagline. */
+.hero-dates {
+	margin: 14px 0 0;
+	padding: 2px 16px 6px;
+	font-family: var(--font-heading);
+	font-size: clamp(22px, 3vw, 32px);
+	line-height: 1.2;
+	letter-spacing: 0.5px;
+	color: var(--accent-ink);
+	border-bottom: 3px solid var(--accent);
+	border-radius: 0 0 60% 40% / 0 0 10px 14px;
+	transform: rotate(-2deg);
+}
+
+.hero-dates-to {
+	font-size: 0.75em;
+	color: var(--ink);
+}
+
+/* A paw at the foot of the first screen, toes down, nudging people to scroll. */
+.scroll-hint {
+	position: absolute;
+	left: 50%;
+	bottom: 18px;
+	width: 52px;
+	height: 52px;
+	margin-left: -26px;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	animation: scroll-hint-bob 1.6s ease-in-out infinite;
+}
+
+.scroll-hint img {
+	width: 42px;
+	height: 42px;
+	transform: rotate(180deg);
+}
+
+.scroll-hint:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 2px;
+}
+
+@keyframes scroll-hint-bob {
+	0%,
+	100% {
+		transform: translateY(0);
+		opacity: 0.9;
+	}
+	50% {
+		transform: translateY(10px);
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.scroll-hint {
+		animation: none;
+	}
+}
+
+/* On a short screen the hero already reaches the bottom edge, so the paw would sit on it. */
+@media (max-height: 640px) {
+	.scroll-hint {
+		display: none;
+	}
+}
+
 .hero-auth-form {
 	width: 90%;
 	max-width: 340px;
@@ -982,6 +1051,68 @@ button {
 .faq h2 {
 	font-size: 20px;
 	margin-bottom: 25px;
+}
+
+/* The FAQ's own illustrated heading: Rex with the answers, and a few stray question marks. */
+.faq-heading {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: clamp(12px, 3vw, 28px);
+	margin-bottom: 30px;
+}
+
+.faq-rex {
+	width: clamp(96px, 16vw, 170px);
+	height: auto;
+	flex: none;
+	transform: rotate(-4deg);
+}
+
+.faq-heading h2 {
+	margin: 0;
+	font-family: 'main', cursive, sans-serif;
+	font-weight: normal;
+	font-size: clamp(56px, 10vw, 104px);
+	line-height: 0.95;
+	letter-spacing: 1px;
+}
+
+.faq-sub {
+	margin: 6px 0 0;
+	font-family: 'Fredoka', sans-serif;
+	font-size: clamp(15px, 2.2vw, 21px);
+	line-height: 1.3;
+}
+
+.faq-mark {
+	position: absolute;
+	font-family: 'main', cursive, sans-serif;
+	line-height: 1;
+	color: var(--accent-ink);
+	pointer-events: none;
+}
+
+.faq-mark-a {
+	top: -6%;
+	right: 6%;
+	font-size: clamp(34px, 6vw, 60px);
+	transform: rotate(14deg);
+}
+
+.faq-mark-b {
+	bottom: 2%;
+	right: 0;
+	font-size: clamp(22px, 4vw, 38px);
+	transform: rotate(-12deg);
+}
+
+.faq-mark-c {
+	top: 0;
+	left: 2%;
+	font-size: clamp(24px, 4.4vw, 42px);
+	transform: rotate(-18deg);
 }
 
 .faq-item {

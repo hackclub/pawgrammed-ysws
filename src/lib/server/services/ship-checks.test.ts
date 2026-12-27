@@ -102,4 +102,24 @@ describe('ship checks', () => {
 			await shipProblems(links, { ...ok, birthday: null, address: { ...fullAddress, city: '' } })
 		).toEqual([expect.stringMatching(/birthday/), expect.stringMatching(/address/)]);
 	});
+
+	it('takes a video as the demo of a hardware project, and only of one', async () => {
+		mockFetch(() => new Response('', { status: 503 }));
+		const video = {
+			repoUrl: '',
+			demoUrl: 'https://youtu.be/x',
+			screenshotUrl: 'https://a.dev/a.png'
+		};
+		const ok = {
+			firstName: 'Ana',
+			lastName: 'Silva',
+			birthday: '2010-01-01',
+			address: fullAddress
+		};
+		expect(await shipProblems({ ...video, track: 'hardware' }, ok)).toEqual([]);
+		expect(await shipProblems({ ...video, track: 'software' }, ok)).toEqual([
+			expect.stringMatching(/playable link is a video/)
+		]);
+		expect(await shipProblems(video, ok)).toHaveLength(1);
+	});
 });

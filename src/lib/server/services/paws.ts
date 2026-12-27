@@ -137,9 +137,12 @@ export async function adjustPaws(opts: {
 /** The base rate. The event multiplier (Event Controls) is a bonus on top of it. */
 export const PAWS_PER_HOUR = 5;
 
-/** Roughly how many hours of work a price in paws stands for, at the base rate. */
-export function hoursForPaws(paws: number) {
-	return Math.round((paws / PAWS_PER_HOUR) * 10) / 10;
+/**
+ * Roughly how many hours of work a price in paws stands for, at the rate makers earn right
+ * now (the base rate times the event multiplier).
+ */
+export function hoursForPaws(paws: number, multiplier = 1) {
+	return Math.round((paws / (PAWS_PER_HOUR * multiplier)) * 10) / 10;
 }
 
 /** Paws for approved time: hours × 5 × multiplier, rounded. There is no per-project cap. */

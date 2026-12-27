@@ -12,6 +12,7 @@ import {
 	placeOrder,
 	ShopError,
 	toItemView,
+	updateItem,
 	updateOrderAsAdmin,
 	variantsToText
 } from './shop';
@@ -122,6 +123,47 @@ describe('shop', () => {
 		await expect(
 			placeOrder(maker, { itemId: pi.id, variant: 'Pi 500', quantity: 1, notes: '' })
 		).rejects.toThrow(/40 more paws/);
+	});
+
+	it('shows and orders the picture of the variant picked', async () => {
+		const { maker } = await setup(100);
+		const input = {
+			name: 'Bracelet',
+			description: '',
+			image: '/images/blue.webp',
+			price: 40,
+			kind: 'shipment' as const,
+			variants: ['Blue', 'Pink', 'Green'],
+			inStock: true,
+			stock: null
+		};
+		const created = await createItem(input);
+		const [item] = await db
+			.update(shopItems)
+			.set({ variantImages: ['', '/images/pink.webp', '/images/green.webp'] })
+			.where(eq(shopItems.id, created.id))
+			.returning();
+		expect(toItemView(item!, 0).variantImages).toEqual([
+			'/images/blue.webp',
+			'/images/pink.webp',
+			'/images/green.webp'
+		]);
+		const { order } = await placeOrder(maker, {
+			itemId: item!.id,
+			variant: 'Pink',
+			quantity: 1,
+			notes: ''
+		});
+		expect(order.itemImage).toBe('/images/pink.webp');
+
+		// Editing the item in the admin form keeps each remaining variant's own picture.
+		const edited = await updateItem(item!.id, { ...input, variants: ['Green', 'Blue', 'Red'] });
+		expect(edited.variantImages).toEqual(['/images/green.webp', '', '']);
+		expect(toItemView(edited, 0).variantImages).toEqual([
+			'/images/green.webp',
+			'/images/blue.webp',
+			'/images/blue.webp'
+		]);
 	});
 
 	it('refuses unlisted variants and ineligible makers', async () => {

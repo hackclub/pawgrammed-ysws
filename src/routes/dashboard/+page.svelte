@@ -60,7 +60,7 @@
 			id: 4,
 			name: 'Code',
 			title: 'Get coding',
-			desc: 'Work on it with Hackatime running. Once a few minutes are logged, they show up on your project.',
+			desc: 'Work on it with Hackatime running. Your time shows up on your project after a few minutes, and you can ship once it reaches an hour.',
 			action: { href: resolve('/dashboard/projects'), label: 'Your projects' },
 			done: progress.hasTrackedTime
 		},

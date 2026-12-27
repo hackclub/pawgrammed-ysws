@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "track" text DEFAULT 'software' NOT NULL;

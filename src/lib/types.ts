@@ -52,6 +52,7 @@ export type ProjectView = {
 	screenshotUrl: string;
 	aiDeclaration: string;
 	isPriorProject: boolean;
+	track: 'software' | 'hardware';
 	updateDescription: string;
 	reviewerNote: string;
 	hackatimeProjects: string[];
@@ -117,6 +118,8 @@ export type ShopItemView = {
 	/** Paws and hours for each variant, in the same order as `variants`. */
 	variantPrices: number[];
 	variantHours: number[];
+	/** The picture for each variant, in the same order as `variants`. */
+	variantImages: string[];
 	inStock: boolean;
 	stock: number | null;
 };

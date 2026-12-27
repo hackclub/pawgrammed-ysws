@@ -49,7 +49,7 @@ export type AriShip = {
 	demo_url: string;
 	thumbnail_url: string;
 	hackatime_projects: string[];
-	track: 'software';
+	track: 'software' | 'hardware';
 	evidence: string[];
 	meta?: Record<string, string>;
 	is_update?: boolean;

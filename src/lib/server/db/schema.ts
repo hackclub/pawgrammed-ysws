@@ -172,6 +172,9 @@ export const projects = pgTable(
 		screenshotUrl: text('screenshot_url').notNull().default(''),
 		aiDeclaration: text('ai_declaration').notNull().default(''),
 		isPriorProject: boolean('is_prior_project').notNull().default(false),
+		// Hardware can't be tried through a link, so its demo may be a video and it is reviewed
+		// in Ari's hardware queue.
+		track: text('track').$type<'software' | 'hardware'>().notNull().default('software'),
 		updateDescription: text('update_description').notNull().default(''),
 		reviewerNote: text('reviewer_note').notNull().default(''),
 		// Set when the project was started from the idea machine: the idea's key (src/lib/ideas.ts).
@@ -319,6 +322,12 @@ export const shopItems = pgTable(
 			.array()
 			.notNull()
 			.default(sql`'{}'::integer[]`),
+		// A picture for each variant, in the same order as `variants`. Empty, or '' at a
+		// position, means that variant shows `image`.
+		variantImages: text('variant_images')
+			.array()
+			.notNull()
+			.default(sql`'{}'::text[]`),
 		inStock: boolean('in_stock').notNull().default(true),
 		// null means unlimited.
 		stock: integer('stock'),

@@ -3,6 +3,7 @@ import { asc, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '#lib/server/db/index.ts';
 import { shopItems } from '#lib/server/db/schema.ts';
+import { getEventConfig } from '#lib/server/services/config.ts';
 import { hoursForPaws } from '#lib/server/services/paws.ts';
 import {
 	createItem,
@@ -32,11 +33,14 @@ type AdminItemView = {
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.isAdmin) error(404, 'Not found');
-	const rows = await db
-		.select()
-		.from(shopItems)
-		.where(isNull(shopItems.archivedAt))
-		.orderBy(asc(shopItems.position), asc(shopItems.createdAt));
+	const [rows, { multiplier }] = await Promise.all([
+		db
+			.select()
+			.from(shopItems)
+			.where(isNull(shopItems.archivedAt))
+			.orderBy(asc(shopItems.position), asc(shopItems.createdAt)),
+		getEventConfig()
+	]);
 	const items: AdminItemView[] = rows.map((r, i) => ({
 		id: r.id,
 		number: String(i + 1).padStart(2, '0'),
@@ -45,7 +49,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		image: r.image,
 		price: r.price,
 		kind: r.kind,
-		hours: hoursForPaws(r.price),
+		hours: hoursForPaws(r.price, multiplier),
 		// "Pi 500+ = 200" for a variant with its own price, as the edit form takes it.
 		variants: variantsToText(r),
 		inStock: r.inStock,

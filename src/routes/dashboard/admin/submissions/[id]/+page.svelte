@@ -262,6 +262,12 @@
 						{p.updateDescription || 'Not described.'}
 					</div>
 				{/if}
+				{#if p.track === 'hardware'}
+					<div class="callout">
+						<strong>Hardware project</strong>
+						Its demo link can be a video of it working.
+					</div>
+				{/if}
 				<div
 					style="display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--text-2c);"
 				>

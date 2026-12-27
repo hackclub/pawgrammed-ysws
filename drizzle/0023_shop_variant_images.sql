@@ -1,0 +1,13 @@
+ALTER TABLE "shop_items" ADD COLUMN "variant_images" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+-- New themed prize (2026-12-27), with a picture for each colour. Themed prizes come first in the
+-- shop, cheapest first, so it goes just before the first item that costs more than it.
+UPDATE "shop_items" SET "position" = "position" + 1 WHERE NOT EXISTS (SELECT 1 FROM "shop_items" WHERE "id" = 'item_dolphin-tracking-bracelet') AND "position" >= (SELECT min("position") FROM "shop_items" WHERE "archived_at" IS NULL AND "price" > 40);
+--> statement-breakpoint
+INSERT INTO "shop_items" ("id", "position", "name", "description", "image", "price", "kind", "hours", "variants", "variant_prices", "variant_images") SELECT 'item_dolphin-tracking-bracelet', coalesce((SELECT min("position") - 1 FROM "shop_items" WHERE "archived_at" IS NULL AND "price" > 40), (SELECT coalesce(max("position"), 0) + 1 FROM "shop_items")), 'Dolphin Tracking Bracelet', 'A stone-bead bracelet that comes with a real dolphin to follow. Scan the card, meet your dolphin, and watch where it swims on a map. Made by Fahlo with the FIU Marine Mammal Ecology Lab.', '/images/dolphin-bracelet-aqua-blue.webp', 40, 'shipment', 8, ARRAY['Aqua Blue','Coral Reef Violet','Seafoam','Sky Stone','Coastal Blue','Crystal Blue','Coral Reef Pink','Seagrass','Echo Purple']::text[], '{}'::integer[], ARRAY['/images/dolphin-bracelet-aqua-blue.webp','/images/dolphin-bracelet-coral-reef-violet.webp','/images/dolphin-bracelet-seafoam.webp','/images/dolphin-bracelet-sky-stone.webp','/images/dolphin-bracelet-coastal-blue.webp','/images/dolphin-bracelet-crystal-blue.webp','/images/dolphin-bracelet-coral-reef-pink.webp','/images/dolphin-bracelet-seagrass.webp','/images/dolphin-bracelet-echo-purple.webp']::text[] ON CONFLICT ("id") DO NOTHING;
+--> statement-breakpoint
+-- CMF Buds 2 Plus is only made in Blue and Light Grey, so those are its colours, each with its
+-- own picture. Blue is the item's main picture.
+UPDATE "shop_items" SET "variants" = ARRAY['Blue','Light Grey']::text[], "variant_prices" = '{}'::integer[], "variant_images" = ARRAY['','/images/cmf-buds-2-plus-light-grey.webp']::text[], "updated_at" = now() WHERE "id" = 'item_cmf-buds-2-plus' OR "name" ILIKE 'CMF Buds 2 Plus%';
+--> statement-breakpoint
+-- Makers kept asking for a hardware grant, which this one already is: the name now says so.
+UPDATE "shop_items" SET "name" = 'Electronics & Hardware Grant', "description" = 'Money for the physical side of your project: get a PCB made at JLCPCB or PCBWay, or buy parts like microcontrollers, sensors and motors from an electronics shop. Rex ate the assembly instructions.', "updated_at" = now() WHERE "id" = 'item_pcb-credits' OR "name" ILIKE 'PCB & Electronics%';

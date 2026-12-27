@@ -139,6 +139,7 @@ describe('maker project rules', () => {
 				screenshotUrl: '',
 				aiDeclaration: '',
 				isPriorProject: false,
+				track: 'software' as const,
 				updateDescription: '',
 				reviewerNote: '',
 				hackatimeProjects: []

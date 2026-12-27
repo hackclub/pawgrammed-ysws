@@ -251,6 +251,7 @@ describe('buildPayload', () => {
 		screenshotUrl: 'https://cdn.hackclub.com/x/shot.png',
 		aiDeclaration: '',
 		isPriorProject: false,
+		track: 'software' as const,
 		updateDescription: '',
 		reviewerNote: '',
 		idea: null,

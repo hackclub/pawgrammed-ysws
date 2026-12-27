@@ -128,7 +128,7 @@ export function buildPayload(
 	if (!project.description) errors.push('Missing description');
 	if (!project.repoUrl) errors.push('Missing code URL');
 	if (!project.demoUrl) errors.push('Missing playable URL');
-	else if (isVideoLink(project.demoUrl))
+	else if (project.track !== 'hardware' && isVideoLink(project.demoUrl))
 		errors.push('The playable URL is a video, not something people can try');
 	if (isMovingImage(screenshot)) errors.push('The screenshot is a GIF or video, not a still image');
 	if (!screenshot || screenshot.includes('localhost') || screenshot.includes('127.0.0.1')) {

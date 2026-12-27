@@ -7,7 +7,7 @@ import { checkbox, text } from '../validation';
 import type { OrderView, ShopItemView } from '#lib/types.ts';
 import { addEntry, balanceOf, hoursForPaws, lockUser } from './paws';
 import { eligibilityProblem } from './eligibility';
-import { featureOn } from './config';
+import { featureOn, getEventConfig } from './config';
 import { notify } from './notifications';
 import { formatAddress } from './users';
 import { PUBLIC_URL } from '$app/env/private';
@@ -31,6 +31,15 @@ export function priceFor(
 	const i = item.variants.indexOf(variant);
 	const own = i >= 0 ? item.variantPrices[i] : undefined;
 	return own && own > 0 ? own : item.price;
+}
+
+/** The picture for one variant of an item: its own when it has one, else the item's. */
+export function imageFor(
+	item: Pick<ShopItem, 'image' | 'variants' | 'variantImages'>,
+	variant: string
+) {
+	const i = item.variants.indexOf(variant);
+	return (i >= 0 ? item.variantImages[i] : undefined) || item.image;
 }
 
 /**
@@ -57,7 +66,7 @@ function splitVariants(raw: string[]) {
 	return { variants, variantPrices: variantPrices.some((p) => p > 0) ? variantPrices : [] };
 }
 
-export function toItemView(item: ShopItem, index: number): ShopItemView {
+export function toItemView(item: ShopItem, index: number, multiplier = 1): ShopItemView {
 	const variants = item.variants.length ? item.variants : ['Default'];
 	const variantPrices = variants.map((v) => priceFor(item, v));
 	return {
@@ -69,10 +78,11 @@ export function toItemView(item: ShopItem, index: number): ShopItemView {
 		price: item.price,
 		kind: item.kind,
 		// Worked out from the price, so it always matches the paws rate.
-		hours: hoursForPaws(item.price),
+		hours: hoursForPaws(item.price, multiplier),
 		variants,
 		variantPrices,
-		variantHours: variantPrices.map(hoursForPaws),
+		variantHours: variantPrices.map((p) => hoursForPaws(p, multiplier)),
+		variantImages: variants.map((v) => imageFor(item, v)),
 		inStock: item.inStock && (item.stock === null || item.stock > 0),
 		stock: item.stock
 	};
@@ -100,12 +110,15 @@ export function toOrderView(o: Order): OrderView {
 }
 
 export async function listItems() {
-	const rows = await db
-		.select()
-		.from(shopItems)
-		.where(isNull(shopItems.archivedAt))
-		.orderBy(asc(shopItems.position), asc(shopItems.createdAt));
-	return rows.map(toItemView);
+	const [rows, { multiplier }] = await Promise.all([
+		db
+			.select()
+			.from(shopItems)
+			.where(isNull(shopItems.archivedAt))
+			.orderBy(asc(shopItems.position), asc(shopItems.createdAt)),
+		getEventConfig()
+	]);
+	return rows.map((item, i) => toItemView(item, i, multiplier));
 }
 
 export const orderInput = z.object({
@@ -164,7 +177,7 @@ export async function placeOrder(user: User, input: z.infer<typeof orderInput>) 
 				userId: user.id,
 				itemId: item.id,
 				itemName: item.name,
-				itemImage: item.image,
+				itemImage: imageFor(item, variant),
 				itemKind: item.kind,
 				variant,
 				quantity: input.quantity,
@@ -455,13 +468,22 @@ export async function createItem(input: z.infer<typeof itemInput>) {
 }
 
 export async function updateItem(id: string, input: z.infer<typeof itemInput>) {
-	const [item] = await db
-		.update(shopItems)
-		.set({ ...input, ...splitVariants(input.variants) })
-		.where(eq(shopItems.id, id))
-		.returning();
-	if (!item) throw new ShopError('Prize not found.', 404);
-	return item;
+	return db.transaction(async (tx) => {
+		const [current] = await tx.select().from(shopItems).where(eq(shopItems.id, id)).for('update');
+		if (!current) throw new ShopError('Prize not found.', 404);
+		const split = splitVariants(input.variants);
+		// The form doesn't edit variant pictures, so each variant keeps its own by name.
+		const kept = split.variants.map(
+			(v) => current.variantImages[current.variants.indexOf(v)] ?? ''
+		);
+		const variantImages = kept.some(Boolean) ? kept : [];
+		const [item] = await tx
+			.update(shopItems)
+			.set({ ...input, ...split, variantImages })
+			.where(eq(shopItems.id, id))
+			.returning();
+		return item!;
+	});
 }
 
 /** Items with orders are archived, not deleted, so order history keeps working. */

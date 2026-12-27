@@ -162,6 +162,27 @@
       "when": 1798389812812,
       "tag": "0022_shop_tamagotchi",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798392805399,
+      "tag": "0023_shop_variant_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798395565574,
+      "tag": "0024_project_track",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798396474430,
+      "tag": "0025_axolotl_adoption",
+      "breakpoints": true
     }
   ]
 }

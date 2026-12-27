@@ -196,7 +196,12 @@ export async function githubRepoCheck(
 
 /** Problems a maker can fix before shipping. Empty when the project is good to go. */
 export async function shipProblems(
-	project: { repoUrl: string; demoUrl: string; screenshotUrl: string },
+	project: {
+		repoUrl: string;
+		demoUrl: string;
+		screenshotUrl: string;
+		track?: 'software' | 'hardware';
+	},
 	maker: {
 		firstName: string | null;
 		lastName: string | null;
@@ -233,9 +238,10 @@ export async function shipProblems(
 		problems.push(`Add your full shipping address ${auth}`);
 	if (isMovingImage(project.screenshotUrl))
 		problems.push('Use a still screenshot (PNG, JPG or WebP), not a GIF or a video.');
-	if (isVideoLink(project.demoUrl))
+	// Hardware can't be tried through a link, so a video of it working is its demo.
+	if (project.track !== 'hardware' && isVideoLink(project.demoUrl))
 		problems.push(
-			'The playable link is a video. Link to something people can try themselves, like a hosted site or a release download.'
+			'The playable link is a video. Link to something people can try themselves, like a hosted site or a release download. (If you built hardware, set the project type to Hardware and a video is fine.)'
 		);
 	const repo = await githubRepoCheck(project.repoUrl);
 	if (repo && !repo.exists)

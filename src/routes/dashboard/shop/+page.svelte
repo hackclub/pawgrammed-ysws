@@ -65,6 +65,8 @@
 	const variantIndex = $derived(item ? Math.max(0, item.variants.indexOf(variant)) : 0);
 	const unitPrice = $derived(item ? (item.variantPrices[variantIndex] ?? item.price) : 0);
 	const unitHours = $derived(item ? (item.variantHours[variantIndex] ?? item.hours) : 0);
+	// A colour can have its own picture, shown as soon as it is picked.
+	const shownImage = $derived(item ? (item.variantImages[variantIndex] ?? item.image) : '');
 	const total = $derived(unitPrice * quantity);
 	const needed = $derived(Math.max(0, total - paws));
 	const stockLeft = $derived(item?.stock ?? null);
@@ -260,7 +262,10 @@
 			<div class="shop-modal-grid">
 				<div class="shop-modal-left">
 					<div class="shop-modal-img-box">
-						<img src={imgSrc(item.image)} alt={item.name} />
+						<img
+							src={imgSrc(shownImage)}
+							alt="{item.name}{item.variants.length > 1 ? ` (${variant})` : ''}"
+						/>
 					</div>
 					<h3 class="shop-modal-title">{item.name}</h3>
 					{#if item.description}<p class="shop-modal-desc">{item.description}</p>{/if}
